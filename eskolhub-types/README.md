@@ -1,0 +1,1 @@
+# E-Skolhub Shared Types

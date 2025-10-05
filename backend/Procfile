@@ -1,0 +1,2 @@
+web: python manage.py migrate_schemas --shared && python manage.py migrate --database=master && daphne -b 0.0.0.0 -p $PORT config.asgi:application
+worker: celery -A config worker --loglevel=info

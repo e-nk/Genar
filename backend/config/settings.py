@@ -81,25 +81,13 @@ ASGI_APPLICATION = 'config.asgi.application'
 
 # Database Configuration - Railway Setup
 DATABASE_URL = config('DATABASE_URL')
-db_config = dj_database_url.parse(DATABASE_URL)
 
 DATABASES = {
-    'default': {
-        'ENGINE': 'django_tenants.postgresql_backend',
-        'NAME': 'eskolhub_tenants',
-        'USER': db_config['USER'],
-        'PASSWORD': db_config['PASSWORD'],
-        'HOST': db_config['HOST'],
-        'PORT': db_config['PORT'],
-    },
-    'master': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': 'eskolhub_master',
-        'USER': db_config['USER'],
-        'PASSWORD': db_config['PASSWORD'],
-        'HOST': db_config['HOST'],
-        'PORT': db_config['PORT'],
-    }
+    'default': dj_database_url.config(
+        default=DATABASE_URL,
+        conn_max_age=600,
+        engine='django_tenants.postgresql_backend'
+    )
 }
 
 # Database routers

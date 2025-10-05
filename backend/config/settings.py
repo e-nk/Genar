@@ -99,6 +99,7 @@ TENANT_MODEL = "tenants.School"
 TENANT_DOMAIN_MODEL = "tenants.Domain"
 SHOW_PUBLIC_IF_NO_TENANT_FOUND = False
 PUBLIC_SCHEMA_URLCONF = 'config.public_urls'
+TENANT_DB_ALIAS = 'default'
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

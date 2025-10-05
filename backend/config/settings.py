@@ -103,10 +103,8 @@ DATABASES = {
 }
 
 # Database routers
-DATABASE_ROUTERS = [
-    'apps.superadmin.routers.MasterDatabaseRouter',
-    'django_tenants.routers.TenantSyncRouter',  # Required by django-tenants
-]
+# Database routers
+DATABASE_ROUTERS = ['apps.superadmin.routers.MasterDatabaseRouter']
 
 # Tenant settings
 TENANT_MODEL = "tenants.School"

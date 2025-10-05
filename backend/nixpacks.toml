@@ -6,8 +6,10 @@ cmds = ['pip install -r requirements.txt']
 
 [phases.build]
 cmds = [
-    'python manage.py migrate --database=master --run-syncdb',
-    'python manage.py migrate_schemas --shared'
+    'mkdir -p /app/staticfiles',
+    'python manage.py collectstatic --noinput',
+    'python manage.py migrate --database=master --noinput',
+    'python manage.py migrate --noinput'
 ]
 
 [start]

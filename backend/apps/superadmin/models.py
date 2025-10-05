@@ -1,5 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
+import pyotp
+
 
 
 class Organization(models.Model):
@@ -100,11 +102,21 @@ class BillingTransaction(models.Model):
 
 
 class SuperAdminUser(models.Model):
-    """Your super admin users (you and your team)."""
+    """Your super admin users with 2FA support."""
     
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     is_super_admin = models.BooleanField(default=True)
     phone = models.CharField(max_length=20, blank=True)
+    
+    # 2FA fields
+    otp_secret = models.CharField(max_length=32, blank=True)
+    otp_enabled = models.BooleanField(default=False)
+    use_authenticator = models.BooleanField(default=False)
+    
+    # Session tracking
+    last_login = models.DateTimeField(null=True, blank=True)
+    failed_login_attempts = models.IntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     
@@ -113,3 +125,41 @@ class SuperAdminUser(models.Model):
     
     def __str__(self):
         return self.user.email
+    
+    def generate_otp_secret(self):
+        """Generate new OTP secret for authenticator app."""
+        self.otp_secret = pyotp.random_base32()
+        self.save()
+        return self.otp_secret
+    
+    def get_totp_uri(self):
+        """Get provisioning URI for QR code."""
+        if not self.otp_secret:
+            self.generate_otp_secret()
+        
+        return pyotp.totp.TOTP(self.otp_secret).provisioning_uri(
+            name=self.user.email,
+            issuer_name='E-Skolhub Platform'
+        )
+    
+    def verify_otp(self, code):
+        """Verify OTP code."""
+        if not self.otp_secret:
+            return False
+        
+        totp = pyotp.TOTP(self.otp_secret)
+        return totp.verify(code, valid_window=1)
+
+
+class OTPCode(models.Model):
+    """Temporary OTP codes sent via email."""
+    
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    code = models.CharField(max_length=6)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used = models.BooleanField(default=False)
+    
+    class Meta:
+        db_table = 'otp_codes'
+        ordering = ['-created_at']

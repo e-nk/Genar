@@ -204,7 +204,10 @@ EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='noreply@eskolhub.com')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='onboarding@eskolhub.com')
+
+# Resend Configuration
+RESEND_API_KEY = config('RESEND_API_KEY', default='')
 
 # Rate limiting
 RATELIMIT_VIEW = 'config.handlers.ratelimit_handler'

@@ -1,9 +1,13 @@
-// Always use relative URLs - Next.js proxies in dev, direct in prod if needed
 const API_BASE = '';
+
+// Helper to ensure trailing slash
+const ensureTrailingSlash = (endpoint: string) => {
+  return endpoint.endsWith('/') ? endpoint : `${endpoint}/`;
+};
 
 export const api = {
   async get<T>(endpoint: string): Promise<T> {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
       credentials: 'include'
     });
     
@@ -16,7 +20,7 @@ export const api = {
   },
 
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
-    const response = await fetch(`${API_BASE}${endpoint}`, {
+    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

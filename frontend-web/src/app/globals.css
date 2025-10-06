@@ -4,6 +4,18 @@
 @custom-variant dark (&:is(.dark *));
 @config "../../tailwind.config.ts";
 
+
+
+/* Font declarations for DidactGothic-Regular */
+@font-face {
+  font-family: 'Didact Gothic';
+  src: url('/fonts/DidactGothic-Regular/DidactGothic-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+
 /* Font declarations for Poppins */
 @font-face {
   font-family: 'Poppins';
@@ -89,7 +101,7 @@
 /* Base styles */
 @layer base {
   body {
-    @apply font-poppins text-school-primary-black bg-school-primary-white;
+    @apply font-garamond text-school-primary-black bg-school-primary-white;
   }
 }
 

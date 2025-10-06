@@ -1,4 +1,5 @@
-const API_BASE = 'https://e-skolhub-dev-production.up.railway.app';
+// Always use relative URLs - Next.js proxies in dev, direct in prod if needed
+const API_BASE = '';
 
 export const api = {
   async get<T>(endpoint: string): Promise<T> {
@@ -8,7 +9,6 @@ export const api = {
     
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      console.error('API Error:', error);
       throw new Error(error.error || 'Request failed');
     }
     
@@ -16,8 +16,6 @@ export const api = {
   },
 
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
-    console.log('API Request:', endpoint, data); // Debug log
-    
     const response = await fetch(`${API_BASE}${endpoint}`, {
       method: 'POST',
       credentials: 'include',
@@ -25,16 +23,11 @@ export const api = {
       body: data ? JSON.stringify(data) : undefined
     });
     
-    console.log('API Response Status:', response.status); // Debug log
-    
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      console.error('API Error:', error);
       throw new Error(error.error || 'Request failed');
     }
     
-    const result = await response.json();
-    console.log('API Response Data:', result); // Debug log
-    return result;
+    return response.json();
   }
 };

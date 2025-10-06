@@ -1,13 +1,25 @@
 {
-  "name": "eskolhub-types",
+  "name": "@eskolhub/types",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Shared TypeScript types for E-Skolhub",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist/**/*"
+  ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "tsc",
+    "generate": "cd ../backend && source env/bin/activate && python manage.py generate_types --output ../eskolhub-types/src/index.ts",
+    "build-and-generate": "npm run generate && npm run build"
   },
-  "keywords": [],
+  "keywords": [
+    "typescript",
+    "types",
+    "eskolhub"
+  ],
   "author": "",
-  "license": "ISC",
-  "type": "commonjs"
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
 }

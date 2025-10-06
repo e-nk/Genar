@@ -181,17 +181,20 @@ class VerifyOTPView(APIView):
         # Create or get auth token
         token, _ = Token.objects.get_or_create(user=user)
         
-        # Prepare response
-        response = Response({
+        # Prepare response with token in body (for cross-domain)
+        response_data = {
             'success': True,
+            'token': token.key,  # Added token to response
             'user': {
                 'email': user.email,
                 'first_name': user.first_name,
                 'last_name': user.last_name,
             }
-        })
+        }
         
-        # Set HTTP-only cookie (like your TODO app)
+        response = Response(response_data)
+        
+        # Set HTTP-only cookie (still works for same-domain scenarios)
         response.set_cookie(
             key='auth_token',
             value=token.key,

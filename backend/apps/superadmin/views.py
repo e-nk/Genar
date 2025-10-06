@@ -9,7 +9,8 @@ from django.utils import timezone
 from django_ratelimit.decorators import ratelimit
 from django.utils.decorators import method_decorator
 from django.core.cache import cache
-from datetime import timedelta
+from django.db.models import Count, Sum, Q
+from datetime import datetime, timedelta
 from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
 import pyotp
@@ -285,4 +286,153 @@ class ProfileView(APIView):
     def get(self, request):
         admin_user = request.user.superadminuser
         serializer = SuperAdminUserSerializer(admin_user)
+        return Response(serializer.data)
+    
+
+class DashboardView(APIView):
+    """
+    Super admin dashboard with real-time stats.
+    Cached in Redis for 5 minutes.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        cache_key = 'superadmin_dashboard_stats'
+        
+        # Try to get from cache
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            cached_data['from_cache'] = True
+            return Response(cached_data)
+        
+        # Calculate fresh stats
+        from .models import Organization, PlatformRevenue
+        
+        # School statistics
+        total_schools = Organization.objects.count()
+        active_schools = Organization.objects.filter(status='active').count()
+        trial_schools = Organization.objects.filter(status='trial').count()
+        suspended_schools = Organization.objects.filter(status='suspended').count()
+        
+        # Revenue statistics
+        current_month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        monthly_revenue = PlatformRevenue.objects.filter(
+            created_at__gte=current_month_start
+        ).aggregate(total=Sum('commission_amount'))['total'] or 0
+        
+        # Growth calculations
+        last_month_start = (current_month_start - timedelta(days=1)).replace(day=1)
+        last_month_revenue = PlatformRevenue.objects.filter(
+            created_at__gte=last_month_start,
+            created_at__lt=current_month_start
+        ).aggregate(total=Sum('commission_amount'))['total'] or 0
+        
+        revenue_growth = 0
+        if last_month_revenue > 0:
+            revenue_growth = ((monthly_revenue - last_month_revenue) / last_month_revenue) * 100
+        
+        # Recent schools (last 30 days)
+        thirty_days_ago = timezone.now() - timedelta(days=30)
+        new_schools_count = Organization.objects.filter(
+            created_at__gte=thirty_days_ago
+        ).count()
+        
+        # Plan distribution
+        plan_distribution = Organization.objects.values('plan').annotate(
+            count=Count('id')
+        )
+        
+        data = {
+            'schools': {
+                'total': total_schools,
+                'active': active_schools,
+                'trial': trial_schools,
+                'suspended': suspended_schools,
+                'new_this_month': new_schools_count
+            },
+            'revenue': {
+                'current_month': float(monthly_revenue),
+                'last_month': float(last_month_revenue),
+                'growth_percentage': round(revenue_growth, 2),
+                'currency': 'KES'
+            },
+            'plan_distribution': list(plan_distribution),
+            'recent_activity': self.get_recent_activity(),
+            'from_cache': False
+        }
+        
+        # Cache for 5 minutes
+        cache.set(cache_key, data, timeout=300)
+        
+        return Response(data)
+    
+    def get_recent_activity(self):
+        """Get recent platform activity."""
+        from .models import Organization
+        
+        recent_schools = Organization.objects.order_by('-created_at')[:5]
+        
+        return [{
+            'id': school.id,
+            'name': school.name,
+            'action': 'school_created',
+            'timestamp': school.created_at.isoformat(),
+            'status': school.status
+        } for school in recent_schools]
+
+
+class SchoolListView(APIView):
+    """List all schools with filtering and pagination."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        from .models import Organization
+        from .serializers import OrganizationSerializer
+        
+        schools = Organization.objects.all()
+        
+        # Filters
+        status_filter = request.query_params.get('status')
+        plan_filter = request.query_params.get('plan')
+        search = request.query_params.get('search')
+        
+        if status_filter:
+            schools = schools.filter(status=status_filter)
+        
+        if plan_filter:
+            schools = schools.filter(plan=plan_filter)
+        
+        if search:
+            schools = schools.filter(
+                Q(name__icontains=search) | 
+                Q(code__icontains=search) |
+                Q(subdomain__icontains=search)
+            )
+        
+        # Order by newest first
+        schools = schools.order_by('-created_at')
+        
+        serializer = OrganizationSerializer(schools, many=True)
+        return Response({
+            'count': schools.count(),
+            'schools': serializer.data
+        })
+
+
+class SchoolDetailView(APIView):
+    """Get details of a specific school."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, school_id):
+        from .models import Organization
+        from .serializers import OrganizationSerializer
+        
+        try:
+            school = Organization.objects.get(id=school_id)
+        except Organization.DoesNotExist:
+            return Response({
+                'error': 'School not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        serializer = OrganizationSerializer(school)
         return Response(serializer.data)

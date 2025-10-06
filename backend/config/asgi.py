@@ -8,15 +8,16 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
 django_asgi_app = get_asgi_application()
 
-# Import websocket routing (we'll create this later)
-# from apps.realtime import routing
+# Import websocket routing
+from apps.superadmin import routing as superadmin_routing
 
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
     "websocket": AllowedHostsOriginValidator(
         AuthMiddlewareStack(
-            # URLRouter(routing.websocket_urlpatterns)  # Will add later
-            URLRouter([])  # Empty for now
+            URLRouter(
+                superadmin_routing.websocket_urlpatterns
+            )
         )
     ),
 })

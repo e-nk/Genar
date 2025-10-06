@@ -13,4 +13,10 @@ urlpatterns = [
     path('auth/logout/', views.LogoutView.as_view(), name='logout'),
     path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),
     path('auth/profile/', views.ProfileView.as_view(), name='profile'),
+
+		# Dashboard
+    path('dashboard/', views.DashboardView.as_view(), name='dashboard'),
+    path('schools/', views.SchoolListView.as_view(), name='school-list'),
+    path('schools/<int:school_id>/', views.SchoolDetailView.as_view(), name='school-detail'),
+
 ]

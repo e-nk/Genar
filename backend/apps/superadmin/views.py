@@ -10,12 +10,24 @@ from django_ratelimit.decorators import ratelimit
 from django.utils.decorators import method_decorator
 from django.core.cache import cache
 from datetime import timedelta
+from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
 import pyotp
 
 from .models import SuperAdminUser, OTPCode
 from .services import EmailService
 from .serializers import SuperAdminUserSerializer
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def health_check(request):
+    """Simple health check endpoint."""
+    return Response({
+        'status': 'ok',
+        'service': 'E-Skolhub Backend',
+        'timestamp': timezone.now().isoformat()
+    })
 
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')

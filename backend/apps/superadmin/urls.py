@@ -4,6 +4,9 @@ from . import views
 app_name = 'superadmin'
 
 urlpatterns = [
+    # Health check
+    path('health/', views.health_check, name='health'),
+    
     # Authentication
     path('auth/login/', views.LoginView.as_view(), name='login'),
     path('auth/verify-otp/', views.VerifyOTPView.as_view(), name='verify-otp'),

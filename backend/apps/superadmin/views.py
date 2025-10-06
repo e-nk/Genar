@@ -15,6 +15,10 @@ from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
 import pyotp
 
+from django.db import transaction
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
+
 from .models import SuperAdminUser, OTPCode
 from .services import EmailService
 from .serializers import SuperAdminUserSerializer
@@ -436,3 +440,181 @@ class SchoolDetailView(APIView):
         
         serializer = OrganizationSerializer(school)
         return Response(serializer.data)
+    
+
+class CreateSchoolView(APIView):
+    """
+    Create new school with automatic tenant schema creation.
+    Broadcasts to WebSocket when complete.
+    """
+    permission_classes = [IsAuthenticated]
+    
+    @method_decorator(ratelimit(key='user', rate='10/h', method='POST', block=True))
+    def post(self, request):
+        from .serializers import CreateSchoolSerializer
+        from apps.tenants.models import School, Domain
+        from django.contrib.auth.models import User
+        
+        serializer = CreateSchoolSerializer(data=request.data)
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        data = serializer.validated_data
+        
+        try:
+            with transaction.atomic():
+                # Step 1: Create organization in public schema
+                from .models import Organization
+                
+                org = Organization.objects.create(
+                    name=data['name'],
+                    code=data['code'],
+                    subdomain=data['subdomain'],
+                    is_group=data.get('is_group', False),
+                    plan=data.get('plan', 'trial'),
+                    status='trial',
+                    max_students=data.get('max_students', 500),
+                    max_staff=data.get('max_staff', 50),
+                    storage_limit_gb=data.get('storage_limit_gb', 10),
+                )
+                
+                # Step 2: Create tenant (this auto-creates schema!)
+                tenant = School()
+                tenant.organization_id = org.id
+                tenant.name = data['name']
+                tenant.code = data['code']
+                tenant.schema_name = data['code']  # Schema name = code
+                tenant.is_multi_branch = data.get('is_multi_branch', False)
+                tenant.save()  # django-tenants creates schema automatically
+                
+                # Step 3: Create domain mapping
+                domain = Domain()
+                domain.domain = f"{data['subdomain']}.eskolhub.com"
+                domain.tenant = tenant
+                domain.is_primary = True
+                domain.save()
+                
+                # Step 4: Create school admin user in tenant schema
+                from django_tenants.utils import schema_context
+                
+                with schema_context(tenant.schema_name):
+                    admin_user = User.objects.create_user(
+                        username=data['admin_email'],
+                        email=data['admin_email'],
+                        password=data['admin_password'],
+                        first_name=data.get('admin_first_name', ''),
+                        last_name=data.get('admin_last_name', ''),
+                        is_staff=True,
+                    )
+                
+                # Step 5: Send welcome email (async via Celery)
+                from .tasks import send_school_welcome_email
+                send_school_welcome_email.delay(
+                    org.id,
+                    data['admin_email'],
+                    data['subdomain']
+                )
+                
+                # Step 6: Invalidate dashboard cache
+                cache.delete('superadmin_dashboard_stats')
+                
+                # Step 7: Broadcast to WebSocket
+                channel_layer = get_channel_layer()
+                async_to_sync(channel_layer.group_send)(
+                    'superadmin_dashboard',
+                    {
+                        'type': 'school_created',
+                        'data': {
+                            'id': org.id,
+                            'name': org.name,
+                            'code': org.code,
+                            'subdomain': org.subdomain,
+                            'created_at': org.created_at.isoformat()
+                        }
+                    }
+                )
+                
+                return Response({
+                    'success': True,
+                    'message': 'School created successfully',
+                    'school': {
+                        'id': org.id,
+                        'name': org.name,
+                        'code': org.code,
+                        'subdomain': org.subdomain,
+                        'domain': domain.domain,
+                        'schema_name': tenant.schema_name,
+                    }
+                }, status=status.HTTP_201_CREATED)
+                
+        except Exception as e:
+            return Response({
+                'error': 'Failed to create school',
+                'detail': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class SchoolActionView(APIView):
+    """Suspend, activate, or delete schools."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, school_id):
+        from .models import Organization
+        
+        action = request.data.get('action')
+        
+        if action not in ['suspend', 'activate', 'delete']:
+            return Response({
+                'error': 'Invalid action. Use: suspend, activate, or delete'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            school = Organization.objects.get(id=school_id)
+        except Organization.DoesNotExist:
+            return Response({
+                'error': 'School not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        if action == 'suspend':
+            school.status = 'suspended'
+            school.save()
+            message = f'School {school.name} suspended'
+            
+        elif action == 'activate':
+            school.status = 'active'
+            school.save()
+            message = f'School {school.name} activated'
+            
+        elif action == 'delete':
+            # Delete tenant schema
+            from apps.tenants.models import School as TenantSchool
+            try:
+                tenant = TenantSchool.objects.get(organization_id=school.id)
+                tenant.delete()  # This also drops the schema
+            except TenantSchool.DoesNotExist:
+                pass
+            
+            school.delete()
+            message = f'School deleted'
+        
+        # Invalidate cache
+        cache.delete('superadmin_dashboard_stats')
+        
+        # Broadcast update
+        channel_layer = get_channel_layer()
+        async_to_sync(channel_layer.group_send)(
+            'superadmin_dashboard',
+            {
+                'type': 'dashboard_update',
+                'data': {
+                    'action': action,
+                    'school_id': school_id,
+                    'message': message
+                }
+            }
+        )
+        
+        return Response({
+            'success': True,
+            'message': message
+        })

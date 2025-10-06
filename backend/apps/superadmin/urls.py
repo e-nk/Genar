@@ -19,4 +19,8 @@ urlpatterns = [
     path('schools/', views.SchoolListView.as_view(), name='school-list'),
     path('schools/<int:school_id>/', views.SchoolDetailView.as_view(), name='school-detail'),
 
+		# School Management
+    path('schools/create/', views.CreateSchoolView.as_view(), name='school-create'),
+    path('schools/<int:school_id>/action/', views.SchoolActionView.as_view(), name='school-action'),
+
 ]

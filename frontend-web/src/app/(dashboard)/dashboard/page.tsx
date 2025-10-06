@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api';
@@ -39,8 +40,18 @@ interface DashboardStats {
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+
+  // ADD THIS - Auth check
+  useEffect(() => {
+    const token = sessionStorage.getItem('auth_token');
+    if (!token) {
+      router.push('/login');
+      return;
+    }
+  }, [router]);
 
   useEffect(() => {
     fetchDashboard();
@@ -48,7 +59,7 @@ export default function DashboardPage() {
 
   const fetchDashboard = async () => {
     try {
-      const data = await api.get<DashboardStats>('/api/superadmin/dashboard/');
+      const data = await api.get<DashboardStats>('/api/superadmin/dashboard');
       setStats(data);
     } catch (error) {
       console.error('Failed to fetch dashboard:', error);

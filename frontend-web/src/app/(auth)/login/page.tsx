@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, Mail } from "lucide-react";
@@ -21,6 +21,14 @@ export default function LoginPage() {
   const [tempToken, setTempToken] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+	// Redirect if already logged in
+  useEffect(() => {
+    const token = sessionStorage.getItem('auth_token');
+    if (token) {
+      router.push('/dashboard');
+    }
+  }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -76,37 +84,24 @@ export default function LoginPage() {
 		setLoading(true);
 
 		try {
-			const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/verify-otp/', {
-				method: 'POST',
-				credentials: 'include',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({
-					temp_token: tempToken,
-					code,
-				})
+			const data = await api.post<{
+				success: boolean;
+				token: string;  // NEW - backend now returns this
+				user: { email: string; first_name: string; last_name: string };
+			}>("/api/superadmin/auth/verify-otp", {
+				temp_token: tempToken,
+				code,
 			});
 
-			if (!response.ok) {
-				const error = await response.json();
-				throw new Error(error.error || 'Invalid OTP');
-			}
-
-			const data = await response.json();
-			
-			// Check if cookie was set
-			const cookies = document.cookie;
-			console.log('Cookies after OTP:', cookies);
-
-			if (data.success) {
+			if (data.success && data.token) {
+				// Store token and user
+				sessionStorage.setItem('auth_token', data.token);
+				sessionStorage.setItem('user', JSON.stringify(data.user));
+				
 				toast.success("Login successful!");
-				// Small delay to ensure cookie is set
-				setTimeout(() => {
-					router.push('/dashboard');
-					router.refresh(); // Force refresh to check middleware
-				}, 100);
+				router.push('/dashboard');
 			}
 		} catch (error) {
-			console.error("OTP Error:", error);
 			toast.error(error instanceof Error ? error.message : "Invalid OTP code");
 			setOtp(["", "", "", "", "", ""]);
 			document.getElementById("otp-0")?.focus();

@@ -65,31 +65,55 @@ export default function LoginPage() {
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+		e.preventDefault();
+		const code = otp.join("");
+		
+		if (code.length !== 6) {
+			toast.error("Please enter all 6 digits");
+			return;
+		}
 
-    try {
-      const code = otp.join("");
-      const data = await api.post<{
-        success: boolean;
-        user: { email: string; first_name: string; last_name: string };
-      }>("/api/superadmin/auth/verify-otp/", {
-        temp_token: tempToken,
-        code,
-      });
+		setLoading(true);
 
-      if (data.success) {
-        toast.success("Login successful!");
-        router.push("/dashboard");
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Invalid OTP");
-      setOtp(["", "", "", "", "", ""]);
-      document.getElementById("otp-0")?.focus();
-    } finally {
-      setLoading(false);
-    }
-  };
+		try {
+			const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/verify-otp/', {
+				method: 'POST',
+				credentials: 'include',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					temp_token: tempToken,
+					code,
+				})
+			});
+
+			if (!response.ok) {
+				const error = await response.json();
+				throw new Error(error.error || 'Invalid OTP');
+			}
+
+			const data = await response.json();
+			
+			// Check if cookie was set
+			const cookies = document.cookie;
+			console.log('Cookies after OTP:', cookies);
+
+			if (data.success) {
+				toast.success("Login successful!");
+				// Small delay to ensure cookie is set
+				setTimeout(() => {
+					router.push('/dashboard');
+					router.refresh(); // Force refresh to check middleware
+				}, 100);
+			}
+		} catch (error) {
+			console.error("OTP Error:", error);
+			toast.error(error instanceof Error ? error.message : "Invalid OTP code");
+			setOtp(["", "", "", "", "", ""]);
+			document.getElementById("otp-0")?.focus();
+		} finally {
+			setLoading(false);
+		}
+	};
 
   const maskEmail = (email: string) => {
     const [username, domain] = email.split("@");
@@ -163,7 +187,7 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="admin@eskolhub.com"
+                    placeholder="example@mail.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required

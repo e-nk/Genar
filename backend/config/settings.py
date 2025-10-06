@@ -159,7 +159,7 @@ SESSION_COOKIE_AGE = 1800  # 30 minutes
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = not DEBUG
-SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_COOKIE_SAMESITE = 'None' if not DEBUG else 'Lax'
 
 # Celery Configuration
 CELERY_BROKER_URL = config('REDIS_URL')
@@ -173,6 +173,7 @@ CELERY_TIMEZONE = 'Africa/Nairobi'
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+		"https://e-skolhub-dev.vercel.app",
 ]
 CORS_ALLOW_CREDENTIALS = True
 

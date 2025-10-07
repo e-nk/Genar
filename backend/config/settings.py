@@ -178,12 +178,19 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Nairobi'
 
-# CORS Settings - Allow all eskolhub subdomains
+# CORS Settings - Allow platform and school domains
 CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://.*\.eskolhub\.com$",  # All subdomains
+    r"^https://.*\.eskolhub\.com$",  # All subdomains (schools)
     r"^http://localhost:3000$",      # Local dev
-		r"^https://www.eskolhub.com"
 ]
+
+# Add explicit origins for platform
+CORS_ALLOWED_ORIGINS = [
+    "https://eskolhub.com",
+    "https://www.eskolhub.com",
+    "http://localhost:3000",
+]
+
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [
     'accept',

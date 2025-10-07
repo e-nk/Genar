@@ -21,6 +21,10 @@ from django.urls import path, include
 urlpatterns = [
     path("admin/", admin.site.urls),
 		path('api/superadmin/', include('apps.superadmin.urls')),
+
+		# School routes (tenant schemas)
+    path('api/school/', include('apps.settings.urls')),
+    path('api/branches/', include('apps.branches.urls')),
 ]
 
 

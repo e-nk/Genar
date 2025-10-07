@@ -178,20 +178,32 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Nairobi'
 
-# CORS Settings - Allow platform and school domains
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://.*\.eskolhub\.com$",  # All subdomains (schools)
-    r"^http://localhost:3000$",      # Local dev
-]
+# CORS Settings - Explicit configuration
+CORS_ALLOW_ALL_ORIGINS = False
 
-# Add explicit origins for platform
 CORS_ALLOWED_ORIGINS = [
     "https://eskolhub.com",
     "https://www.eskolhub.com",
     "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+# Additionally allow all eskolhub subdomains
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://[\w-]+\.eskolhub\.com$",
 ]
 
 CORS_ALLOW_CREDENTIALS = True
+
+CORS_ALLOW_METHODS = [
+    'DELETE',
+    'GET',
+    'OPTIONS',
+    'PATCH',
+    'POST',
+    'PUT',
+]
+
 CORS_ALLOW_HEADERS = [
     'accept',
     'accept-encoding',
@@ -203,6 +215,9 @@ CORS_ALLOW_HEADERS = [
     'x-csrftoken',
     'x-requested-with',
 ]
+
+# Make sure this is set
+CORS_PREFLIGHT_MAX_AGE = 86400  # 24 hours
 
 # REST Framework
 REST_FRAMEWORK = {

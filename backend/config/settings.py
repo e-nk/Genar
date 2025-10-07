@@ -182,6 +182,7 @@ CELERY_TIMEZONE = 'Africa/Nairobi'
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://.*\.eskolhub\.com$",  # All subdomains
     r"^http://localhost:3000$",      # Local dev
+		r"^https://www.eskolhub.com"
 ]
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_HEADERS = [

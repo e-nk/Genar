@@ -20,11 +20,10 @@ import {
   Smartphone, 
   Key,
   CheckCircle,
-  XCircle,
   User
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { SuperAdminUser } from 'eskolhub-types';
+import type { SuperAdminUser } from '@eskolhub/types';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -35,6 +34,8 @@ export default function SettingsPage() {
   const [secret, setSecret] = useState('');
   const [verifyCode, setVerifyCode] = useState('');
   const [settingUp, setSettingUp] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [disabling, setDisabling] = useState(false);
 
   useEffect(() => {
     const token = sessionStorage.getItem('auth_token');
@@ -83,14 +84,38 @@ export default function SettingsPage() {
       return;
     }
 
+    setVerifying(true);
+
     try {
-      await api.post('/api/superadmin/auth/setup-authenticator', { code: verifyCode });
-      toast.success('Authenticator app enabled successfully!');
-      setShowAuthenticatorModal(false);
-      setVerifyCode('');
-      fetchProfile();
+      // Use PUT method as defined in backend
+      const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/setup-authenticator/', {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ code: verifyCode })
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Verification failed');
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        toast.success('Authenticator app enabled successfully!');
+        setShowAuthenticatorModal(false);
+        setVerifyCode('');
+        setQrCode('');
+        setSecret('');
+        await fetchProfile(); // Refresh profile to show updated state
+      }
     } catch (error) {
-      toast.error('Invalid code. Please try again.');
+      toast.error(error instanceof Error ? error.message : 'Invalid code. Please try again.');
+    } finally {
+      setVerifying(false);
     }
   };
 
@@ -99,13 +124,32 @@ export default function SettingsPage() {
       return;
     }
 
+    setDisabling(true);
+
     try {
-      // You'll need to add this endpoint to backend if not exists
-      await api.post('/api/superadmin/auth/disable-authenticator', {});
-      toast.success('Authenticator app disabled');
-      fetchProfile();
+      // Use DELETE method as defined in backend
+      const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/setup-authenticator/', {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to disable authenticator');
+      }
+
+      const data = await response.json();
+
+      if (data.success) {
+        toast.success('Authenticator app disabled');
+        await fetchProfile(); // Refresh profile
+      }
     } catch (error) {
       toast.error('Failed to disable authenticator');
+    } finally {
+      setDisabling(false);
     }
   };
 
@@ -199,13 +243,13 @@ export default function SettingsPage() {
               <div>
                 <p className="font-semibold text-gray-900">Authenticator App</p>
                 <p className="text-sm text-gray-600">
-                  {profile.use_authenticator 
+                  {profile.use_authenticator && profile.otp_enabled
                     ? 'Use app instead of email for OTP codes' 
                     : 'Add extra security with Google Authenticator'}
                 </p>
               </div>
             </div>
-            {profile.use_authenticator ? (
+            {profile.use_authenticator && profile.otp_enabled ? (
               <div className="flex items-center gap-3">
                 <Badge className="bg-green-100 text-green-700 border-green-200">
                   <CheckCircle className="w-3 h-3 mr-1" />
@@ -213,11 +257,12 @@ export default function SettingsPage() {
                 </Badge>
                 <Button
                   onClick={disableAuthenticator}
+                  disabled={disabling}
                   variant="outline"
                   size="sm"
-                  className="text-red-600 hover:text-red-700"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
                 >
-                  Disable
+                  {disabling ? 'Disabling...' : 'Disable'}
                 </Button>
               </div>
             ) : (
@@ -293,6 +338,7 @@ export default function SettingsPage() {
                   placeholder="000000"
                   className="text-center text-2xl tracking-widest"
                   required
+                  disabled={verifying}
                 />
               </div>
 
@@ -303,17 +349,20 @@ export default function SettingsPage() {
                   onClick={() => {
                     setShowAuthenticatorModal(false);
                     setVerifyCode('');
+                    setQrCode('');
+                    setSecret('');
                   }}
+                  disabled={verifying}
                   className="flex-1"
                 >
                   Cancel
                 </Button>
                 <Button
                   type="submit"
-                  disabled={verifyCode.length !== 6}
+                  disabled={verifyCode.length !== 6 || verifying}
                   className="flex-1 bg-school-primary-violet hover:bg-school-primary-blue"
                 >
-                  Verify & Enable
+                  {verifying ? 'Verifying...' : 'Verify & Enable'}
                 </Button>
               </div>
             </form>

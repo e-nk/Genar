@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, Building2, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import type { CreateSchoolRequest, CreateSchoolResponse } from 'eskolhub-types';
+import type { CreateSchoolRequest, CreateSchoolResponse } from '@eskolhub/types';
 
 export default function CreateSchoolPage() {
   const router = useRouter();

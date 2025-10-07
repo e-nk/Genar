@@ -38,7 +38,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { SchoolListResponse, Organization, CreateSchoolRequest, CreateSchoolResponse } from 'eskolhub-types';
+import type { SchoolListResponse, Organization, CreateSchoolRequest, CreateSchoolResponse } from '@eskolhub/types';
 
 export default function SchoolsPage() {
   const router = useRouter();

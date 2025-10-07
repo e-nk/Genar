@@ -41,6 +41,15 @@ TENANT_APPS = [
     'django.contrib.auth',
     
     # School-specific apps (will create later)
+		'apps.branches',
+    'apps.students',
+    'apps.employees',
+    'apps.parents',
+    'apps.academics',
+    'apps.finance',
+    'apps.discipline',
+    'apps.communication',
+    'apps.settings',
 ]
 
 INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in SHARED_APPS]

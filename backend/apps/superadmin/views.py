@@ -13,6 +13,9 @@ from django.db.models import Count, Sum, Q
 from datetime import datetime, timedelta
 from rest_framework.decorators import api_view, permission_classes
 from django.conf import settings
+from .serializers import CreateSchoolSerializer
+from apps.tenants.models import School, Domain
+from django.contrib.auth.models import User
 import pyotp
 
 from django.db import transaction
@@ -627,11 +630,7 @@ class CreateSchoolView(APIView):
     permission_classes = [IsAuthenticated]
     
     @method_decorator(ratelimit(key='user', rate='10/h', method='POST', block=True))
-    def post(self, request):
-        from .serializers import CreateSchoolSerializer
-        from apps.tenants.models import School, Domain
-        from django.contrib.auth.models import User
-        
+    def post(self, request):		
         serializer = CreateSchoolSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -671,10 +670,20 @@ class CreateSchoolView(APIView):
                 domain.is_primary = True
                 domain.save()
                 
-                # Step 4: Create school admin user in tenant schema
+                # Step 4: Create main branch in school schema  # NEW!
                 from django_tenants.utils import schema_context
+                from apps.branches.models import Branch
                 
                 with schema_context(tenant.schema_name):
+                    # Create main branch
+                    main_branch = Branch.objects.create(
+                        name=f"{data['name']} - Main",
+                        code="main",
+                        is_main=True,
+                        is_active=True
+                    )
+                    
+                    # Create school admin user
                     admin_user = User.objects.create_user(
                         username=data['admin_email'],
                         email=data['admin_email'],
@@ -721,6 +730,7 @@ class CreateSchoolView(APIView):
                         'subdomain': org.subdomain,
                         'domain': domain.domain,
                         'schema_name': tenant.schema_name,
+                        'has_main_branch': True,  # NEW
                     }
                 }, status=status.HTTP_201_CREATED)
                 

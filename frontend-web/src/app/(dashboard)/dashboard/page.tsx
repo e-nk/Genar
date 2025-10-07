@@ -14,7 +14,10 @@ import {
   XCircle,
   Sparkles
 } from 'lucide-react';
-import type { DashboardStats } from '@eskolhub/types'; // FIXED: Proper import
+import type { DashboardStats } from '@eskolhub/types';
+
+// Force dynamic rendering - prevent static generation
+export const dynamic = 'force-dynamic';
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -22,9 +25,16 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [wsConnected, setWsConnected] = useState(false);
   const [user, setUser] = useState<{ first_name?: string; email?: string }>({});
+  const [mounted, setMounted] = useState(false);
 
-  // FIXED: Move all sessionStorage access to client-side only
+  // Ensure component is mounted before accessing browser APIs
   useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+
     // Check auth
     const token = sessionStorage.getItem('auth_token');
     if (!token) {
@@ -51,7 +61,7 @@ export default function DashboardPage() {
     return () => {
       if (cleanup) cleanup();
     };
-  }, [router]);
+  }, [mounted, router]);
 
   const fetchDashboard = async () => {
     try {
@@ -65,6 +75,8 @@ export default function DashboardPage() {
   };
 
   const connectWebSocket = () => {
+    if (!mounted) return;
+    
     const token = sessionStorage.getItem('auth_token');
     if (!token) return;
 
@@ -76,7 +88,7 @@ export default function DashboardPage() {
     ws.onmessage = (event) => {
       const data = JSON.parse(event.data);
       if (data.type === 'dashboard_update' || data.type === 'school_created') {
-        fetchDashboard(); // Refresh data
+        fetchDashboard();
       }
     };
     ws.onclose = () => {
@@ -86,6 +98,11 @@ export default function DashboardPage() {
 
     return () => ws.close();
   };
+
+  // Don't render anything until mounted
+  if (!mounted) {
+    return null;
+  }
 
   if (loading) {
     return (

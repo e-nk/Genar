@@ -3,26 +3,32 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Mail } from "lucide-react";
+import { Eye, EyeOff, Mail, Smartphone, ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 
-type View = "login" | "otp";
+type View = "login" | "choose-method" | "otp";
+type Method = "email" | "authenticator" | null;
 
 export default function LoginPage() {
   const [currentView, setCurrentView] = useState<View>("login");
+  const [selectedMethod, setSelectedMethod] = useState<Method>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
   const [tempToken, setTempToken] = useState("");
   const [loading, setLoading] = useState(false);
+  const [availableMethods, setAvailableMethods] = useState<{
+    email: boolean;
+    authenticator: boolean;
+  }>({ email: true, authenticator: false });
   const router = useRouter();
 
-	// Redirect if already logged in
+  // Redirect if already logged in
   useEffect(() => {
     const token = sessionStorage.getItem('auth_token');
     if (token) {
@@ -40,15 +46,58 @@ export default function LoginPage() {
         message: string;
         temp_token: string;
         method: string;
+        has_authenticator?: boolean;
       }>("/api/superadmin/auth/login/", { email, password });
 
       if (data.success) {
         setTempToken(data.temp_token);
-        setCurrentView("otp");
-        toast.success(data.message);
+        
+        // Check if user has authenticator enabled
+        const hasAuth = data.has_authenticator || false;
+        
+        setAvailableMethods({
+          email: true,
+          authenticator: hasAuth
+        });
+
+        // If user has authenticator, show choice screen
+        // Otherwise, go straight to OTP with email
+        if (hasAuth) {
+          setCurrentView("choose-method");
+        } else {
+          setSelectedMethod("email");
+          setCurrentView("otp");
+        }
+        
+        toast.success("Login successful! Choose your verification method.");
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMethodChoice = async (method: "email" | "authenticator") => {
+    setSelectedMethod(method);
+    setLoading(true);
+
+    try {
+      // Request OTP for the selected method
+      await api.post("/api/superadmin/auth/request-otp/", {
+        temp_token: tempToken,
+        method: method
+      });
+
+      if (method === "email") {
+        toast.success("Verification code sent to your email");
+      } else {
+        toast.info("Enter the code from your authenticator app");
+      }
+      
+      setCurrentView("otp");
+    } catch (error) {
+      toast.error("Failed to send verification code");
     } finally {
       setLoading(false);
     }
@@ -73,47 +122,83 @@ export default function LoginPage() {
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
-		e.preventDefault();
-		const code = otp.join("");
-		
-		if (code.length !== 6) {
-			toast.error("Please enter all 6 digits");
-			return;
-		}
+    e.preventDefault();
+    const code = otp.join("");
+    
+    if (code.length !== 6) {
+      toast.error("Please enter all 6 digits");
+      return;
+    }
 
-		setLoading(true);
+    setLoading(true);
 
-		try {
-			const data = await api.post<{
-				success: boolean;
-				token: string;  // NEW - backend now returns this
-				user: { email: string; first_name: string; last_name: string };
-			}>("/api/superadmin/auth/verify-otp", {
-				temp_token: tempToken,
-				code,
-			});
+    try {
+      const data = await api.post<{
+        success: boolean;
+        token: string;
+        user: { email: string; first_name: string; last_name: string };
+      }>("/api/superadmin/auth/verify-otp/", {
+        temp_token: tempToken,
+        code,
+      });
 
-			if (data.success && data.token) {
-				// Store token and user
-				sessionStorage.setItem('auth_token', data.token);
-				sessionStorage.setItem('user', JSON.stringify(data.user));
-				
-				toast.success("Login successful!");
-				router.push('/dashboard');
-			}
-		} catch (error) {
-			toast.error(error instanceof Error ? error.message : "Invalid OTP code");
-			setOtp(["", "", "", "", "", ""]);
-			document.getElementById("otp-0")?.focus();
-		} finally {
-			setLoading(false);
-		}
-	};
+      if (data.success && data.token) {
+        sessionStorage.setItem('auth_token', data.token);
+        sessionStorage.setItem('user', JSON.stringify(data.user));
+        
+        toast.success("Login successful!");
+        router.push('/dashboard');
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Invalid verification code");
+      setOtp(["", "", "", "", "", ""]);
+      document.getElementById("otp-0")?.focus();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (!selectedMethod) return;
+    
+    setLoading(true);
+    try {
+      await api.post("/api/superadmin/auth/request-otp/", {
+        temp_token: tempToken,
+        method: selectedMethod
+      });
+      
+      toast.success(selectedMethod === "email" 
+        ? "New code sent to your email" 
+        : "Use the current code from your authenticator app"
+      );
+    } catch (error) {
+      toast.error("Failed to resend code");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const maskEmail = (email: string) => {
     const [username, domain] = email.split("@");
     const masked = username.substring(0, 2) + "***" + username.slice(-2);
     return `${masked}@${domain}`;
+  };
+
+  const goBack = () => {
+    if (currentView === "otp") {
+      if (availableMethods.authenticator) {
+        setCurrentView("choose-method");
+        setOtp(["", "", "", "", "", ""]);
+      } else {
+        setCurrentView("login");
+        setOtp(["", "", "", "", "", ""]);
+        setTempToken("");
+      }
+    } else if (currentView === "choose-method") {
+      setCurrentView("login");
+      setTempToken("");
+    }
   };
 
   return (
@@ -163,7 +248,8 @@ export default function LoginPage() {
             <Image src="/logo.png" alt="EskolHub Logo" width={80} height={80} />
           </div>
 
-          {currentView === "login" ? (
+          {/* Login Form */}
+          {currentView === "login" && (
             <div className="bg-white rounded-lg p-10 shadow-sm">
               <div className="mb-8">
                 <h2 className="text-4xl font-bold text-school-primary-black mb-3">
@@ -225,20 +311,102 @@ export default function LoginPage() {
                 </Button>
               </form>
             </div>
-          ) : (
+          )}
+
+          {/* Choose 2FA Method */}
+          {currentView === "choose-method" && (
             <div className="bg-white rounded-lg p-10 shadow-sm">
               <div className="mb-8">
                 <button
-                  onClick={() => setCurrentView("login")}
+                  onClick={goBack}
                   className="text-school-primary-blue hover:underline font-medium mb-4 flex items-center gap-2 text-base"
                 >
-                  <span>←</span> Back to sign in
+                  <ArrowLeft className="w-4 h-4" />
+                  Back
+                </button>
+                <h2 className="text-4xl font-bold text-school-primary-black mb-3">
+                  Choose Verification Method
+                </h2>
+                <p className="text-gray-500 text-base">
+                  How would you like to receive your verification code?
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                {/* Email Option */}
+                <button
+                  onClick={() => handleMethodChoice("email")}
+                  disabled={loading}
+                  className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-blue hover:bg-brandtint50 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="p-3 bg-blue-100 rounded-lg group-hover:bg-blue-200 transition-colors">
+                      <Mail className="w-6 h-6 text-blue-700" />
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="text-lg font-bold text-gray-900 mb-1">Email Verification</h3>
+                      <p className="text-sm text-gray-600">
+                        Get a code sent to {maskEmail(email)}
+                      </p>
+                    </div>
+                    <div className="text-school-primary-blue opacity-0 group-hover:opacity-100 transition-opacity">
+                      →
+                    </div>
+                  </div>
+                </button>
+
+                {/* Authenticator App Option */}
+                {availableMethods.authenticator && (
+                  <button
+                    onClick={() => handleMethodChoice("authenticator")}
+                    disabled={loading}
+                    className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-violet hover:bg-purple-50 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-purple-100 rounded-lg group-hover:bg-purple-200 transition-colors">
+                        <Smartphone className="w-6 h-6 text-purple-700" />
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="text-lg font-bold text-gray-900 mb-1">Authenticator App</h3>
+                        <p className="text-sm text-gray-600">
+                          Use your authenticator app (Google Authenticator, Authy, etc.)
+                        </p>
+                      </div>
+                      <div className="text-school-primary-violet opacity-0 group-hover:opacity-100 transition-opacity">
+                        →
+                      </div>
+                    </div>
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+                <p className="text-sm text-blue-900">
+                  <strong>Tip:</strong> Authenticator apps are more secure and work offline. 
+                  {!availableMethods.authenticator && " You can enable it in Settings after logging in."}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* OTP Verification */}
+          {currentView === "otp" && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <div className="mb-8">
+                <button
+                  onClick={goBack}
+                  className="text-school-primary-blue hover:underline font-medium mb-4 flex items-center gap-2 text-base"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  {availableMethods.authenticator ? "Change method" : "Back to sign in"}
                 </button>
                 <h2 className="text-4xl font-bold text-school-primary-black mb-3">
                   Verify Your Identity
                 </h2>
                 <p className="text-gray-500 text-base">
-                  Enter the 6-digit code sent to {maskEmail(email)}
+                  {selectedMethod === "email" 
+                    ? `Enter the 6-digit code sent to ${maskEmail(email)}`
+                    : "Enter the 6-digit code from your authenticator app"}
                 </p>
               </div>
 
@@ -265,6 +433,21 @@ export default function LoginPage() {
                   </div>
                 </div>
 
+                {/* Method indicator */}
+                <div className="flex items-center justify-center gap-2 text-sm text-gray-600">
+                  {selectedMethod === "email" ? (
+                    <>
+                      <Mail className="w-4 h-4" />
+                      <span>Verifying via Email</span>
+                    </>
+                  ) : (
+                    <>
+                      <Smartphone className="w-4 h-4" />
+                      <span>Verifying via Authenticator App</span>
+                    </>
+                  )}
+                </div>
+
                 <Button
                   type="submit"
                   disabled={loading || otp.some((d) => !d)}
@@ -276,13 +459,11 @@ export default function LoginPage() {
                 <div className="text-center">
                   <button
                     type="button"
-                    onClick={() => {
-                      setCurrentView("login");
-                      setOtp(["", "", "", "", "", ""]);
-                    }}
-                    className="text-base text-school-primary-blue hover:underline font-medium"
+                    onClick={handleResendCode}
+                    disabled={loading || selectedMethod === "authenticator"}
+                    className="text-base text-school-primary-blue hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Resend Code
+                    {selectedMethod === "email" ? "Resend Code" : "Codes refresh every 30 seconds"}
                   </button>
                 </div>
               </form>

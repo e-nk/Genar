@@ -185,28 +185,32 @@ class VerifyOTPView(APIView):
                 'error': 'Invalid session'
             }, status=status.HTTP_401_UNAUTHORIZED)
         
-        # Verify OTP - try authenticator first, then email
+        # Verify OTP - Check BOTH methods
         otp_valid = False
+        used_method = None
         
-        # Try authenticator if enabled
-        if admin_user.use_authenticator and admin_user.otp_enabled:
+        # First, try email OTP (most common)
+        try:
+            otp = OTPCode.objects.get(
+                user=user,
+                code=otp_code,
+                used=False,
+                expires_at__gt=timezone.now()
+            )
+            # Mark as used
+            otp.used = True
+            otp.save()
+            otp_valid = True
+            used_method = 'email'
+        except OTPCode.DoesNotExist:
+            # Not a valid email OTP, try authenticator
+            pass
+        
+        # If email OTP didn't work, try authenticator (if enabled)
+        if not otp_valid and admin_user.use_authenticator and admin_user.otp_enabled:
             if admin_user.verify_otp(otp_code):
                 otp_valid = True
-        
-        # If not valid with authenticator, try email OTP
-        if not otp_valid:
-            try:
-                otp = OTPCode.objects.get(
-                    user=user,
-                    code=otp_code,
-                    used=False,
-                    expires_at__gt=timezone.now()
-                )
-                otp.used = True
-                otp.save()
-                otp_valid = True
-            except OTPCode.DoesNotExist:
-                pass
+                used_method = 'authenticator'
         
         if not otp_valid:
             # Increment failed attempts

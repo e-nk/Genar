@@ -83,7 +83,7 @@ class LoginView(APIView):
         cache.set(temp_token, user.id, timeout=300)  # 5 minutes
         
         # Send OTP based on user preference
-        if admin_user.use_authenticator:
+        if admin_user.use_authenticator and admin_user.otp_enabled:
             # User will enter code from authenticator app
             return Response({
                 'success': True,
@@ -138,7 +138,7 @@ class VerifyOTPView(APIView):
         # Verify OTP
         otp_valid = False
         
-        if admin_user.use_authenticator:
+        if admin_user.use_authenticator and admin_user.otp_enabled:
             # Verify authenticator code
             otp_valid = admin_user.verify_otp(otp_code)
         else:
@@ -184,7 +184,7 @@ class VerifyOTPView(APIView):
         # Prepare response with token in body (for cross-domain)
         response_data = {
             'success': True,
-            'token': token.key,  # Added token to response
+            'token': token.key,
             'user': {
                 'email': user.email,
                 'first_name': user.first_name,
@@ -199,7 +199,7 @@ class VerifyOTPView(APIView):
             key='auth_token',
             value=token.key,
             httponly=True,
-            secure=not settings.DEBUG,  # HTTPS in production
+            secure=not settings.DEBUG,
             samesite='Lax',
             max_age=3600 * 24 * 7  # 7 days
         )
@@ -230,6 +230,7 @@ class SetupAuthenticatorView(APIView):
     permission_classes = [IsAuthenticated]
     
     def post(self, request):
+        """Generate QR code for authenticator setup"""
         admin_user = request.user.superadminuser
         
         # Generate OTP secret if not exists
@@ -284,6 +285,19 @@ class SetupAuthenticatorView(APIView):
             return Response({
                 'error': 'Invalid code'
             }, status=status.HTTP_400_BAD_REQUEST)
+    
+    def delete(self, request):
+        """Disable authenticator app."""
+        admin_user = request.user.superadminuser
+        admin_user.use_authenticator = False
+        admin_user.otp_enabled = False
+        # Keep the secret in case they want to re-enable
+        admin_user.save()
+        
+        return Response({
+            'success': True,
+            'message': 'Authenticator disabled successfully'
+        })
 
 
 class ProfileView(APIView):
@@ -294,7 +308,7 @@ class ProfileView(APIView):
         admin_user = request.user.superadminuser
         serializer = SuperAdminUserSerializer(admin_user)
         return Response(serializer.data)
-    
+
 
 class DashboardView(APIView):
     """
@@ -443,7 +457,7 @@ class SchoolDetailView(APIView):
         
         serializer = OrganizationSerializer(school)
         return Response(serializer.data)
-    
+
 
 class CreateSchoolView(APIView):
     """
@@ -486,9 +500,9 @@ class CreateSchoolView(APIView):
                 tenant.organization_id = org.id
                 tenant.name = data['name']
                 tenant.code = data['code']
-                tenant.schema_name = data['code']  # Schema name = code
+                tenant.schema_name = data['code']
                 tenant.is_multi_branch = data.get('is_multi_branch', False)
-                tenant.save()  # django-tenants creates schema automatically
+                tenant.save()
                 
                 # Step 3: Create domain mapping
                 domain = Domain()
@@ -593,7 +607,7 @@ class SchoolActionView(APIView):
             from apps.tenants.models import School as TenantSchool
             try:
                 tenant = TenantSchool.objects.get(organization_id=school.id)
-                tenant.delete()  # This also drops the schema
+                tenant.delete()
             except TenantSchool.DoesNotExist:
                 pass
             

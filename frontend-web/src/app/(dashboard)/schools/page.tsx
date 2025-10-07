@@ -19,6 +19,7 @@ import {
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogOverlay,
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
@@ -35,7 +36,8 @@ import {
   CheckCircle,
   XCircle,
   Trash2,
-  Sparkles
+  Sparkles,
+	Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { SchoolListResponse, Organization, CreateSchoolRequest, CreateSchoolResponse } from '@eskolhub/types';
@@ -50,6 +52,8 @@ export default function SchoolsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
   const [schoolType, setSchoolType] = useState<'single' | 'multi-branch' | 'group'>('single');
+	const [selectedSchool, setSelectedSchool] = useState<Organization | null>(null);
+	const [showDetailModal, setShowDetailModal] = useState(false);
   
   const [formData, setFormData] = useState<CreateSchoolRequest>({
     name: '',
@@ -94,6 +98,16 @@ export default function SchoolsPage() {
       setLoading(false);
     }
   };
+
+	const viewSchoolDetails = async (schoolId: number) => {
+		try {
+			const data = await api.get<Organization>(`/api/superadmin/schools/${schoolId}`);
+			setSelectedSchool(data);
+			setShowDetailModal(true);
+		} catch (error) {
+			toast.error('Failed to load school details');
+		}
+	};
 
   const handleAction = async (schoolId: number, action: 'suspend' | 'activate' | 'delete') => {
     if (action === 'delete' && !confirm('Are you sure? This will permanently delete the school and all its data.')) {
@@ -304,6 +318,10 @@ export default function SchoolsPage() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
+									<DropdownMenuItem onClick={() => viewSchoolDetails(school.id)}>
+										<Eye className="w-4 h-4 mr-2" />
+										View Details
+									</DropdownMenuItem>
                   {school.status === 'suspended' ? (
                     <DropdownMenuItem onClick={() => handleAction(school.id, 'activate')}>
                       <CheckCircle className="w-4 h-4 mr-2" />
@@ -338,7 +356,8 @@ export default function SchoolsPage() {
 
       {/* Create School Modal */}
       <Dialog  open={showCreateModal} onOpenChange={setShowCreateModal} >
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-white/95 backdrop-blur-xl border-brandtint200">
+				<DialogOverlay className="backdrop-blur-xs fixed inset-0 z-40" />
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-white/95 border-brandtint200">
           <DialogHeader>
             <DialogTitle className="text-2xl font-bold flex items-center gap-2">
               <Sparkles className="w-6 h-6 text-school-primary-violet" />
@@ -523,6 +542,69 @@ export default function SchoolsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+			{/* School Detail Modal */}
+			<Dialog open={showDetailModal} onOpenChange={setShowDetailModal}>
+				<DialogContent className="max-w-2xl bg-white/95 backdrop-blur-xl border-brandtint200">
+					<DialogHeader>
+						<DialogTitle className="text-2xl font-bold flex items-center gap-2">
+							<Building2 className="w-6 h-6 text-school-primary-violet" />
+							School Details
+						</DialogTitle>
+					</DialogHeader>
+
+					{selectedSchool && (
+						<div className="space-y-6 mt-4">
+							<div className="grid grid-cols-2 gap-4">
+								<div>
+									<Label className="text-sm text-gray-600">School Name</Label>
+									<p className="text-base font-semibold">{selectedSchool.name}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Code</Label>
+									<p className="text-base font-mono font-semibold">{selectedSchool.code}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Subdomain</Label>
+									<p className="text-base font-semibold">{selectedSchool.subdomain}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Status</Label>
+									<Badge className={getStatusBadge(selectedSchool.status)}>
+										{selectedSchool.status}
+									</Badge>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Plan</Label>
+									<Badge className={getPlanBadge(selectedSchool.plan)}>
+										{selectedSchool.plan}
+									</Badge>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Created</Label>
+									<p className="text-base">{new Date(selectedSchool.created_at).toLocaleDateString()}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Max Students</Label>
+									<p className="text-base font-semibold">{selectedSchool.max_students}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Max Staff</Label>
+									<p className="text-base font-semibold">{selectedSchool.max_staff}</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Storage Limit</Label>
+									<p className="text-base font-semibold">{selectedSchool.storage_limit_gb} GB</p>
+								</div>
+								<div>
+									<Label className="text-sm text-gray-600">Group School</Label>
+									<p className="text-base">{selectedSchool.is_group ? 'Yes' : 'No'}</p>
+								</div>
+							</div>
+						</div>
+					)}
+				</DialogContent>
+			</Dialog>
     </div>
   );
 }

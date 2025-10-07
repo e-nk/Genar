@@ -39,7 +39,7 @@ def health_check(request):
 class LoginView(APIView):
     """
     Step 1: Email + Password authentication.
-    Generates and sends OTP if credentials are valid.
+    Returns available 2FA methods for the user.
     """
     permission_classes = [AllowAny]
     
@@ -82,25 +82,181 @@ class LoginView(APIView):
         temp_token = f"temp_{user.id}_{timezone.now().timestamp()}"
         cache.set(temp_token, user.id, timeout=300)  # 5 minutes
         
-        # Send OTP based on user preference
-        if admin_user.use_authenticator and admin_user.otp_enabled:
-            # User will enter code from authenticator app
+        # Check if user has authenticator enabled
+        has_authenticator = admin_user.use_authenticator and admin_user.otp_enabled
+        
+        # Return available methods (don't send OTP yet - let user choose)
+        return Response({
+            'success': True,
+            'message': 'Authentication successful. Choose verification method.',
+            'temp_token': temp_token,
+            'has_authenticator': has_authenticator
+        })
+
+
+@method_decorator(ratelimit(key='ip', rate='10/m', method='POST', block=True), name='dispatch')
+class RequestOTPView(APIView):
+    """
+    Step 2: Request OTP for chosen method.
+    Only sends email OTP if method is 'email'.
+    Authenticator doesn't need to send anything.
+    """
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        temp_token = request.data.get('temp_token')
+        method = request.data.get('method')  # 'email' or 'authenticator'
+        
+        if not temp_token or not method:
+            return Response({
+                'error': 'Temporary token and method required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        if method not in ['email', 'authenticator']:
+            return Response({
+                'error': 'Invalid method. Use: email or authenticator'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Verify temp token
+        user_id = cache.get(temp_token)
+        if not user_id:
+            return Response({
+                'error': 'Session expired. Please login again.'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        try:
+            user = User.objects.get(id=user_id)
+            admin_user = user.superadminuser
+        except (User.DoesNotExist, SuperAdminUser.DoesNotExist):
+            return Response({
+                'error': 'Invalid session'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        # Send OTP if email method
+        if method == 'email':
+            EmailService.create_email_otp(user)
             return Response({
                 'success': True,
-                'message': 'Enter code from your authenticator app',
-                'temp_token': temp_token,
-                'method': 'authenticator'
+                'message': 'OTP sent to your email'
             })
-        else:
-            # Send OTP via email
-            EmailService.create_email_otp(user)
+        
+        # For authenticator, just confirm it's ready
+        elif method == 'authenticator':
+            if not (admin_user.use_authenticator and admin_user.otp_enabled):
+                return Response({
+                    'error': 'Authenticator not enabled for this account'
+                }, status=status.HTTP_400_BAD_REQUEST)
             
             return Response({
                 'success': True,
-                'message': 'OTP sent to your email',
-                'temp_token': temp_token,
-                'method': 'email'
+                'message': 'Ready for authenticator code'
             })
+
+
+@method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
+class VerifyOTPView(APIView):
+    """
+    Step 3: Verify OTP code (works for both email and authenticator).
+    Creates session and sets HTTP-only cookie.
+    """
+    permission_classes = [AllowAny]
+    
+    def post(self, request):
+        temp_token = request.data.get('temp_token')
+        otp_code = request.data.get('code')
+        
+        if not temp_token or not otp_code:
+            return Response({
+                'error': 'Temporary token and OTP code required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Verify temp token
+        user_id = cache.get(temp_token)
+        if not user_id:
+            return Response({
+                'error': 'Session expired. Please login again.'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        try:
+            user = User.objects.get(id=user_id)
+            admin_user = user.superadminuser
+        except (User.DoesNotExist, SuperAdminUser.DoesNotExist):
+            return Response({
+                'error': 'Invalid session'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        # Verify OTP - try authenticator first, then email
+        otp_valid = False
+        
+        # Try authenticator if enabled
+        if admin_user.use_authenticator and admin_user.otp_enabled:
+            if admin_user.verify_otp(otp_code):
+                otp_valid = True
+        
+        # If not valid with authenticator, try email OTP
+        if not otp_valid:
+            try:
+                otp = OTPCode.objects.get(
+                    user=user,
+                    code=otp_code,
+                    used=False,
+                    expires_at__gt=timezone.now()
+                )
+                otp.used = True
+                otp.save()
+                otp_valid = True
+            except OTPCode.DoesNotExist:
+                pass
+        
+        if not otp_valid:
+            # Increment failed attempts
+            admin_user.failed_login_attempts += 1
+            
+            # Lock account after 5 failed attempts
+            if admin_user.failed_login_attempts >= 5:
+                admin_user.locked_until = timezone.now() + timedelta(minutes=15)
+            
+            admin_user.save()
+            
+            return Response({
+                'error': 'Invalid verification code'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        # Reset failed attempts
+        admin_user.failed_login_attempts = 0
+        admin_user.last_login = timezone.now()
+        admin_user.save()
+        
+        # Delete temp token
+        cache.delete(temp_token)
+        
+        # Create or get auth token
+        token, _ = Token.objects.get_or_create(user=user)
+        
+        # Prepare response with token in body
+        response_data = {
+            'success': True,
+            'token': token.key,
+            'user': {
+                'email': user.email,
+                'first_name': user.first_name,
+                'last_name': user.last_name,
+            }
+        }
+        
+        response = Response(response_data)
+        
+        # Set HTTP-only cookie
+        response.set_cookie(
+            key='auth_token',
+            value=token.key,
+            httponly=True,
+            secure=not settings.DEBUG,
+            samesite='Lax',
+            max_age=3600 * 24 * 7  # 7 days
+        )
+        
+        return response
 
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')

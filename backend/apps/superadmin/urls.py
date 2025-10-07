@@ -9,6 +9,7 @@ urlpatterns = [
     
     # Authentication
     path('auth/login/', views.LoginView.as_view(), name='login'),
+    path('auth/request-otp/', views.RequestOTPView.as_view(), name='request-otp'),  # NEW
     path('auth/verify-otp/', views.VerifyOTPView.as_view(), name='verify-otp'),
     path('auth/logout/', views.LogoutView.as_view(), name='logout'),
     path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),

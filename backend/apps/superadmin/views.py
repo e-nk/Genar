@@ -26,6 +26,9 @@ from .models import SuperAdminUser, OTPCode
 from .services import EmailService
 from .serializers import SuperAdminUserSerializer
 
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+
 
 @api_view(['GET'])
 @permission_classes([AllowAny])
@@ -35,6 +38,15 @@ def health_check(request):
         'status': 'ok',
         'service': 'E-Skolhub Backend',
         'timestamp': timezone.now().isoformat()
+    })
+
+@csrf_exempt
+def cors_test(request):
+    """Test CORS configuration."""
+    return JsonResponse({
+        'message': 'CORS is working',
+        'origin': request.META.get('HTTP_ORIGIN', 'No origin'),
+        'method': request.method
     })
 
 

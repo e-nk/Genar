@@ -1,4 +1,21 @@
-const API_BASE = 'https://e-skolhub-dev-production.up.railway.app';
+// Dynamically determine the API base URL
+const getApiBase = () => {
+  if (typeof window === 'undefined') return '';
+
+  const hostname = window.location.hostname;
+
+  // Platform-level domains
+  if (
+    hostname === 'eskolhub.com' ||
+    hostname === 'www.eskolhub.com' ||
+    hostname === 'localhost'
+  ) {
+    return 'https://e-skolhub-dev-production.up.railway.app';
+  }
+
+  // School subdomains → use subdomain for API calls
+  return `https://${hostname}`;
+};
 
 const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') return null;
@@ -18,28 +35,30 @@ const ensureTrailingSlash = (endpoint: string) => {
 export const api = {
   async get<T>(endpoint: string): Promise<T> {
     const token = getAuthToken();
-    
-    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
+    const base = getApiBase();
+
+    const response = await fetch(`${base}${ensureTrailingSlash(endpoint)}`, {
       headers: token ? { 'Authorization': `Token ${token}` } : {}
     });
-    
+
     if (response.status === 401) {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
       throw new Error(error.error || 'Request failed');
     }
-    
+
     return response.json();
   },
 
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
     const token = getAuthToken();
-    
-    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
+    const base = getApiBase();
+
+    const response = await fetch(`${base}${ensureTrailingSlash(endpoint)}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -47,17 +66,17 @@ export const api = {
       },
       body: data ? JSON.stringify(data) : undefined
     });
-    
+
     if (response.status === 401) {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
       throw new Error(error.error || 'Request failed');
     }
-    
+
     return response.json();
   }
 };

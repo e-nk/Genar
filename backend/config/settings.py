@@ -9,13 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Security
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
-ALLOWED_HOSTS = [
-    '*.eskolhub.com',
-    '*.railway.app',
-    '*.vercel.app',
-    'localhost',
-    '127.0.0.1',
-]
+ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
 
 # Application definition
 SHARED_APPS = [
@@ -196,12 +190,11 @@ CORS_ALLOWED_ORIGINS = [
 		"https://e-skolhub-dev.vercel.app"
 ]
 
-# Regex patterns for dynamic origins
+# Additionally allow all eskolhub subdomains
 CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://[\w-]+\.eskolhub\.com$",           # Production subdomains
-    r"^https://[\w-]+\.vercel\.app$",             # Vercel preview deployments
-    r"^http://[\w-]+\.localhost:\d+$",            # Local subdomains
+    r"^https://[\w-]+\.eskolhub\.com$",
 ]
+
 CORS_ALLOW_CREDENTIALS = True
 
 CORS_ALLOW_METHODS = [

@@ -8,22 +8,10 @@ class CustomTenantMiddleware(TenantMainMiddleware):
     Allows Railway domains to bypass tenant routing.
     """
     
-    BYPASS_DOMAINS = [
-        'railway.app',
-        'localhost',
-        '127.0.0.1',
-    ]
-    
-    def should_bypass_tenant(self, hostname):
-        """Check if this hostname should bypass tenant middleware."""
-        for bypass in self.BYPASS_DOMAINS:
-            if bypass in hostname:
-                return True
-        return False
-    
     def get_tenant(self, model, hostname, request):
-        # If accessing via Railway domain or localhost, skip tenant resolution
-        if self.should_bypass_tenant(hostname):
+        # If accessing via Railway domain, skip tenant resolution
+        if 'railway.app' in hostname:
+            # Use public schema (no tenant)
             return None
         
         # Only apply tenant routing for eskolhub.com domains
@@ -36,8 +24,9 @@ class CustomTenantMiddleware(TenantMainMiddleware):
     def process_request(self, request):
         hostname = self.hostname_from_request(request)
         
-        # Bypass tenant middleware for Railway/localhost domains
-        if self.should_bypass_tenant(hostname):
+        # Bypass tenant middleware for Railway domains
+        if 'railway.app' in hostname:
+            # Set connection to public schema
             from django.db import connection
             connection.set_schema_to_public()
             return None

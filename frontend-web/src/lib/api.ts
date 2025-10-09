@@ -1,10 +1,9 @@
 // Dynamically determine the API base URL
 const getApiBase = () => {
   if (typeof window === 'undefined') return '';
-
   const hostname = window.location.hostname;
-
-  // Platform-level domains
+  
+  // Platform-level domains → Railway
   if (
     hostname === 'eskolhub.com' ||
     hostname === 'www.eskolhub.com' ||
@@ -12,13 +11,15 @@ const getApiBase = () => {
   ) {
     return 'https://e-skolhub-dev-production.up.railway.app';
   }
-
-  // School subdomains on localhost → use Railway directly
+  
+  // School subdomains on localhost → Railway (for testing)
   if (hostname.includes('.localhost')) {
     return 'https://e-skolhub-dev-production.up.railway.app';
   }
-	// School subdomains on production → use subdomain
-  return `https://${hostname}`;
+  
+  // School subdomains on production → STILL USE RAILWAY! ✅
+  // Frontend is on Vercel, but API is always on Railway
+  return 'https://e-skolhub-dev-production.up.railway.app';
 };
 
 const getAuthToken = (): string | null => {

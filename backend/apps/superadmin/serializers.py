@@ -23,46 +23,35 @@ class OrganizationSerializer(serializers.ModelSerializer):
 
 
 class CreateSchoolSerializer(serializers.Serializer):
+    # Required fields
     name = serializers.CharField(max_length=200)
     code = serializers.CharField(max_length=50)
     subdomain = serializers.CharField(max_length=50)
-    is_group = serializers.BooleanField(default=False)
-    is_multi_branch = serializers.BooleanField(default=False)
-    plan = serializers.ChoiceField(
-        choices=['trial', 'starter', 'professional', 'enterprise'],
-        default='trial'
-    )
-    max_students = serializers.IntegerField(default=500)
-    max_staff = serializers.IntegerField(default=50)
-    storage_limit_gb = serializers.IntegerField(default=10)
-    
-    # Admin user details
     admin_email = serializers.EmailField()
     admin_password = serializers.CharField(min_length=8)
-    admin_first_name = serializers.CharField(max_length=50, required=False)
-    admin_last_name = serializers.CharField(max_length=50, required=False)
+    
+    # Optional fields
+    admin_first_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    admin_last_name = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    is_group = serializers.BooleanField(default=False, required=False)
+    is_multi_branch = serializers.BooleanField(default=False, required=False)
+    plan = serializers.ChoiceField(
+        choices=['trial', 'starter', 'professional', 'enterprise'],
+        default='trial',
+        required=False
+    )
+    max_students = serializers.IntegerField(default=500, required=False)
+    max_staff = serializers.IntegerField(default=50, required=False)
+    storage_limit_gb = serializers.IntegerField(default=10, required=False)
     
     def validate_code(self, value):
         """Ensure code is lowercase alphanumeric."""
-        if not re.match(r'^[a-z0-9]+$', value):
-            raise serializers.ValidationError(
-                "Code must be lowercase alphanumeric only"
-            )
-        
-        # Check if code already exists
-        if Organization.objects.filter(code=value).exists():
-            raise serializers.ValidationError("School code already exists")
-        
+        if not value.isalnum() or not value.islower():
+            raise serializers.ValidationError("Code must be lowercase alphanumeric")
         return value
     
     def validate_subdomain(self, value):
-        """Ensure subdomain is valid and unique."""
-        if not re.match(r'^[a-z0-9]+$', value):
-            raise serializers.ValidationError(
-                "Subdomain must be lowercase alphanumeric only"
-            )
-        
-        if Organization.objects.filter(subdomain=value).exists():
-            raise serializers.ValidationError("Subdomain already taken")
-        
+        """Ensure subdomain is lowercase alphanumeric."""
+        if not value.isalnum() or not value.islower():
+            raise serializers.ValidationError("Subdomain must be lowercase alphanumeric")
         return value

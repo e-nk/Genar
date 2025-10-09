@@ -196,12 +196,12 @@ CORS_ALLOWED_ORIGINS = [
 		"https://e-skolhub-dev.vercel.app"
 ]
 
-# Additionally allow all eskolhub subdomains
+# Regex patterns for dynamic origins
 CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://[\w-]+\.eskolhub\.com$", # Production subdomains
-		r"^http://[\w-]+\.localhost:\d+$", # Dev subdomains (angaza.localhost:3000)
+    r"^https://[\w-]+\.eskolhub\.com$",           # Production subdomains
+    r"^https://[\w-]+\.vercel\.app$",             # Vercel preview deployments
+    r"^http://[\w-]+\.localhost:\d+$",            # Local subdomains
 ]
-
 CORS_ALLOW_CREDENTIALS = True
 
 CORS_ALLOW_METHODS = [

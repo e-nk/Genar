@@ -30,7 +30,6 @@
 //   );
 // }
 
-
 'use client';
 
 import { useEffect } from 'react';
@@ -46,18 +45,18 @@ export default function HomePage() {
     const schoolContext = sessionStorage.getItem('school_context');
     
     if (token) {
-      // Already logged in
-      if (schoolContext === 'school') {
+      // Already logged in - redirect to appropriate dashboard
+      if (schoolContext === 'school' || context === 'school') {
         router.push('/home'); // School dashboard
       } else {
         router.push('/dashboard'); // Platform dashboard
       }
     } else {
-      // Not logged in
+      // Not logged in - redirect to appropriate login
       if (context === 'school') {
-        router.push('/portal'); // School login
+        router.push('/portal'); // School login ✅
       } else {
-        router.push('/login'); // Platform login
+        router.push('/login'); // Platform login ✅
       }
     }
   }, [router]);

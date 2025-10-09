@@ -1,17 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
 import { LogOut } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { getSchoolSubdomain } from '@/lib/context';
+import { getAppContext, getSchoolSubdomain } from '@/lib/context';
 
 export default function SchoolLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [mounted, setMounted] = useState(false);
   const [user, setUser] = useState<any>(null);
   const subdomain = getSchoolSubdomain();
+  const context = getAppContext();
   
   useEffect(() => {
     setMounted(true);
@@ -20,17 +22,27 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (!mounted) return;
     
-    const token = sessionStorage.getItem('auth_token');
-    if (!token) {
-      router.push('/login');
+    // Ensure we're on a school subdomain
+    if (context !== 'school') {
+      router.push('/login'); // Redirect to platform login
       return;
     }
     
-    const userData = sessionStorage.getItem('user');
-    if (userData) {
-      setUser(JSON.parse(userData));
+    // Check authentication
+    const token = sessionStorage.getItem('auth_token');
+    if (!token && pathname !== '/portal') {
+      router.push('/portal'); // Redirect to school login
+      return;
     }
-  }, [mounted, router]);
+    
+    // Load user data if logged in
+    if (token) {
+      const userData = sessionStorage.getItem('user');
+      if (userData) {
+        setUser(JSON.parse(userData));
+      }
+    }
+  }, [mounted, router, context, pathname]);
   
   const handleLogout = async () => {
     try {
@@ -39,11 +51,16 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
       console.error('Logout error:', error);
     } finally {
       sessionStorage.clear();
-      router.push('/login');
+      router.push('/portal');
     }
   };
   
   if (!mounted) return null;
+  
+  // Don't show nav on login page
+  if (pathname === '/portal') {
+    return <>{children}</>;
+  }
   
   return (
     <div className="min-h-screen bg-gray-50">

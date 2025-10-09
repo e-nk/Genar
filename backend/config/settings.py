@@ -180,31 +180,13 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Nairobi'
 
-# Get allowed origins from environment or use defaults
-CORS_ALLOWED_ORIGINS_STR = os.environ.get(
-    'CORS_ALLOWED_ORIGINS',
-    'https://eskolhub.com,https://www.eskolhub.com,https://api.eskolhub.com,http://localhost:3000,http://127.0.0.1:3000'
-)
-
-CORS_ALLOWED_ORIGINS = [origin.strip() for origin in CORS_ALLOWED_ORIGINS_STR.split(',')]
-
-# Regex for subdomains
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://[\w\-]+\.eskolhub\.com$",
-    r"^https://[\w\-]+\.vercel\.app$",
-    r"^http://[\w\-]+\.localhost:\d+$",
-]
-
+# CORS Configuration
+CORS_ALLOW_ALL_ORIGINS = True  # Change to specific origins in production
 CORS_ALLOW_CREDENTIALS = True
+# Make sure this is set
+CORS_PREFLIGHT_MAX_AGE = 86400  # 24 hours
 
-CORS_ALLOW_METHODS = [
-    'DELETE',
-    'GET',
-    'OPTIONS',
-    'PATCH',
-    'POST',
-    'PUT',
-]
+CORS_ALLOW_METHODS = ['DELETE', 'GET', 'OPTIONS', 'PATCH', 'POST', 'PUT']
 
 CORS_ALLOW_HEADERS = [
     'accept',
@@ -216,12 +198,8 @@ CORS_ALLOW_HEADERS = [
     'user-agent',
     'x-csrftoken',
     'x-requested-with',
-		'x-tenant',
+    'x-tenant',
 ]
-
-# Make sure this is set
-CORS_PREFLIGHT_MAX_AGE = 86400  # 24 hours
-
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [

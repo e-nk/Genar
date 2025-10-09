@@ -15,19 +15,16 @@ export default function HomePage() {
     if (context === 'school') {
       // School subdomain
       if (token && schoolContext === 'school') {
-        // Logged in → go to dashboard (no /home in URL, just root)
-        // We'll handle this with a redirect in the layout
-        window.location.href = '/home';
+        router.replace('/home');
       } else {
-        // Not logged in → go to portal
-        router.push('/portal');
+        router.replace('/portal');
       }
     } else {
       // Platform domain
-      if (token) {
-        router.push('/dashboard');
+      if (token && schoolContext !== 'school') {
+        router.replace('/dashboard');
       } else {
-        router.push('/login');
+        router.replace('/login');
       }
     }
   }, [router]);
@@ -36,7 +33,7 @@ export default function HomePage() {
     <div className="min-h-screen flex items-center justify-center">
       <div className="text-center">
         <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-gray-600">Loading...</p>
+        <p className="text-gray-600">Redirecting...</p>
       </div>
     </div>
   );

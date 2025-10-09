@@ -1,3 +1,5 @@
+const API_BASE = 'https://api.eskolhub.com';
+
 const getTenantHeader = () => {
   if (typeof window === 'undefined') return null;
   const hostname = window.location.hostname;
@@ -5,12 +7,13 @@ const getTenantHeader = () => {
   // Extract subdomain if on school domain
   if (hostname.includes('.eskolhub.com') && 
       hostname !== 'eskolhub.com' && 
-      hostname !== 'www.eskolhub.com') {
-    return hostname.split('.')[0]; // "angaza" from "angaza.eskolhub.com"
+      hostname !== 'www.eskolhub.com' &&
+      hostname !== 'api.eskolhub.com') {
+    return hostname.split('.')[0];
   }
   
   if (hostname.includes('.localhost') && hostname !== 'localhost') {
-    return hostname.split('.')[0]; // "angaza" from "angaza.localhost"
+    return hostname.split('.')[0];
   }
   
   return null;
@@ -54,7 +57,7 @@ export const api = {
       headers['X-Tenant'] = tenant;
     }
     
-    const response = await fetch(`https://e-skolhub-dev-production.up.railway.app${ensureTrailingSlash(endpoint)}`, {
+    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
       credentials: 'include',
       headers
     });
@@ -88,7 +91,7 @@ export const api = {
       headers['X-Tenant'] = tenant;
     }
     
-    const response = await fetch(`https://e-skolhub-dev-production.up.railway.app${ensureTrailingSlash(endpoint)}`, {
+    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
       method: 'POST',
       credentials: 'include',
       headers,

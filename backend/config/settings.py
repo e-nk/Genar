@@ -9,6 +9,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Security
 SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
+
 ALLOWED_HOSTS = config('ALLOWED_HOSTS', default='localhost,127.0.0.1').split(',')
 
 # Application definition
@@ -179,21 +180,19 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Nairobi'
 
-# CORS Settings - Explicit configuration
-CORS_ALLOW_ALL_ORIGINS = False
+# Get allowed origins from environment or use defaults
+CORS_ALLOWED_ORIGINS_STR = os.environ.get(
+    'CORS_ALLOWED_ORIGINS',
+    'https://eskolhub.com,https://www.eskolhub.com,https://api.eskolhub.com,http://localhost:3000,http://127.0.0.1:3000'
+)
 
-CORS_ALLOWED_ORIGINS = [
-    "https://eskolhub.com",
-    "https://www.eskolhub.com",
-    "https://api.eskolhub.com",  # ADD THIS
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-]
-# Additionally allow all eskolhub subdomains
+CORS_ALLOWED_ORIGINS = [origin.strip() for origin in CORS_ALLOWED_ORIGINS_STR.split(',')]
+
+# Regex for subdomains
 CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https://[\w\-]+\.eskolhub\.com$",        # Production: angaza.eskolhub.com
-    r"^https://[\w\-]+\.vercel\.app$",          # Vercel previews
-    r"^http://[\w\-]+\.localhost:\d+$",         # Dev: angaza.localhost:3000
+    r"^https://[\w\-]+\.eskolhub\.com$",
+    r"^https://[\w\-]+\.vercel\.app$",
+    r"^http://[\w\-]+\.localhost:\d+$",
 ]
 
 CORS_ALLOW_CREDENTIALS = True

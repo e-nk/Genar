@@ -5,26 +5,26 @@ from django.db import connection
 class CustomTenantMiddleware(TenantMainMiddleware):
     """
     Custom tenant middleware that supports X-Tenant header.
+    Stores request in instance variable to access it in get_tenant.
     """
     
-    def hostname_from_request(self, request):
-        """Extract hostname, check for X-Tenant header override."""
-        # Check for X-Tenant header first
-        tenant_identifier = request.META.get('HTTP_X_TENANT')
+    def process_request(self, request):
+        """Store request for use in get_tenant."""
+        # Store request so get_tenant can access it
+        self.request = request
         
-        if tenant_identifier:
-            # Store in request for later use
-            request._tenant_identifier = tenant_identifier
-        
-        # Return actual hostname
-        return request.get_host().split(':')[0].lower()
+        # Call parent process_request
+        return super().process_request(request)
     
-    def get_tenant(self, domain_model, hostname, request):
+    def get_tenant(self, domain_model, hostname):
         """
-        Get tenant from X-Tenant header or hostname.
+        Override to support X-Tenant header.
+        Parent signature only has 2 params, not 3!
         """
-        # Check if X-Tenant header was set
-        tenant_identifier = getattr(request, '_tenant_identifier', None)
+        # Check for X-Tenant header from stored request
+        tenant_identifier = None
+        if hasattr(self, 'request'):
+            tenant_identifier = self.request.META.get('HTTP_X_TENANT')
         
         if tenant_identifier:
             # Find domain by tenant identifier
@@ -37,4 +37,4 @@ class CustomTenantMiddleware(TenantMainMiddleware):
                 pass  # Fall through to normal resolution
         
         # Use standard hostname-based resolution
-        return super().get_tenant(domain_model, hostname, request)
+        return super().get_tenant(domain_model, hostname)

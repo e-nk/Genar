@@ -12,13 +12,9 @@ DEBUG = config('DEBUG', default=False, cast=bool)
 ALLOWED_HOSTS = [
     '*.eskolhub.com',
     '*.railway.app',
+    '*.vercel.app',
     'localhost',
     '127.0.0.1',
-    'angaza.localhost',  # Add specific test subdomains
-    'gatengroup.localhost',
-    'angazagroup.localhost',
-		'carlifonia.localhost',
-		'mangu.localhost',		
 ]
 
 # Application definition

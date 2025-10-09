@@ -218,6 +218,7 @@ CORS_ALLOW_HEADERS = [
     'user-agent',
     'x-csrftoken',
     'x-requested-with',
+		'x-tenant',
 ]
 
 # Make sure this is set

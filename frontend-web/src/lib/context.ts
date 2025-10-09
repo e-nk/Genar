@@ -13,8 +13,13 @@ export const getAppContext = (): AppContext => {
     return 'platform';
   }
   
-  // School subdomains
-  return 'school';
+  // School subdomains (.eskolhub.com or .localhost)
+  if (hostname.includes('.eskolhub.com') || 
+      hostname.includes('.localhost')) {
+    return 'school';
+  }
+  
+  return 'platform';
 };
 
 export const getSchoolSubdomain = (): string | null => {
@@ -23,7 +28,7 @@ export const getSchoolSubdomain = (): string | null => {
   const hostname = window.location.hostname;
   
   if (getAppContext() === 'school') {
-    // Extract subdomain (angaza from angaza.eskolhub.com)
+    // Extract subdomain from angaza.localhost or angaza.eskolhub.com
     return hostname.split('.')[0];
   }
   

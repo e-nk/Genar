@@ -13,7 +13,11 @@ const getApiBase = () => {
     return 'https://e-skolhub-dev-production.up.railway.app';
   }
 
-  // School subdomains → use subdomain for API calls
+  // School subdomains on localhost → use Railway directly
+  if (hostname.includes('.localhost')) {
+    return 'https://e-skolhub-dev-production.up.railway.app';
+  }
+	// School subdomains on production → use subdomain
   return `https://${hostname}`;
 };
 

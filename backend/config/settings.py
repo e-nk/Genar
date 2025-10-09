@@ -185,11 +185,10 @@ CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOWED_ORIGINS = [
     "https://eskolhub.com",
     "https://www.eskolhub.com",
+    "https://api.eskolhub.com",  # ADD THIS
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-		"https://e-skolhub-dev.vercel.app"
 ]
-
 # Additionally allow all eskolhub subdomains
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https://[\w\-]+\.eskolhub\.com$",        # Production: angaza.eskolhub.com

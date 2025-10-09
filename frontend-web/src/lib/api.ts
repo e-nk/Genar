@@ -1,9 +1,28 @@
-// Dynamically determine the API base URL
 const getApiBase = () => {
   if (typeof window === 'undefined') return '';
   const hostname = window.location.hostname;
   
-  // ALL domains use Railway for API
+  // Platform domains → Railway direct
+  if (
+    hostname === 'eskolhub.com' ||
+    hostname === 'www.eskolhub.com' ||
+    hostname === 'localhost'
+  ) {
+    return 'https://e-skolhub-dev-production.up.railway.app';
+  }
+  
+  // School subdomains on localhost → Railway
+  if (hostname.includes('.localhost')) {
+    return 'https://e-skolhub-dev-production.up.railway.app';
+  }
+  
+  // School subdomains on production → Use the subdomain URL
+  // This triggers tenant routing in backend
+  if (hostname.includes('.eskolhub.com')) {
+    return `https://${hostname}`;
+  }
+  
+  // Fallback
   return 'https://e-skolhub-dev-production.up.railway.app';
 };
 
@@ -16,47 +35,60 @@ const handleUnauthorized = () => {
   sessionStorage.removeItem('auth_token');
   sessionStorage.removeItem('user');
   sessionStorage.removeItem('school_context');
-  window.location.href = '/login';
+  
+  // Redirect based on context
+  const context = typeof window !== 'undefined' && window.location.hostname.includes('.eskolhub.com') ? 'school' : 'platform';
+  
+  if (context === 'school') {
+    window.location.href = '/portal';
+  } else {
+    window.location.href = '/login';
+  }
 };
 
 const ensureTrailingSlash = (endpoint: string) => {
   return endpoint.endsWith('/') ? endpoint : `${endpoint}/`;
 };
 
-export const api = {
-  async get<T>(endpoint: string): Promise<T> {
-    const token = getAuthToken();
-    const base = getApiBase();
-    
-    const response = await fetch(`${base}${ensureTrailingSlash(endpoint)}`, {
-      credentials: 'include', // Keep for potential cookie use
-      headers: token ? { 'Authorization': `Token ${token}` } : {}
-    });
-    
-    if (response.status === 401) {
-      handleUnauthorized();
-      throw new Error('Unauthorized');
-    }
-    
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || 'Request failed');
-    }
-    
-    return response.json();
-  },
+const getTenantHeader = () => {
+  if (typeof window === 'undefined') return null;
+  const hostname = window.location.hostname;
   
+  // Extract subdomain if on school domain
+  if (hostname.includes('.eskolhub.com') && 
+      hostname !== 'eskolhub.com' && 
+      hostname !== 'www.eskolhub.com') {
+    return hostname.split('.')[0]; // "angaza" from "angaza.eskolhub.com"
+  }
+  
+  if (hostname.includes('.localhost') && hostname !== 'localhost') {
+    return hostname.split('.')[0]; // "angaza" from "angaza.localhost"
+  }
+  
+  return null;
+};
+
+export const api = {
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
     const token = getAuthToken();
-    const base = getApiBase();
+    const tenant = getTenantHeader();
     
-    const response = await fetch(`${base}${ensureTrailingSlash(endpoint)}`, {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+    
+    if (tenant) {
+      headers['X-Tenant'] = tenant; // Custom header
+    }
+    
+    const response = await fetch(`https://e-skolhub-dev-production.up.railway.app${ensureTrailingSlash(endpoint)}`, {
       method: 'POST',
       credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'Authorization': `Token ${token}` } : {})
-      },
+      headers,
       body: data ? JSON.stringify(data) : undefined
     });
     

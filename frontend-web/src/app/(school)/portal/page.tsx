@@ -129,6 +129,29 @@ export default function SchoolLoginPage() {
       setLoading(false);
     }
   };
+
+	const handleResendCode = async () => {
+		if (!selectedMethod || selectedMethod === 'authenticator') return;
+		
+		setLoading(true);
+		try {
+			// Call the login endpoint again to generate new OTP
+			const data = await api.post<{
+				success: boolean;
+				message: string;
+				temp_token: string;
+			}>('/api/school/auth/login', { email, password });
+			
+			if (data.success) {
+				setTempToken(data.temp_token);
+				toast.success('New code sent to your email');
+			}
+		} catch (error) {
+			toast.error('Failed to resend code');
+		} finally {
+			setLoading(false);
+		}
+	};
   
   const goBack = () => {
     if (currentView === 'otp') {
@@ -365,6 +388,15 @@ export default function SchoolLoginPage() {
                   className="w-full h-12 bg-school-primary-blue hover:bg-school-primary-violet"
                 >
                   {loading ? 'Verifying...' : 'Verify & Continue'}
+                </Button>
+                {/* RESEND BUTTON */}
+                <Button
+                  type="button"
+                  onClick={handleResendCode}
+                  disabled={loading || selectedMethod === 'authenticator'}
+                  className="w-full h-12 bg-school-primary-blue hover:bg-school-primary-violet"
+                >
+                  {loading ? 'Resending...' : 'Resend Code'}
                 </Button>
               </form>
             </div>

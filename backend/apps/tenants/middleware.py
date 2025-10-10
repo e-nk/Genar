@@ -11,6 +11,8 @@ class CustomTenantMiddleware(TenantMainMiddleware):
     BYPASS_HOSTNAMES = [
         'railway.app',
         'api.eskolhub.com',
+        'localhost',  # ADD THIS
+    		'127.0.0.1',  # ADD THIS
     ]
     
     def should_bypass(self, hostname):

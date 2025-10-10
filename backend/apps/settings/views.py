@@ -81,13 +81,15 @@ class SchoolLoginView(APIView):
         from apps.parents.models import Parent
         from apps.students.models import Student
         
+        # Check if school admin (is_staff)
+        if user.is_staff:
+            return 'admin'
         # Check if employee
         try:
             employee = user.employee_profile
-            return employee.employee_type  # 'teacher', 'admin', etc.
+            return employee.employee_type  # 'teacher', 'admin', 'support', 'other'
         except Employee.DoesNotExist:
             pass
-        
         # Check if parent
         try:
             parent = user.parent_profile
@@ -95,8 +97,7 @@ class SchoolLoginView(APIView):
         except Parent.DoesNotExist:
             pass
         
-        # Check if student (students might not have user accounts in some schools)
-        # For now, default to 'student'
+        # Default to student
         return 'student'
     
     def get_user_branch(self, user, role):

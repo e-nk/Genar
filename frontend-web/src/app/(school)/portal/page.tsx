@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, ArrowLeft, Mail, Smartphone } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,32 +11,107 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { getSchoolSubdomain } from '@/lib/context';
 
+type View = 'login' | 'choose-method' | 'otp';
+type Method = 'email' | 'authenticator' | null;
+
 export default function SchoolLoginPage() {
+  const [currentView, setCurrentView] = useState<View>('login');
+  const [selectedMethod, setSelectedMethod] = useState<Method>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [tempToken, setTempToken] = useState('');
   const [loading, setLoading] = useState(false);
+  const [hasAuthenticator, setHasAuthenticator] = useState(false);
   const router = useRouter();
   
   const subdomain = getSchoolSubdomain();
   const schoolName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'School';
   
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     
     try {
       const data = await api.post<{
         success: boolean;
-        token: string;
-        user: {
-          email: string;
-          first_name: string;
-          last_name: string;
-          role: string;
-        };
-        branch: any;
+        message: string;
+        temp_token: string;
+        method: string;
+        has_authenticator?: boolean;
       }>('/api/school/auth/login', { email, password });
+      
+      if (data.success) {
+        setTempToken(data.temp_token);
+        setHasAuthenticator(data.has_authenticator || false);
+        
+        if (data.has_authenticator) {
+          setCurrentView('choose-method');
+        } else {
+          setSelectedMethod('email');
+          setCurrentView('otp');
+        }
+        
+        toast.success(data.message);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+  
+  const handleMethodChoice = (method: 'email' | 'authenticator') => {
+    setSelectedMethod(method);
+    setCurrentView('otp');
+    
+    if (method === 'email') {
+      toast.success('Verification code sent to your email');
+    } else {
+      toast.info('Enter the code from your authenticator app');
+    }
+  };
+  
+  const handleOtpChange = (index: number, value: string) => {
+    if (value.length <= 1 && /^\d*$/.test(value)) {
+      const newOtp = [...otp];
+      newOtp[index] = value;
+      setOtp(newOtp);
+      
+      if (value && index < 5) {
+        document.getElementById(`otp-${index + 1}`)?.focus();
+      }
+    }
+  };
+  
+  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent) => {
+    if (e.key === 'Backspace' && !otp[index] && index > 0) {
+      document.getElementById(`otp-${index - 1}`)?.focus();
+    }
+  };
+  
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = otp.join('');
+    
+    if (code.length !== 6) {
+      toast.error('Please enter all 6 digits');
+      return;
+    }
+    
+    setLoading(true);
+    
+    try {
+      const data = await api.post<{
+        success: boolean;
+        token: string;
+        user: any;
+        branch: any;
+      }>('/api/school/auth/verify-otp', {
+        temp_token: tempToken,
+        code,
+      });
       
       if (data.success && data.token) {
         sessionStorage.setItem('auth_token', data.token);
@@ -47,10 +122,34 @@ export default function SchoolLoginPage() {
         router.push('/home');
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Login failed');
+      toast.error(error instanceof Error ? error.message : 'Invalid verification code');
+      setOtp(['', '', '', '', '', '']);
+      document.getElementById('otp-0')?.focus();
     } finally {
       setLoading(false);
     }
+  };
+  
+  const goBack = () => {
+    if (currentView === 'otp') {
+      if (hasAuthenticator) {
+        setCurrentView('choose-method');
+        setOtp(['', '', '', '', '', '']);
+      } else {
+        setCurrentView('login');
+        setOtp(['', '', '', '', '', '']);
+        setTempToken('');
+      }
+    } else if (currentView === 'choose-method') {
+      setCurrentView('login');
+      setTempToken('');
+    }
+  };
+  
+  const maskEmail = (email: string) => {
+    const [username, domain] = email.split('@');
+    const masked = username.substring(0, 2) + '***' + username.slice(-2);
+    return `${masked}@${domain}`;
   };
   
   return (
@@ -63,9 +162,6 @@ export default function SchoolLoginPage() {
           </div>
           <div className="absolute bottom-20 right-20">
             <Image src="/logo.png" alt="" width={100} height={100} className="opacity-50" />
-          </div>
-          <div className="absolute top-1/3 right-10">
-            <Image src="/logo.png" alt="" width={80} height={80} className="opacity-50" />
           </div>
         </div>
 
@@ -100,67 +196,179 @@ export default function SchoolLoginPage() {
             <Image src="/logo.png" alt="School Logo" width={80} height={80} />
           </div>
 
-          <div className="bg-white rounded-lg p-10 shadow-sm">
-            <div className="mb-8">
-              <h2 className="text-4xl font-bold text-school-primary-black mb-3">
-                {schoolName} Portal
-              </h2>
-              <p className="text-gray-500 text-base">
-                Sign in to access your school account
-              </p>
-            </div>
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-base font-medium text-gray-700">
-                  Email
-                </Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="example@mail.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  disabled={loading}
-                  className="h-12 text-base border-gray-300 focus:border-school-primary-blue focus:ring-school-primary-blue"
-                />
+          {/* Login Form */}
+          {currentView === 'login' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <div className="mb-8">
+                <h2 className="text-4xl font-bold text-school-primary-black mb-3">
+                  {schoolName} Portal
+                </h2>
+                <p className="text-gray-500 text-base">
+                  Sign in to access your school account
+                </p>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="password" className="text-base font-medium text-gray-700">
-                  Password
-                </Label>
-                <div className="relative">
+              <form onSubmit={handleLogin} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="email" className="text-base font-medium text-gray-700">
+                    Email
+                  </Label>
                   <Input
-                    id="password"
-                    type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    id="email"
+                    type="email"
+                    placeholder="example@mail.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     required
                     disabled={loading}
-                    className="h-12 text-base border-gray-300 focus:border-school-primary-blue focus:ring-school-primary-blue pr-10"
+                    className="h-12 text-base"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
-                  >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                  </button>
                 </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="password" className="text-base font-medium text-gray-700">
+                    Password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="password"
+                      type={showPassword ? 'text' : 'password'}
+                      placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      disabled={loading}
+                      className="h-12 text-base pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                    >
+                      {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 text-base bg-school-primary-blue hover:bg-school-primary-violet"
+                >
+                  {loading ? 'Signing in...' : 'Sign In'}
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {/* Choose Method */}
+          {currentView === 'choose-method' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <button
+                onClick={goBack}
+                className="text-school-primary-blue hover:underline mb-4 flex items-center gap-2"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+              
+              <div className="mb-8">
+                <h2 className="text-3xl font-bold text-school-primary-black mb-3">
+                  Choose Verification Method
+                </h2>
+                <p className="text-gray-500">
+                  How would you like to receive your verification code?
+                </p>
               </div>
 
-              <Button
-                type="submit"
-                disabled={loading}
-                className="w-full h-12 text-base bg-school-primary-blue hover:bg-school-primary-violet text-white font-medium rounded-md"
+              <div className="space-y-4">
+                <button
+                  onClick={() => handleMethodChoice('email')}
+                  disabled={loading}
+                  className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-blue hover:bg-blue-50 transition-all text-left group"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="p-3 bg-blue-100 rounded-lg group-hover:bg-blue-200">
+                      <Mail className="w-6 h-6 text-blue-700" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-bold text-gray-900">Email Verification</h3>
+                      <p className="text-sm text-gray-600">Get code sent to {maskEmail(email)}</p>
+                    </div>
+                  </div>
+                </button>
+
+                {hasAuthenticator && (
+                  <button
+                    onClick={() => handleMethodChoice('authenticator')}
+                    disabled={loading}
+                    className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-violet hover:bg-purple-50 transition-all text-left group"
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className="p-3 bg-purple-100 rounded-lg group-hover:bg-purple-200">
+                        <Smartphone className="w-6 h-6 text-purple-700" />
+                      </div>
+                      <div>
+                        <h3 className="text-lg font-bold text-gray-900">Authenticator App</h3>
+                        <p className="text-sm text-gray-600">Use your authenticator app</p>
+                      </div>
+                    </div>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* OTP Verification */}
+          {currentView === 'otp' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <button
+                onClick={goBack}
+                className="text-school-primary-blue hover:underline mb-4 flex items-center gap-2"
               >
-                {loading ? "Signing in..." : "Sign In"}
-              </Button>
-            </form>
-          </div>
+                <ArrowLeft className="w-4 h-4" />
+                {hasAuthenticator ? 'Change method' : 'Back to sign in'}
+              </button>
+
+              <div className="mb-8">
+                <h2 className="text-3xl font-bold text-school-primary-black mb-3">
+                  Verify Your Identity
+                </h2>
+                <p className="text-gray-500">
+                  {selectedMethod === 'email' 
+                    ? `Enter the 6-digit code sent to ${maskEmail(email)}`
+                    : 'Enter the 6-digit code from your authenticator app'}
+                </p>
+              </div>
+
+              <form onSubmit={handleVerifyOtp} className="space-y-6">
+                <div className="flex gap-2 justify-between">
+                  {otp.map((digit, index) => (
+                    <Input
+                      key={index}
+                      id={`otp-${index}`}
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={1}
+                      value={digit}
+                      onChange={(e) => handleOtpChange(index, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                      disabled={loading}
+                      className="w-12 h-14 text-center text-xl font-semibold"
+                    />
+                  ))}
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={loading || otp.some((d) => !d)}
+                  className="w-full h-12 bg-school-primary-blue hover:bg-school-primary-violet"
+                >
+                  {loading ? 'Verifying...' : 'Verify & Continue'}
+                </Button>
+              </form>
+            </div>
+          )}
         </div>
       </div>
     </div>

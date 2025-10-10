@@ -11,11 +11,15 @@ from django.utils import timezone
 from django.db import transaction
 from datetime import timedelta
 from django_ratelimit.decorators import ratelimit
+from apps.core.authentication import SchoolAuthenticationService
 import uuid
 
 from .models import SchoolUserOTP, SchoolOTPCode
 from apps.employees.models import Employee
 from apps.parents.models import Parent
+
+import logging
+logger = logging.getLogger(__name__)
 
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
@@ -34,60 +38,12 @@ class SchoolLoginView(APIView):
                 'error': 'Email and password required'
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        # Authenticate user
-        user = authenticate(username=email, password=password)
+        # Use shared auth service
+        auth_service = SchoolAuthenticationService()
+        result = auth_service.login_step1(email, password)
         
-        if user is None:
-            return Response({
-                'error': 'Invalid credentials'
-            }, status=status.HTTP_401_UNAUTHORIZED)
-        
-        # Get or create OTP settings
-        otp_settings, created = SchoolUserOTP.objects.get_or_create(
-            user=user,
-            defaults={'otp_enabled': True}
-        )
-        
-        # Check if account is locked
-        if otp_settings.is_locked():
-            minutes_left = int((otp_settings.locked_until - timezone.now()).total_seconds() / 60)
-            return Response({
-                'error': f'Account locked. Try again in {minutes_left} minutes.'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        # Generate temporary token for OTP verification
-        temp_token = str(uuid.uuid4())
-        cache.set(temp_token, user.id, timeout=300)  # 5 minutes
-        
-        # Check if user uses authenticator
-        if otp_settings.use_authenticator:
-            return Response({
-                'success': True,
-                'message': 'Enter code from authenticator app',
-                'temp_token': temp_token,
-                'method': 'authenticator',
-                'has_authenticator': True
-            })
-        
-        # Generate and send email OTP
-        otp_code = SchoolOTPCode.generate_code()
-        SchoolOTPCode.objects.create(
-            user=user,
-            code=otp_code,
-            expires_at=timezone.now() + timedelta(minutes=5)
-        )
-        
-        # Send email (use Celery task)
-        from apps.superadmin.tasks import send_otp_email
-        send_otp_email.delay(user.email, otp_code)
-        
-        return Response({
-            'success': True,
-            'message': 'OTP sent to your email',
-            'temp_token': temp_token,
-            'method': 'email',
-            'has_authenticator': False
-        })
+        return Response(result, status=result.get('status', 200))      
+      
 
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
@@ -106,97 +62,24 @@ class SchoolVerifyOTPView(APIView):
                 'error': 'Temporary token and OTP code required'
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        # Verify temp token
-        user_id = cache.get(temp_token)
-        if not user_id:
-            return Response({
-                'error': 'Session expired. Please login again.'
-            }, status=status.HTTP_401_UNAUTHORIZED)
+      # Use shared auth service
+        auth_service = SchoolAuthenticationService()
+        result = auth_service.login_step2(temp_token, otp_code)
         
-        try:
-            user = User.objects.get(id=user_id)
-            otp_settings = SchoolUserOTP.objects.get(user=user)
-        except (User.DoesNotExist, SchoolUserOTP.DoesNotExist):
-            return Response({
-                'error': 'Invalid session'
-            }, status=status.HTTP_401_UNAUTHORIZED)
+        status_code = result.pop('status', 200)
         
-        # Verify OTP
-        otp_valid = False
+        response = Response(result, status=status_code)
         
-        if otp_settings.use_authenticator:
-            # Verify authenticator code
-            otp_valid = otp_settings.verify_otp(otp_code)
-        else:
-            # Verify email OTP
-            try:
-                otp = SchoolOTPCode.objects.get(
-                    user=user,
-                    code=otp_code,
-                    used=False,
-                    expires_at__gt=timezone.now()
-                )
-                otp.used = True
-                otp.save()
-                otp_valid = True
-            except SchoolOTPCode.DoesNotExist:
-                otp_valid = False
-        
-        if not otp_valid:
-            # Increment failed attempts
-            otp_settings.failed_login_attempts += 1
-            
-            # Lock account after 5 failed attempts
-            if otp_settings.failed_login_attempts >= 5:
-                otp_settings.locked_until = timezone.now() + timedelta(minutes=15)
-            
-            otp_settings.save()
-            
-            return Response({
-                'error': 'Invalid OTP code'
-            }, status=status.HTTP_401_UNAUTHORIZED)
-        
-        # Reset failed attempts
-        otp_settings.failed_login_attempts = 0
-        otp_settings.last_login = timezone.now()
-        otp_settings.save()
-        
-        # Delete temp token
-        cache.delete(temp_token)
-        
-        # Create or get auth token
-        token, _ = Token.objects.get_or_create(user=user)
-        
-        # Get user role
-        role = self.get_user_role(user)
-        
-        # Get user's branch
-        branch_info = self.get_user_branch(user, role)
-        
-        response_data = {
-            'success': True,
-            'token': token.key,
-            'user': {
-                'id': user.id,
-                'email': user.email,
-                'first_name': user.first_name,
-                'last_name': user.last_name,
-                'role': role,
-            },
-            'branch': branch_info
-        }
-        
-        response = Response(response_data)
-        
-        # Set HTTP-only cookie
-        response.set_cookie(
-            key='auth_token',
-            value=token.key,
-            httponly=True,
-            secure=True,
-            samesite='Lax',
-            max_age=3600 * 24 * 7  # 7 days
-        )
+        # Set cookie if successful
+        if result.get('success') and result.get('token'):
+            response.set_cookie(
+                key='auth_token',
+                value=result['token'],
+                httponly=True,
+                secure=True,
+                samesite='Lax',
+                max_age=3600 * 24 * 7
+            )
         
         return response
     

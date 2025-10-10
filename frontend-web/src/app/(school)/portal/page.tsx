@@ -390,14 +390,16 @@ export default function SchoolLoginPage() {
                   {loading ? 'Verifying...' : 'Verify & Continue'}
                 </Button>
                 {/* RESEND BUTTON */}
-                <Button
-                  type="button"
-                  onClick={handleResendCode}
-                  disabled={loading || selectedMethod === 'authenticator'}
-                  className="w-full h-12 bg-school-primary-blue hover:bg-school-primary-violet"
-                >
-                  {loading ? 'Resending...' : 'Resend Code'}
-                </Button>
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={handleResendCode}
+                    disabled={loading || selectedMethod === "authenticator"}
+                    className="text-base text-school-primary-blue hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {selectedMethod === "email" ? "Resend Code" : "Codes refresh every 30 seconds"}
+                  </button>
+                </div>
               </form>
             </div>
           )}

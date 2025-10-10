@@ -1,45 +1,91 @@
 from celery import shared_task
-from .services import EmailService
+from django.core.mail import send_mail
+from django.conf import settings
+import logging
+
+logger = logging.getLogger(__name__)
 
 
-@shared_task(bind=True, retry_kwargs={'max_retries': 3})
-def send_school_welcome_email(self, org_id, admin_email, subdomain):
-    """Send welcome email to new school admin."""
+@shared_task
+def send_otp_email(email, code):
+    """
+    Send OTP code via email (for both platform and school users).
+    """
     try:
-        import resend
-        from django.conf import settings
+        subject = 'Your Login Verification Code'
+        message = f'''
+Hello,
+
+Your verification code is: {code}
+
+This code will expire in 5 minutes.
+
+If you didn't request this code, please ignore this email.
+
+Best regards,
+EskolHub Team
+        '''
         
-        resend.api_key = settings.RESEND_API_KEY
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[email],
+            fail_silently=False,
+        )
         
-        html_content = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h2 style="color: #0F1932;">Welcome to E-Skolhub!</h2>
-            <p>Your school has been successfully set up on our platform.</p>
-            
-            <div style="background: #EFF6FF; padding: 20px; margin: 20px 0; border-radius: 8px;">
-                <h3 style="margin-top: 0;">Access Your School Portal</h3>
-                <p><strong>URL:</strong> https://{subdomain}.eskolhub.com</p>
-                <p><strong>Email:</strong> {admin_email}</p>
-                <p><strong>Password:</strong> (Set during registration)</p>
-            </div>
-            
-            <p>You can now login and start managing your school.</p>
-            
-            <p style="color: #666; margin-top: 30px;">
-                Need help? Contact support at support@eskolhub.com
-            </p>
-        </div>
-        """
+        logger.info(f"OTP email sent successfully to {email}")
+        return True
         
-        params = {
-            "from": settings.DEFAULT_FROM_EMAIL,
-            "to": [admin_email],
-            "subject": "Welcome to E-Skolhub - Your School Portal is Ready",
-            "html": html_content,
-        }
+    except Exception as e:
+        logger.error(f"Failed to send OTP email to {email}: {str(e)}")
+        return False
+
+
+@shared_task
+def send_school_welcome_email(school_id, admin_email, subdomain):
+    """
+    Send welcome email when a new school is created.
+    """
+    try:
+        subject = f'Welcome to EskolHub - Your School Portal is Ready!'
         
-        resend.Emails.send(params)
-        return f"Welcome email sent to {admin_email}"
+        message = f'''
+Hello,
+
+Your school has been successfully created on EskolHub!
+
+School Portal: https://{subdomain}.eskolhub.com
+Admin Email: {admin_email}
+
+You can now log in to your school portal and start managing your school.
+
+Features available:
+- Student Management
+- Employee Management
+- Academic Management (Classes, Subjects, Terms)
+- Finance Management (Fees, Invoices, Receipts)
+- Discipline Tracking
+- Communication (SMS & Email)
+- Reports & Analytics
+
+If you have any questions, please contact our support team.
+
+Best regards,
+EskolHub Team
+        '''
         
-    except Exception as exc:
-        raise self.retry(exc=exc, countdown=60)
+        send_mail(
+            subject=subject,
+            message=message,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipient_list=[admin_email],
+            fail_silently=False,
+        )
+        
+        logger.info(f"Welcome email sent to school admin: {admin_email}")
+        return True
+        
+    except Exception as e:
+        logger.error(f"Failed to send welcome email: {str(e)}")
+        return False

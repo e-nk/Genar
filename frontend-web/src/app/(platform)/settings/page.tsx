@@ -88,7 +88,7 @@ export default function SettingsPage() {
 
     try {
       // Use PUT method as defined in backend
-      const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/setup-authenticator/', {
+      const response = await fetch('https://api.eskolhub.com/api/superadmin/auth/setup-authenticator/', {
         method: 'PUT',
         headers: {
           'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
@@ -128,7 +128,7 @@ export default function SettingsPage() {
 
     try {
       // Use DELETE method as defined in backend
-      const response = await fetch('https://e-skolhub-dev-production.up.railway.app/api/superadmin/auth/setup-authenticator/', {
+      const response = await fetch('https://api.eskolhub.com/api/superadmin/auth/setup-authenticator/', {
         method: 'DELETE',
         headers: {
           'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,

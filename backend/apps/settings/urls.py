@@ -4,8 +4,9 @@ from . import views
 app_name = 'school'
 
 urlpatterns = [
-    # Authentication
+    # Authentication - Two-step
     path('auth/login/', views.SchoolLoginView.as_view(), name='login'),
+    path('auth/verify-otp/', views.SchoolVerifyOTPView.as_view(), name='verify-otp'),
     path('auth/logout/', views.SchoolLogoutView.as_view(), name='logout'),
     path('auth/profile/', views.SchoolProfileView.as_view(), name='profile'),
     

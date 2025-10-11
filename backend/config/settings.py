@@ -259,6 +259,8 @@ R2_SECRET_ACCESS_KEY = os.getenv('R2_SECRET_ACCESS_KEY')
 R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', 'eskolhub-media')
 R2_ENDPOINT_URL = os.getenv('R2_ENDPOINT_URL')
 R2_PUBLIC_URL = os.getenv('R2_PUBLIC_URL')
+AWS_S3_CUSTOM_DOMAIN = None
+
 
 # Check if R2 is configured
 R2_CONFIGURED = all([

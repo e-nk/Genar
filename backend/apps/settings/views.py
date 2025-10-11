@@ -515,3 +515,57 @@ class GetAuthenticatorStatusView(APIView):
                 'use_authenticator': False,
                 'otp_enabled': False,
             })
+        
+class SchoolBranchesView(APIView):
+    """Get all branches for current school."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """List all branches."""
+        from apps.branches.models import Branch
+        
+        branches = Branch.objects.filter(is_active=True).order_by('name')
+        
+        return Response({
+            'branches': [{
+                'id': branch.id,
+                'name': branch.name,
+                'code': branch.code,
+                'is_main': branch.is_main,
+            } for branch in branches]
+        })
+
+
+class SwitchBranchView(APIView):
+    """Switch user's active branch (for multi-branch schools)."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        branch_id = request.data.get('branch_id')
+        
+        if not branch_id:
+            return Response({
+                'error': 'Branch ID required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            from apps.branches.models import Branch
+            branch = Branch.objects.get(id=branch_id, is_active=True)
+            
+            # Update user's current branch in session
+            request.session['active_branch_id'] = branch.id
+            
+            return Response({
+                'success': True,
+                'branch': {
+                    'id': branch.id,
+                    'name': branch.name,
+                    'code': branch.code,
+                    'is_main': branch.is_main,
+                }
+            })
+            
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)

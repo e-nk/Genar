@@ -118,6 +118,24 @@ const menuItems: MenuItem[] = [
       },
     ],
   },
+	{
+		label: 'Settings',
+		icon: Settings,
+		subItems: [
+			{
+				label: 'Branches',
+				href: '/school/branches',
+				icon: Building2,
+				description: 'Manage school branches',
+			},
+			{
+				label: 'School Settings',
+				href: '/school/settings',
+				icon: Settings,
+				description: 'Configure school preferences',
+			},
+		],
+	},
 ];
 
 export default function SchoolTopNav() {

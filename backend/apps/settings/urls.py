@@ -12,4 +12,8 @@ urlpatterns = [
     
     # Dashboard
     path('dashboard/', views.SchoolDashboardView.as_view(), name='dashboard'),
+
+		# Settings
+    path('settings/', views.SchoolSettingsView.as_view(), name='settings'),
+    path('branding/', views.SchoolBrandingView.as_view(), name='branding'),
 ]

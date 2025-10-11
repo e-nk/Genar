@@ -18,6 +18,11 @@ from .models import SchoolUserOTP, SchoolOTPCode
 from apps.employees.models import Employee
 from apps.parents.models import Parent
 
+from rest_framework.parsers import MultiPartParser, FormParser
+from .serializers import SchoolSettingsSerializer, SchoolBrandingSerializer
+from .models import SchoolSettings
+from apps.branches.models import Branch
+
 import logging
 logger = logging.getLogger(__name__)
 
@@ -259,3 +264,128 @@ class SchoolDashboardView(APIView):
             'branch': branch,
             'message': 'Student portal coming soon'
         })
+    
+class SchoolSettingsView(APIView):
+    """
+    Get and update school settings.
+    Only accessible to school admins.
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+    
+    def get(self, request):
+        """Get current school settings."""
+        try:
+            # Get user's branch
+            auth_service = SchoolAuthenticationService()
+            role = auth_service.get_user_role(request.user)
+            branch_info = auth_service.get_user_branch(request.user, role)
+            
+            if not branch_info:
+                return Response({
+                    'error': 'No branch associated with user'
+                }, status=status.HTTP_404_NOT_FOUND)
+            
+            branch = Branch.objects.get(id=branch_info['id'])
+            
+            # Get or create settings for this branch
+            settings, created = SchoolSettings.objects.get_or_create(
+                branch=branch,
+                defaults={
+                    'primary_color': '#0F1932',
+                    'secondary_color': '#24326B',
+                    'accent_color': '#EFF6FF',
+                }
+            )
+            
+            serializer = SchoolSettingsSerializer(settings)
+            return Response(serializer.data)
+            
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def patch(self, request):
+        """Update school settings."""
+        try:
+            # Get user's branch
+            auth_service = SchoolAuthenticationService()
+            role = auth_service.get_user_role(request.user)
+            
+            # Only admins can update settings
+            if role not in ['admin']:
+                return Response({
+                    'error': 'Only school admins can update settings'
+                }, status=status.HTTP_403_FORBIDDEN)
+            
+            branch_info = auth_service.get_user_branch(request.user, role)
+            if not branch_info:
+                return Response({
+                    'error': 'No branch associated with user'
+                }, status=status.HTTP_404_NOT_FOUND)
+            
+            branch = Branch.objects.get(id=branch_info['id'])
+            settings, created = SchoolSettings.objects.get_or_create(branch=branch)
+            
+            serializer = SchoolSettingsSerializer(
+                settings, 
+                data=request.data, 
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class SchoolBrandingView(APIView):
+    """
+    Get school branding for login page (public endpoint).
+    Anyone can access this to get branding for a specific school.
+    """
+    permission_classes = [AllowAny]
+    
+    def get(self, request):
+        """
+        Get school branding based on X-Tenant header.
+        Used by login page to show school logo/colors.
+        """
+        # Get tenant from header
+        tenant_identifier = request.META.get('HTTP_X_TENANT')
+        
+        if not tenant_identifier:
+            return Response({
+                'error': 'School identifier required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            # Get main branch for this school
+            main_branch = Branch.objects.get(is_main=True)
+            
+            # Get settings
+            settings = SchoolSettings.objects.filter(branch=main_branch).first()
+            
+            branding_data = {
+                'school_name': main_branch.name.replace(' - Main', ''),
+                'school_logo_url': settings.school_logo.url if settings and settings.school_logo else None,
+                'school_favicon_url': settings.school_favicon.url if settings and settings.school_favicon else None,
+                'primary_color': settings.primary_color if settings else '#0F1932',
+                'secondary_color': settings.secondary_color if settings else '#24326B',
+                'accent_color': settings.accent_color if settings else '#EFF6FF',
+            }
+            
+            serializer = SchoolBrandingSerializer(branding_data)
+            return Response(serializer.data)
+            
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'School not found'
+            }, status=status.HTTP_404_NOT_FOUND)

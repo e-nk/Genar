@@ -53,40 +53,16 @@ class SchoolSettingsSerializer(serializers.ModelSerializer):
     def get_school_logo_url(self, obj):
         """Get full URL for school logo with pre-signed URL if needed."""
         if obj.school_logo:
-            try:
-                # Try to get regular URL first
-                url = obj.school_logo.url
-                
-                # If using S3/R2 storage, generate pre-signed URL
-                from django.core.files.storage import default_storage
-                if hasattr(default_storage, 'bucket'):
-                    # Generate pre-signed URL valid for 1 hour
-                    url = default_storage.url(obj.school_logo.name, parameters={'ResponseContentDisposition': 'inline'})
-                
-                return url
-            except Exception:
-                pass
+            return obj.school_logo.url
         return None
     
     def get_school_favicon_url(self, obj):
-        """Get full URL for school favicon with pre-signed URL if needed."""
+        """Get full URL for school favicon."""
         if obj.school_favicon:
-            if obj.school_favicon:
-                try:
-                    # Try to get regular URL first
-                    url = obj.school_favicon.url
-                    
-                    # If using S3/R2 storage, generate pre-signed URL
-                    from django.core.files.storage import default_storage
-                    if hasattr(default_storage, 'bucket'):
-                        # Generate pre-signed URL valid for 1 hour
-                        url = default_storage.url(obj.school_favicon.name, parameters={'ResponseContentDisposition': 'inline'})
-                    
-                    return url
-                except Exception:
-                    pass
+            return obj.school_favicon.url
         return None
-    
+
+
 class SchoolBrandingSerializer(serializers.Serializer):
     """Serializer for public branding (for login page)."""
     

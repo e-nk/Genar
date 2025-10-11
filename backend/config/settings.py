@@ -274,30 +274,20 @@ if R2_CONFIGURED:
     AWS_STORAGE_BUCKET_NAME = R2_BUCKET_NAME
     AWS_S3_ENDPOINT_URL = R2_ENDPOINT_URL
     
-    # Remove https:// from public URL if present
-    R2_DOMAIN = R2_PUBLIC_URL.replace('https://', '').replace('http://', '')
-    AWS_S3_CUSTOM_DOMAIN = R2_DOMAIN
-    
     # R2 Settings
     AWS_S3_REGION_NAME = 'auto'
     
-    # CRITICAL: Set ACL to public-read for uploaded files
-    AWS_DEFAULT_ACL = 'public-read'  # Changed from None
-    
-    AWS_S3_OBJECT_PARAMETERS = {
-        'CacheControl': 'max-age=86400',
-        'ACL': 'public-read',  # Added
-    }
-    
-    AWS_S3_FILE_OVERWRITE = False
+    # Removed incorrect ACL settings, as R2 ignores them
+    # Set to False because objects will be public from the start
     AWS_QUERYSTRING_AUTH = False
     AWS_S3_SIGNATURE_VERSION = 's3v4'
     AWS_S3_VERIFY = True
     
     # Use R2 for media files
-    DEFAULT_FILE_STORAGE = 'config.storage_backends.PublicMediaStorage'
-    
-    # Media URL
+    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+
+    # The domain for public access should be the one configured in Cloudflare
+    AWS_S3_CUSTOM_DOMAIN = R2_PUBLIC_URL.replace('https://', '')
     MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
 else:
     MEDIA_URL = '/media/'

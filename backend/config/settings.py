@@ -30,6 +30,7 @@ SHARED_APPS = [
     'django_filters',
     'channels',
     'drf_spectacular',
+    'storages',
     
     # Our platform apps (stored in master database)
     'apps.superadmin',
@@ -252,24 +253,35 @@ LOGGING = {
 }
 
 # R2 Credentials (add these to Railway environment variables)
-AWS_ACCESS_KEY_ID = os.environ.get('R2_ACCESS_KEY_ID')
-AWS_SECRET_ACCESS_KEY = os.environ.get('R2_SECRET_ACCESS_KEY')
-AWS_STORAGE_BUCKET_NAME = os.environ.get('R2_BUCKET_NAME', 'eskolhub-media')
-AWS_S3_ENDPOINT_URL = os.environ.get('R2_ENDPOINT_URL')  # Your R2 endpoint
-AWS_S3_REGION_NAME = 'auto'  # Cloudflare auto-selects region
+R2_CONFIGURED = bool(os.environ.get('R2_ACCESS_KEY_ID'))
 
-# R2 Settings
-AWS_S3_CUSTOM_DOMAIN = os.environ.get('R2_PUBLIC_URL')  # Your R2 public URL
-AWS_S3_OBJECT_PARAMETERS = {
-    'CacheControl': 'max-age=86400',  # 1 day cache
-}
-AWS_DEFAULT_ACL = 'public-read'
-AWS_S3_FILE_OVERWRITE = False
-AWS_QUERYSTRING_AUTH = False
-
-# Use R2 for media files
-DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
-
-# Media files configuration
-MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/' if AWS_S3_CUSTOM_DOMAIN else f'{AWS_S3_ENDPOINT_URL}/{AWS_STORAGE_BUCKET_NAME}/'
-MEDIA_ROOT = os.path.join(BASE_DIR, 'media')  # Fallback for local dev
+if R2_CONFIGURED:
+    # R2 Credentials
+    AWS_ACCESS_KEY_ID = os.environ.get('R2_ACCESS_KEY_ID')
+    AWS_SECRET_ACCESS_KEY = os.environ.get('R2_SECRET_ACCESS_KEY')
+    AWS_STORAGE_BUCKET_NAME = os.environ.get('R2_BUCKET_NAME', 'eskolhub-media')
+    AWS_S3_ENDPOINT_URL = os.environ.get('R2_ENDPOINT_URL')
+    
+    # IMPORTANT: Get public URL without https://
+    R2_PUBLIC_DOMAIN = os.environ.get('R2_PUBLIC_URL', '').replace('https://', '').replace('http://', '')
+    AWS_S3_CUSTOM_DOMAIN = R2_PUBLIC_DOMAIN
+    
+    # R2 Settings
+    AWS_S3_REGION_NAME = 'auto'
+    AWS_S3_OBJECT_PARAMETERS = {
+        'CacheControl': 'max-age=86400',
+    }
+    AWS_DEFAULT_ACL = None  # Use bucket's default ACL
+    AWS_S3_FILE_OVERWRITE = False
+    AWS_QUERYSTRING_AUTH = False
+    AWS_S3_SIGNATURE_VERSION = 's3v4'
+    
+    # Use R2 for media files
+    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+    
+    # Media URL
+    MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
+else:
+    # Fallback to local storage
+    MEDIA_URL = '/media/'
+    MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

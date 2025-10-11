@@ -2,6 +2,7 @@ from pathlib import Path
 from decouple import config
 import dj_database_url
 import os
+from urllib.parse import urlparse
 
 # Build paths
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -287,7 +288,8 @@ if R2_CONFIGURED:
     DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
 
     # The domain for public access should be the one configured in Cloudflare
-    AWS_S3_CUSTOM_DOMAIN = R2_PUBLIC_URL.replace('https://', '')
+    parsed_url = urlparse(R2_PUBLIC_URL)
+    AWS_S3_CUSTOM_DOMAIN = parsed_url.netloc or parsed_url.path.replace('/', '')
     MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
 else:
     MEDIA_URL = '/media/'

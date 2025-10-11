@@ -285,7 +285,7 @@ if R2_CONFIGURED:
     AWS_S3_VERIFY = True
     
     # Use R2 for media files
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+    # DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
 
     # The domain for public access should be the one configured in Cloudflare
     parsed_url = urlparse(R2_PUBLIC_URL)

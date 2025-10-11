@@ -5,6 +5,8 @@ import pyotp
 import random
 import string
 
+from config.storage_backends import CloudflareR2Storage
+
 
 class SchoolUserOTP(models.Model):
     """OTP settings for school users."""
@@ -81,8 +83,8 @@ class SchoolSettings(models.Model):
     branch = models.OneToOneField('branches.Branch', on_delete=models.CASCADE, related_name='settings')
     
     # School Branding
-    school_logo = models.ImageField(upload_to='school/branding/', null=True, blank=True)
-    school_favicon = models.ImageField(upload_to='school/branding/', null=True, blank=True)
+    school_logo = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
+    school_favicon = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
     primary_color = models.CharField(max_length=7, default='#0F1932')
     secondary_color = models.CharField(max_length=7, default='#24326B')
     accent_color = models.CharField(max_length=7, default='#EFF6FF')

@@ -289,8 +289,8 @@ if R2_CONFIGURED:
 
     # The domain for public access should be the one configured in Cloudflare
     parsed_url = urlparse(R2_PUBLIC_URL)
-    AWS_S3_CUSTOM_DOMAIN = parsed_url.netloc or parsed_url.path.replace('/', '')
-    MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
+    AWS_S3_CUSTOM_DOMAIN = 'storage.eskolhub.com'
+    MEDIA_URL = 'https://storage.eskolhub.com/'
 else:
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

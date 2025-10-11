@@ -335,8 +335,18 @@ class SchoolSettingsView(APIView):
             )
             
             if serializer.is_valid():
-                serializer.save()
-                return Response(serializer.data)
+                try:
+                    # The file save happens here
+                    settings_instance = serializer.save() 
+                    logger.info(f"Settings saved. Logo: {settings_instance.school_logo}")
+                    return Response(serializer.data)
+                except Exception as e:
+                    # Log the exact exception from the S3 backend
+                    logger.error(f"R2 Upload Failed: {e}", exc_info=True)
+                    return Response({
+                        'error': 'Failed to upload media files',
+                        'detail': str(e)
+                    }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
             

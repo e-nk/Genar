@@ -11,12 +11,11 @@ import {
   Settings, 
   Palette, 
   Building2, 
-  GraduationCap,
-  DollarSign,
-  Bell,
+  Image as ImageIcon,
+  Smartphone,
+  Check,
   Shield,
-  Upload,
-  Image as ImageIcon
+  Upload
 } from 'lucide-react';
 import { toast } from 'sonner';
 import AuthenticatorSetup from '@/components/school/AuthenticatorSetup';
@@ -216,39 +215,61 @@ export default function SchoolSettingsPage() {
   ];
   
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-          <Settings className="w-8 h-8 text-school-primary-violet" />
-          School Settings
-        </h1>
-        <p className="text-gray-600 mt-1">Customize your school's appearance and configuration</p>
-      </div>
-      
-      {/* Tabs */}
-      <div className="bg-white rounded-xl border border-gray-200 p-2">
-        <div className="flex gap-2">
-          {tabs.map((tab) => {
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-medium transition-all ${
-                  activeTab === tab.id
-                    ? 'bg-school-primary-violet text-white'
-                    : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span className="hidden sm:inline">{tab.label}</span>
-              </button>
-            );
-          })}
+    <div className="flex gap-8">
+			{/* Sidebar */}
+      <div className="w-64 flex-shrink-0">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sticky top-24">
+          <h3 className="text-sm font-semibold text-gray-900 mb-4 px-2">Settings</h3>
+          <nav className="space-y-1">
+            <button
+              onClick={() => setActiveTab('branding')}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
+                activeTab === 'branding'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              <Palette className="w-5 h-5" />
+              Branding
+            </button>
+            
+            <button
+              onClick={() => setActiveTab('info')}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
+                activeTab === 'info'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              <Building2 className="w-5 h-5" />
+              School Info
+            </button>
+            
+            <button
+              onClick={() => setActiveTab('security')}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
+                activeTab === 'security'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              <Shield className="w-5 h-5" />
+              Security
+            </button>
+          </nav>
         </div>
-      </div>
+      </div>    
       
       {/* Content */}
+			<div className="flex-1">
+        {loading ? (
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <div className="text-center">
+              <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+              <p className="text-gray-600">Loading settings...</p>
+            </div>
+          </div>
+        ) : (
       <form onSubmit={handleSubmit}>
         <div className="bg-white rounded-xl p-8 border border-gray-200">
           {/* Branding Tab */}
@@ -645,6 +666,8 @@ export default function SchoolSettingsPage() {
           </div>
         </div>
       </form>
+		)}			
     </div>
+		</div>
   );
 }

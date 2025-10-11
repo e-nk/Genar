@@ -9,6 +9,8 @@ import {
   DollarSign,
   FileText,
   Calendar,
+  Settings,
+  ChevronRight,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 
@@ -33,7 +35,20 @@ const sidebarMenus: Record<string, any> = {
     items: [
       { label: 'All Students', href: '/school/students' },
       { label: 'Admissions', href: '/school/students/admissions' },
-      { label: 'Promotions', href: '/school/students/promotions' },
+    ],
+  },
+  staff: {
+    label: 'Staff',
+    icon: Users,
+    items: [
+      { label: 'All Staff', href: '/school/staff' },
+    ],
+  },
+  parents: {
+    label: 'Parents',
+    icon: Users,
+    items: [
+      { label: 'All Parents', href: '/school/parents' },
     ],
   },
   finance: {
@@ -44,6 +59,15 @@ const sidebarMenus: Record<string, any> = {
       { label: 'Invoices', href: '/school/finance/invoices' },
       { label: 'Receipts', href: '/school/finance/receipts' },
       { label: 'Reports', href: '/school/finance/reports' },
+    ],
+  },
+  settings: {
+    label: 'Settings',
+    icon: Settings,
+    items: [
+      { label: 'Branding', href: '/school/settings?tab=branding' },
+      { label: 'School Info', href: '/school/settings?tab=info' },
+      { label: 'Security', href: '/school/settings?tab=security' },
     ],
   },
 };
@@ -78,6 +102,11 @@ export default function SchoolSidebar() {
   const primaryColor = branding?.primary_color || '#0F1932';
   const secondaryColor = branding?.secondary_color || '#24326B';
 
+  // Get other sections (exclude current)
+  const otherSections = Object.entries(sidebarMenus).filter(
+    ([key]) => key !== currentSection
+  );
+
   return (
     <aside
       className="w-64 min-h-[calc(100vh-60px)] text-white"
@@ -97,7 +126,7 @@ export default function SchoolSidebar() {
         {/* Menu Items */}
         <nav className="space-y-1">
           {currentMenu.items.map((item: any) => {
-            const isActive = pathname === item.href;
+            const isActive = pathname === item.href || pathname.startsWith(item.href.split('?')[0]);
 
             return (
               <Link
@@ -119,6 +148,31 @@ export default function SchoolSidebar() {
             );
           })}
         </nav>
+
+        {/* Other Sections */}
+        <div className="mt-8 pt-6 border-t border-white/20">
+          <p className="text-xs uppercase text-white/60 font-semibold px-3 mb-3">
+            Other Sections
+          </p>
+          <div className="space-y-1">
+            {otherSections.slice(0, 5).map(([key, menu]) => {
+              const Icon = menu.icon;
+              const mainHref = menu.items[0]?.href || `/school/${key}`;
+
+              return (
+                <Link
+                  key={key}
+                  href={mainHref}
+                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-white/80 hover:bg-white/10 transition-colors"
+                >
+                  <Icon className="w-4 h-4" />
+                  <span className="flex-1">{menu.label}</span>
+                  <ChevronRight className="w-3 h-3" />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </aside>
   );

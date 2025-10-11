@@ -150,21 +150,37 @@ export default function SchoolTopNav() {
 	const [branches, setBranches] = useState<any[]>([]);
 	const [activeBranch, setActiveBranch] = useState<any>(null);
 	const [showBranchMenu, setShowBranchMenu] = useState(false);
+	const [isMultiBranch, setIsMultiBranch] = useState(false);
 
 	useEffect(() => {
+		// Fetch branding
+		const fetchBranding = async () => {
+			try {
+				const data = await api.get<SchoolBranding>('/api/school/branding');
+				setBranding(data);
+			} catch (error) {
+				console.error('Failed to fetch branding:', error);
+			}
+		};
+
 		// Fetch branches
 		const fetchBranches = async () => {
 			try {
 				const data = await api.get<{ branches: any[] }>('/api/school/branches');
+				console.log('Branches fetched:', data.branches); // Debug log
 				setBranches(data.branches);
+				setIsMultiBranch(data.branches.length > 1);
 				
-				// Set active branch from user's branch info
-				const userStr = sessionStorage.getItem('user');
-				if (userStr) {
-					const userData = JSON.parse(userStr);
-					const branchStr = sessionStorage.getItem('active_branch');
-					if (branchStr) {
-						setActiveBranch(JSON.parse(branchStr));
+				// Set active branch - try to get from session storage or default to main branch
+				const storedBranch = sessionStorage.getItem('active_branch');
+				if (storedBranch) {
+					setActiveBranch(JSON.parse(storedBranch));
+				} else {
+					// Default to main branch
+					const mainBranch = data.branches.find((b: any) => b.is_main);
+					if (mainBranch) {
+						setActiveBranch(mainBranch);
+						sessionStorage.setItem('active_branch', JSON.stringify(mainBranch));
 					}
 				}
 			} catch (error) {
@@ -172,6 +188,13 @@ export default function SchoolTopNav() {
 			}
 		};
 
+		// Get user from session
+		const userStr = sessionStorage.getItem('user');
+		if (userStr) {
+			setUser(JSON.parse(userStr));
+		}
+
+		fetchBranding();
 		fetchBranches();
 	}, []);
 
@@ -196,7 +219,9 @@ export default function SchoolTopNav() {
 			sessionStorage.setItem('active_branch', JSON.stringify(branch));
 			setShowBranchMenu(false);
 			toast.success(`Switched to ${branch.name}`);
-			router.refresh();
+			
+			// Refresh the page to reload data for the new branch
+			window.location.reload();
 		} catch (error) {
 			toast.error('Failed to switch branch');
 		}
@@ -208,12 +233,15 @@ export default function SchoolTopNav() {
   return (
     <>
       {/* Backdrop */}
-      {openMenu && (
-        <div
-          className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
-          onMouseEnter={() => setOpenMenu(null)}
-        />
-      )}
+      {(openMenu || showBranchMenu) && (
+				<div
+					className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
+					onMouseEnter={() => {
+						setOpenMenu(null);
+						setShowBranchMenu(false);
+					}}
+				/>
+			)}
 
       <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
         <div className="px-6 py-3">
@@ -224,7 +252,7 @@ export default function SchoolTopNav() {
                 src={logoUrl}
                 alt="School Logo"
                 width={150}
-                height={50}
+                height={80}
                 className="object-contain max-h-12"
               />
             </Link>
@@ -348,90 +376,118 @@ export default function SchoolTopNav() {
               })}
             </div>
 
-            {/* Right Side Actions */}
-            <div className="flex items-center gap-4">
-							{/* Branch Selector (only show if multiple branches) */}
-							{branches.length > 1 && (
+           {/* Right Side - Branch Selector + Actions */}
+						<div className="flex items-center gap-4">
+							{/* Branch Selector - Show if multi-branch */}
+							{isMultiBranch && activeBranch && (
 								<div className="relative">
 									<button
 										onClick={() => setShowBranchMenu(!showBranchMenu)}
-										className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
+										className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
 									>
 										<Building2 className="w-5 h-5 text-gray-600" />
-										<span className="text-sm font-medium text-gray-700">
-											{activeBranch?.name || 'Select Branch'}
-										</span>
+										<div className="text-left">
+											<p className="text-xs text-gray-500">Branch</p>
+											<p className="text-sm font-medium text-gray-900">
+												{activeBranch.name}
+											</p>
+										</div>
 										<ChevronDown className="w-4 h-4 text-gray-500" />
 									</button>
 
 									{showBranchMenu && (
-										<div className="absolute top-full right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 p-2 z-50 min-w-[200px]">
-											{branches.map((branch) => (
-												<button
-													key={branch.id}
-													onClick={() => switchBranch(branch)}
-													className={`w-full text-left px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors ${
-														activeBranch?.id === branch.id ? 'bg-blue-50' : ''
-													}`}
-												>
-													<div className="flex items-center gap-2">
-														{activeBranch?.id === branch.id && (
-															<Check className="w-4 h-4 text-blue-600" />
-														)}
-														<span className="text-sm font-medium text-gray-900">
-															{branch.name}
-														</span>
-														{branch.is_main && (
-															<span className="text-xs text-gray-500">(Main)</span>
-														)}
-													</div>
-												</button>
-											))}
+										<div className="absolute top-full right-0 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 p-3 z-50 min-w-[280px]">
+											<div className="mb-3 px-2">
+												<p className="text-xs font-semibold text-gray-500 uppercase">
+													Switch Branch
+												</p>
+											</div>
+											<div className="space-y-1">
+												{branches.map((branch) => (
+													<button
+														key={branch.id}
+														onClick={() => switchBranch(branch)}
+														className={`w-full text-left px-3 py-2.5 rounded-lg hover:bg-gray-100 transition-colors ${
+															activeBranch?.id === branch.id ? 'bg-blue-50' : ''
+														}`}
+													>
+														<div className="flex items-center gap-3">
+															{activeBranch?.id === branch.id && (
+																<Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
+															)}
+															{activeBranch?.id !== branch.id && (
+																<div className="w-4 h-4 flex-shrink-0" />
+															)}
+															<div className="flex-1">
+																<p className="text-sm font-medium text-gray-900">
+																	{branch.name}
+																</p>
+																<div className="flex items-center gap-2 mt-0.5">
+																	<p className="text-xs text-gray-500">
+																		{branch.code}
+																	</p>
+																	{branch.is_main && (
+																		<span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+																			Main
+																		</span>
+																	)}
+																</div>
+															</div>
+														</div>
+													</button>
+												))}
+											</div>
 										</div>
 									)}
 								</div>
 							)}
-							 {/* Notifications */}
-              <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                <Bell className="w-5 h-5 text-gray-600" />
-                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
-              </button>
-							  {/* Settings */}
-              <Link
-                href="/school/settings"
-                className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <Settings className="w-5 h-5 text-gray-600" />
-              </Link>
 
-              <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-gray-900">
-                    {user?.first_name} {user?.last_name}
-                  </p>
-                  <p className="text-xs text-gray-500 capitalize">
-                    {user?.role}
-                  </p>
-                </div>
-                <div
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
-                  style={{ backgroundColor: primaryColor }}
-                >
-                  {user?.first_name?.[0]}
-                  {user?.last_name?.[0]}
-                </div>
-                <button
-                  onClick={handleLogout}
-                  className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-                  title="Logout"
-                >
-                  <LogOut className="w-5 h-5 text-gray-600" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </nav>
-    </>
-  );
+							{/* Divider */}
+							{isMultiBranch && <div className="w-px h-8 bg-gray-200" />}
+
+							{/* Notifications */}
+							<button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
+								<Bell className="w-5 h-5 text-gray-600" />
+								<span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+							</button>
+
+							{/* Settings */}
+							<Link
+								href="/school/settings"
+								className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+							>
+								<Settings className="w-5 h-5 text-gray-600" />
+							</Link>
+
+							{/* User Menu */}
+							<div className="flex items-center gap-3 pl-4 border-l border-gray-200">
+								<div className="text-right">
+									<p className="text-sm font-semibold text-gray-900">
+										{user?.first_name} {user?.last_name}
+									</p>
+									<p className="text-xs text-gray-500 capitalize">
+										{user?.role}
+									</p>
+								</div>
+								<div
+									className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
+									style={{ backgroundColor: primaryColor }}
+								>
+									{user?.first_name?.[0]}
+									{user?.last_name?.[0]}
+								</div>
+								<button
+									onClick={handleLogout}
+									className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+									title="Logout"
+								>
+									<LogOut className="w-5 h-5 text-gray-600" />
+								</button>
+							</div>
+						</div>
+					</div>
+				</div>
+			</nav>
+		</>
+	);
 }

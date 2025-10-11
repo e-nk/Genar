@@ -9,6 +9,12 @@ urlpatterns = [
     path('auth/verify-otp/', views.SchoolVerifyOTPView.as_view(), name='verify-otp'),
     path('auth/logout/', views.SchoolLogoutView.as_view(), name='logout'),
     path('auth/profile/', views.SchoolProfileView.as_view(), name='profile'),
+
+		# Authenticator Setup
+    path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),
+    path('auth/verify-authenticator/', views.VerifyAuthenticatorView.as_view(), name='verify-authenticator'),
+    path('auth/disable-authenticator/', views.DisableAuthenticatorView.as_view(), name='disable-authenticator'),
+    path('auth/authenticator-status/', views.GetAuthenticatorStatusView.as_view(), name='authenticator-status'),
     
     # Dashboard
     path('dashboard/', views.SchoolDashboardView.as_view(), name='dashboard'),

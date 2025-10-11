@@ -26,6 +26,17 @@ from apps.branches.models import Branch
 import logging
 logger = logging.getLogger(__name__)
 
+import pyotp
+import qrcode
+import io
+import base64
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+
+from .models import SchoolUserOTP
+
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
 class SchoolLoginView(APIView):
@@ -399,3 +410,108 @@ class SchoolBrandingView(APIView):
             return Response({
                 'error': 'School not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+class SetupAuthenticatorView(APIView):
+    """Generate QR code and secret for authenticator app setup."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        user = request.user
+        
+        # Get or create OTP settings
+        otp_settings, created = SchoolUserOTP.objects.get_or_create(user=user)
+        
+        # Generate new secret
+        secret = otp_settings.generate_authenticator_secret()
+        
+        # Generate QR code URI
+        totp = pyotp.TOTP(secret)
+        uri = totp.provisioning_uri(
+            name=user.email,
+            issuer_name="EskolHub School"
+        )
+        
+        return Response({
+            'secret': secret,
+            'qr_code': uri,
+        })
+
+
+class VerifyAuthenticatorView(APIView):
+    """Verify authenticator code and enable authenticator."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        user = request.user
+        code = request.data.get('code')
+        
+        if not code:
+            return Response({
+                'error': 'Verification code required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+        except SchoolUserOTP.DoesNotExist:
+            return Response({
+                'error': 'Authenticator not set up'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+        # Verify the code
+        if otp_settings.verify_otp(code):
+            # Enable authenticator
+            otp_settings.use_authenticator = True
+            otp_settings.otp_enabled = True
+            otp_settings.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Authenticator app enabled successfully'
+            })
+        else:
+            return Response({
+                'error': 'Invalid verification code'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class DisableAuthenticatorView(APIView):
+    """Disable authenticator app for user."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        user = request.user
+        
+        try:
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+            otp_settings.use_authenticator = False
+            otp_settings.authenticator_secret = ''
+            otp_settings.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Authenticator app disabled'
+            })
+        except SchoolUserOTP.DoesNotExist:
+            return Response({
+                'error': 'OTP settings not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GetAuthenticatorStatusView(APIView):
+    """Get current authenticator status for user."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        user = request.user
+        
+        try:
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+            return Response({
+                'use_authenticator': otp_settings.use_authenticator,
+                'otp_enabled': otp_settings.otp_enabled,
+            })
+        except SchoolUserOTP.DoesNotExist:
+            return Response({
+                'use_authenticator': False,
+                'otp_enabled': False,
+            })

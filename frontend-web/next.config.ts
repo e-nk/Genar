@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'pub-f2661f2b6f21477693c004842d187029.r2.dev',
+        hostname: 'storage.eskolhub.com',
         pathname: '/**',
       },
       {

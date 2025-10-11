@@ -51,18 +51,42 @@ class SchoolSettingsSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'branch', 'school_logo_url', 'school_favicon_url', 'updated_at']
     
     def get_school_logo_url(self, obj):
-        """Get full URL for school logo."""
+        """Get full URL for school logo with pre-signed URL if needed."""
         if obj.school_logo:
-            return obj.school_logo.url
+            try:
+                # Try to get regular URL first
+                url = obj.school_logo.url
+                
+                # If using S3/R2 storage, generate pre-signed URL
+                from django.core.files.storage import default_storage
+                if hasattr(default_storage, 'bucket'):
+                    # Generate pre-signed URL valid for 1 hour
+                    url = default_storage.url(obj.school_logo.name, parameters={'ResponseContentDisposition': 'inline'})
+                
+                return url
+            except Exception:
+                pass
         return None
     
     def get_school_favicon_url(self, obj):
-        """Get full URL for school favicon."""
+        """Get full URL for school favicon with pre-signed URL if needed."""
         if obj.school_favicon:
-            return obj.school_favicon.url
+            if obj.school_favicon:
+                try:
+                    # Try to get regular URL first
+                    url = obj.school_favicon.url
+                    
+                    # If using S3/R2 storage, generate pre-signed URL
+                    from django.core.files.storage import default_storage
+                    if hasattr(default_storage, 'bucket'):
+                        # Generate pre-signed URL valid for 1 hour
+                        url = default_storage.url(obj.school_favicon.name, parameters={'ResponseContentDisposition': 'inline'})
+                    
+                    return url
+                except Exception:
+                    pass
         return None
-
-
+    
 class SchoolBrandingSerializer(serializers.Serializer):
     """Serializer for public branding (for login page)."""
     

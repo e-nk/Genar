@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { Eye, EyeOff, ArrowLeft, Mail, Smartphone } from 'lucide-react';
@@ -14,6 +14,15 @@ import { getSchoolSubdomain } from '@/lib/context';
 type View = 'login' | 'choose-method' | 'otp';
 type Method = 'email' | 'authenticator' | null;
 
+interface SchoolBranding {
+  school_name: string;
+  school_logo_url: string | null;
+  school_favicon_url: string | null;
+  primary_color: string;
+  secondary_color: string;
+  accent_color: string;
+}
+
 export default function SchoolLoginPage() {
   const [currentView, setCurrentView] = useState<View>('login');
   const [selectedMethod, setSelectedMethod] = useState<Method>(null);
@@ -24,10 +33,49 @@ export default function SchoolLoginPage() {
   const [tempToken, setTempToken] = useState('');
   const [loading, setLoading] = useState(false);
   const [hasAuthenticator, setHasAuthenticator] = useState(false);
+  const [branding, setBranding] = useState<SchoolBranding | null>(null);
+  const [brandingLoading, setBrandingLoading] = useState(true);
   const router = useRouter();
   
   const subdomain = getSchoolSubdomain();
-  const schoolName = subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'School';
+  
+  // Fetch school branding
+  useEffect(() => {
+    const fetchBranding = async () => {
+      try {
+        const data = await api.get<SchoolBranding>('/api/school/branding');
+        setBranding(data);
+        
+        // Apply favicon if available
+        if (data.school_favicon_url) {
+          const link = document.querySelector("link[rel*='icon']") as HTMLLinkElement || document.createElement('link');
+          link.type = 'image/x-icon';
+          link.rel = 'shortcut icon';
+          link.href = data.school_favicon_url;
+          document.getElementsByTagName('head')[0].appendChild(link);
+        }
+        
+        // Update page title
+        document.title = `${data.school_name} - School Portal`;
+        
+      } catch (error) {
+        console.error('Failed to fetch branding:', error);
+        // Use defaults if branding fetch fails
+        setBranding({
+          school_name: subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'School',
+          school_logo_url: null,
+          school_favicon_url: null,
+          primary_color: '#0F1932',
+          secondary_color: '#24326B',
+          accent_color: '#EFF6FF',
+        });
+      } finally {
+        setBrandingLoading(false);
+      }
+    };
+    
+    fetchBranding();
+  }, [subdomain]);
   
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,29 +177,30 @@ export default function SchoolLoginPage() {
       setLoading(false);
     }
   };
-
-	const handleResendCode = async () => {
-		if (!selectedMethod || selectedMethod === 'authenticator') return;
-		
-		setLoading(true);
-		try {
-			// Call the login endpoint again to generate new OTP
-			const data = await api.post<{
-				success: boolean;
-				message: string;
-				temp_token: string;
-			}>('/api/school/auth/login', { email, password });
-			
-			if (data.success) {
-				setTempToken(data.temp_token);
-				toast.success('New code sent to your email');
-			}
-		} catch (error) {
-			toast.error('Failed to resend code');
-		} finally {
-			setLoading(false);
-		}
-	};
+  
+  const handleResendCode = async () => {
+    if (!selectedMethod || selectedMethod === 'authenticator') return;
+    
+    setLoading(true);
+    try {
+      const data = await api.post<{
+        success: boolean;
+        message: string;
+        temp_token: string;
+      }>('/api/school/auth/login', { email, password });
+      
+      if (data.success) {
+        setTempToken(data.temp_token);
+        setOtp(['', '', '', '', '', '']);
+        document.getElementById('otp-0')?.focus();
+        toast.success('New code sent to your email');
+      }
+    } catch (error) {
+      toast.error('Failed to resend code');
+    } finally {
+      setLoading(false);
+    }
+  };
   
   const goBack = () => {
     if (currentView === 'otp') {
@@ -175,28 +224,62 @@ export default function SchoolLoginPage() {
     return `${masked}@${domain}`;
   };
   
+  if (brandingLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+  
+  if (!branding) return null;
+  
+  const logoUrl = branding.school_logo_url || '/logo.png';
+  const schoolName = branding.school_name;
+  
   return (
     <div className="min-h-screen flex">
       {/* Left Side - Branded */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-school-primary-blue via-school-primary-violet to-school-primary-violet relative overflow-hidden">
+      <div 
+        className="hidden lg:flex lg:w-1/2 relative overflow-hidden"
+        style={{
+          background: `linear-gradient(to bottom right, ${branding.primary_color}, ${branding.secondary_color})`
+        }}
+      >
         <div className="absolute inset-0 opacity-[0.03]">
           <div className="absolute top-10 left-10">
-            <Image src="/logo.png" alt="" width={120} height={120} className="opacity-50" />
+            <Image src={logoUrl} alt="" width={120} height={120} className="opacity-50" />
           </div>
           <div className="absolute bottom-20 right-20">
-            <Image src="/logo.png" alt="" width={100} height={100} className="opacity-50" />
+            <Image src={logoUrl} alt="" width={100} height={100} className="opacity-50" />
           </div>
         </div>
 
         <div className="relative z-10 flex flex-col justify-center items-center w-full px-12">
-          <div className="w-52 h-52 rounded-full bg-white flex items-center justify-center mb-12 shadow-2xl">
-            <Image src="/logo.png" alt="School Logo" width={130} height={130} priority />
+          <div 
+            className="w-52 h-52 rounded-full flex items-center justify-center mb-12 shadow-2xl"
+            style={{ backgroundColor: 'white' }}
+          >
+            <Image 
+              src={logoUrl} 
+              alt="School Logo" 
+              width={130} 
+              height={130} 
+              priority 
+              className="object-contain"
+            />
           </div>
 
           <h1 className="text-5xl font-bold text-white text-center mb-2">
             Welcome to
           </h1>
-          <h1 className="text-5xl font-bold text-[#60A5FA] text-center mb-6">
+          <h1 
+            className="text-5xl font-bold text-center mb-6"
+            style={{ color: branding.accent_color }}
+          >
             {schoolName} Portal
           </h1>
 
@@ -216,7 +299,7 @@ export default function SchoolLoginPage() {
       <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#F5F5F5]">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex justify-center">
-            <Image src="/logo.png" alt="School Logo" width={80} height={80} />
+            <Image src={logoUrl} alt="School Logo" width={80} height={80} className="object-contain" />
           </div>
 
           {/* Login Form */}
@@ -276,7 +359,10 @@ export default function SchoolLoginPage() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 text-base bg-school-primary-blue hover:bg-school-primary-violet"
+                  className="w-full h-12 text-base"
+                  style={{
+                    backgroundColor: branding.primary_color,
+                  }}
                 >
                   {loading ? 'Signing in...' : 'Sign In'}
                 </Button>
@@ -289,7 +375,8 @@ export default function SchoolLoginPage() {
             <div className="bg-white rounded-lg p-10 shadow-sm">
               <button
                 onClick={goBack}
-                className="text-school-primary-blue hover:underline mb-4 flex items-center gap-2"
+                className="hover:underline mb-4 flex items-center gap-2"
+                style={{ color: branding.primary_color }}
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
@@ -308,11 +395,23 @@ export default function SchoolLoginPage() {
                 <button
                   onClick={() => handleMethodChoice('email')}
                   disabled={loading}
-                  className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-blue hover:bg-blue-50 transition-all text-left group"
+                  className="w-full p-6 border-2 border-gray-200 rounded-xl hover:bg-blue-50 transition-all text-left group"
+                  style={{
+                    borderColor: branding.accent_color,
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.borderColor = branding.primary_color;
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.borderColor = branding.accent_color;
+                  }}
                 >
                   <div className="flex items-center gap-4">
-                    <div className="p-3 bg-blue-100 rounded-lg group-hover:bg-blue-200">
-                      <Mail className="w-6 h-6 text-blue-700" />
+                    <div 
+                      className="p-3 rounded-lg"
+                      style={{ backgroundColor: `${branding.primary_color}20` }}
+                    >
+                      <Mail className="w-6 h-6" style={{ color: branding.primary_color }} />
                     </div>
                     <div>
                       <h3 className="text-lg font-bold text-gray-900">Email Verification</h3>
@@ -325,11 +424,23 @@ export default function SchoolLoginPage() {
                   <button
                     onClick={() => handleMethodChoice('authenticator')}
                     disabled={loading}
-                    className="w-full p-6 border-2 border-gray-200 rounded-xl hover:border-school-primary-violet hover:bg-purple-50 transition-all text-left group"
+                    className="w-full p-6 border-2 border-gray-200 rounded-xl hover:bg-purple-50 transition-all text-left group"
+                    style={{
+                      borderColor: branding.accent_color,
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = branding.secondary_color;
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = branding.accent_color;
+                    }}
                   >
                     <div className="flex items-center gap-4">
-                      <div className="p-3 bg-purple-100 rounded-lg group-hover:bg-purple-200">
-                        <Smartphone className="w-6 h-6 text-purple-700" />
+                      <div 
+                        className="p-3 rounded-lg"
+                        style={{ backgroundColor: `${branding.secondary_color}20` }}
+                      >
+                        <Smartphone className="w-6 h-6" style={{ color: branding.secondary_color }} />
                       </div>
                       <div>
                         <h3 className="text-lg font-bold text-gray-900">Authenticator App</h3>
@@ -347,7 +458,8 @@ export default function SchoolLoginPage() {
             <div className="bg-white rounded-lg p-10 shadow-sm">
               <button
                 onClick={goBack}
-                className="text-school-primary-blue hover:underline mb-4 flex items-center gap-2"
+                className="hover:underline mb-4 flex items-center gap-2"
+                style={{ color: branding.primary_color }}
               >
                 <ArrowLeft className="w-4 h-4" />
                 {hasAuthenticator ? 'Change method' : 'Back to sign in'}
@@ -385,21 +497,28 @@ export default function SchoolLoginPage() {
                 <Button
                   type="submit"
                   disabled={loading || otp.some((d) => !d)}
-                  className="w-full h-12 bg-school-primary-blue hover:bg-school-primary-violet"
+                  className="w-full h-12"
+                  style={{
+                    backgroundColor: branding.primary_color,
+                  }}
                 >
                   {loading ? 'Verifying...' : 'Verify & Continue'}
                 </Button>
-                {/* RESEND BUTTON */}
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={handleResendCode}
-                    disabled={loading || selectedMethod === "authenticator"}
-                    className="text-base text-school-primary-blue hover:underline font-medium disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {selectedMethod === "email" ? "Resend Code" : "Codes refresh every 30 seconds"}
-                  </button>
-                </div>
+
+                {/* Resend Button */}
+                {selectedMethod === 'email' && (
+                  <div className="text-center">
+                    <button
+                      type="button"
+                      onClick={handleResendCode}
+                      disabled={loading}
+                      className="text-sm font-medium hover:underline"
+                      style={{ color: branding.primary_color }}
+                    >
+                      Didn't receive code? Resend
+                    </button>
+                  </div>
+                )}
               </form>
             </div>
           )}

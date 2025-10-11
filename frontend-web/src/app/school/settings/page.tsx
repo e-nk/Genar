@@ -19,6 +19,7 @@ import {
   Image as ImageIcon
 } from 'lucide-react';
 import { toast } from 'sonner';
+import AuthenticatorSetup from '@/components/school/AuthenticatorSetup';
 
 interface SchoolSettings {
   id: number;
@@ -211,7 +212,6 @@ export default function SchoolSettingsPage() {
   const tabs = [
     { id: 'branding', label: 'Branding', icon: Palette },
     { id: 'info', label: 'School Info', icon: Building2 },
-    { id: 'academic', label: 'Academic', icon: GraduationCap },
     { id: 'security', label: 'Security', icon: Shield },
   ];
   
@@ -589,42 +589,49 @@ export default function SchoolSettingsPage() {
           )}
           
           {/* Security Tab */}
-          {activeTab === 'security' && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-2xl font-bold text-gray-900 mb-1">Security Settings</h2>
-                <p className="text-gray-600">Configure authentication and security options</p>
-              </div>
-              
-              <div className="space-y-4">
-                <label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                  <input
-                    type="checkbox"
-                    checked={settings.require_2fa}
-                    onChange={(e) => setSettings({...settings, require_2fa: e.target.checked})}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="font-semibold text-gray-900">Require 2FA for All Users</div>
-                    <div className="text-sm text-gray-600">Force all users to enable two-factor authentication</div>
-                  </div>
-                </label>
-                
-                <label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
-                  <input
-                    type="checkbox"
-                    checked={settings.allow_authenticator}
-                    onChange={(e) => setSettings({...settings, allow_authenticator: e.target.checked})}
-                    className="mt-1"
-                  />
-                  <div>
-                    <div className="font-semibold text-gray-900">Allow Authenticator Apps</div>
-                    <div className="text-sm text-gray-600">Enable Google Authenticator and other TOTP apps</div>
-                  </div>
-                </label>
-              </div>
-            </div>
-          )}
+					{activeTab === 'security' && (
+						<div className="space-y-8">
+							<div>
+								<h2 className="text-2xl font-bold text-gray-900 mb-1">Security Settings</h2>
+								<p className="text-gray-600">Configure authentication and security options</p>
+							</div>
+							
+							{/* 2FA Settings */}
+							<div className="space-y-4">
+								<label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
+									<input
+										type="checkbox"
+										checked={settings.require_2fa}
+										onChange={(e) => setSettings({...settings, require_2fa: e.target.checked})}
+										className="mt-1"
+									/>
+									<div>
+										<div className="font-semibold text-gray-900">Require 2FA for All Users</div>
+										<div className="text-sm text-gray-600">Force all users to enable two-factor authentication</div>
+									</div>
+								</label>
+								
+								<label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
+									<input
+										type="checkbox"
+										checked={settings.allow_authenticator}
+										onChange={(e) => setSettings({...settings, allow_authenticator: e.target.checked})}
+										className="mt-1"
+									/>
+									<div>
+										<div className="font-semibold text-gray-900">Allow Authenticator Apps</div>
+										<div className="text-sm text-gray-600">Enable Google Authenticator and other TOTP apps</div>
+									</div>
+								</label>
+							</div>
+
+							{/* Authenticator Setup */}
+							<div className="border-t border-gray-200 pt-8">
+								<h3 className="text-xl font-bold text-gray-900 mb-4">Your Authenticator App</h3>
+								<AuthenticatorSetup/>
+							</div>
+						</div>
+					)}
           
           {/* Save Button */}
           <div className="flex justify-end pt-6 border-t border-gray-200 mt-8">

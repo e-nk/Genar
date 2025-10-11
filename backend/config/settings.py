@@ -252,36 +252,55 @@ LOGGING = {
     },
 }
 
-# R2 Credentials (add these to Railway environment variables)
-R2_CONFIGURED = bool(os.environ.get('R2_ACCESS_KEY_ID'))
+# Cloudflare R2 Storage Configuration
+R2_ACCESS_KEY_ID = os.getenv('R2_ACCESS_KEY_ID')
+R2_SECRET_ACCESS_KEY = os.getenv('R2_SECRET_ACCESS_KEY')
+R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', 'eskolhub-media')
+R2_ENDPOINT_URL = os.getenv('R2_ENDPOINT_URL')
+R2_PUBLIC_URL = os.getenv('R2_PUBLIC_URL')
+
+# Check if R2 is configured
+R2_CONFIGURED = all([
+    R2_ACCESS_KEY_ID,
+    R2_SECRET_ACCESS_KEY,
+    R2_ENDPOINT_URL,
+    R2_PUBLIC_URL
+])
+
+print(f"R2_CONFIGURED: {R2_CONFIGURED}")  # Debug line
 
 if R2_CONFIGURED:
-    # R2 Credentials
-    AWS_ACCESS_KEY_ID = os.environ.get('R2_ACCESS_KEY_ID')
-    AWS_SECRET_ACCESS_KEY = os.environ.get('R2_SECRET_ACCESS_KEY')
-    AWS_STORAGE_BUCKET_NAME = os.environ.get('R2_BUCKET_NAME', 'eskolhub-media')
-    AWS_S3_ENDPOINT_URL = os.environ.get('R2_ENDPOINT_URL')
+    print(f"Using R2 storage with bucket: {R2_BUCKET_NAME}")  # Debug line
     
-    # IMPORTANT: Get public URL without https://
-    R2_PUBLIC_DOMAIN = os.environ.get('R2_PUBLIC_URL', '').replace('https://', '').replace('http://', '')
-    AWS_S3_CUSTOM_DOMAIN = R2_PUBLIC_DOMAIN
+    # AWS SDK Configuration for R2
+    AWS_ACCESS_KEY_ID = R2_ACCESS_KEY_ID
+    AWS_SECRET_ACCESS_KEY = R2_SECRET_ACCESS_KEY
+    AWS_STORAGE_BUCKET_NAME = R2_BUCKET_NAME
+    AWS_S3_ENDPOINT_URL = R2_ENDPOINT_URL
+    
+    # Remove https:// from public URL if present
+    R2_DOMAIN = R2_PUBLIC_URL.replace('https://', '').replace('http://', '')
+    AWS_S3_CUSTOM_DOMAIN = R2_DOMAIN
     
     # R2 Settings
     AWS_S3_REGION_NAME = 'auto'
     AWS_S3_OBJECT_PARAMETERS = {
         'CacheControl': 'max-age=86400',
     }
-    AWS_DEFAULT_ACL = None  # Use bucket's default ACL
+    AWS_DEFAULT_ACL = None
     AWS_S3_FILE_OVERWRITE = False
     AWS_QUERYSTRING_AUTH = False
     AWS_S3_SIGNATURE_VERSION = 's3v4'
+    AWS_S3_VERIFY = True
     
     # Use R2 for media files
     DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
     
     # Media URL
     MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
+    
+    print(f"MEDIA_URL: {MEDIA_URL}")  # Debug line
 else:
-    # Fallback to local storage
+    print("R2 not configured, using local storage")  # Debug line
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

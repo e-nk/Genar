@@ -167,7 +167,7 @@ export default function SchoolLoginPage() {
         sessionStorage.setItem('school_context', 'school');
         
         toast.success('Login successful!');
-        router.push('/home');
+        router.push('/school/home');
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Invalid verification code');

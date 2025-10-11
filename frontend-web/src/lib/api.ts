@@ -32,7 +32,7 @@ const handleUnauthorized = () => {
   const tenant = getTenantHeader();
   
   if (tenant) {
-    window.location.href = '/portal';
+    window.location.href = '/school/portal';  
   } else {
     window.location.href = '/login';
   }

@@ -19,13 +19,13 @@ import { toast } from 'sonner';
 import { api } from '@/lib/api';
 
 const navigation = [
-  { name: 'Dashboard', href: '/home', icon: LayoutDashboard },
-  { name: 'Students', href: '/students', icon: Users },
-  { name: 'Academics', href: '/academics', icon: GraduationCap },
-  { name: 'Finance', href: '/finance', icon: DollarSign },
-  { name: 'Attendance', href: '/attendance', icon: Calendar },
-  { name: 'Reports', href: '/reports', icon: FileText },
-  { name: 'Settings', href: '/settings', icon: Settings },
+  { name: 'Dashboard', href: '/school/home', icon: LayoutDashboard },
+  { name: 'Students', href: '/school/students', icon: Users },
+  { name: 'Academics', href: '/school/academics', icon: GraduationCap },
+  { name: 'Finance', href: '/school/finance', icon: DollarSign },
+  { name: 'Attendance', href: '/school/attendance', icon: Calendar },
+  { name: 'Reports', href: '/school/reports', icon: FileText },
+  { name: 'Settings', href: '/school/settings', icon: Settings },
 ];
 
 export default function SchoolNav() {
@@ -40,11 +40,11 @@ export default function SchoolNav() {
       sessionStorage.removeItem('user');
       sessionStorage.removeItem('school_context');
       toast.success('Logged out successfully');
-      router.push('/portal');
+      router.push('/school/portal');
     } catch (error) {
       console.error('Logout failed:', error);
       sessionStorage.clear();
-      router.push('/portal');
+      router.push('/school/portal');
     }
   };
   

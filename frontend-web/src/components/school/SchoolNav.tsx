@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import Image from 'next/image';
 import { 
   LayoutDashboard, 
   Users, 
@@ -50,13 +51,16 @@ export default function SchoolNav() {
   
   return (
     <>
-      {/* Desktop Navigation */}
-      <nav className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-gray-200">
+      {/* Desktop Sidebar */}
+      <nav className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white border-r border-gray-200 z-40">
         <div className="flex-1 flex flex-col pt-5 pb-4 overflow-y-auto">
+          {/* Logo */}
           <div className="flex items-center flex-shrink-0 px-6 mb-8">
-            <h1 className="text-2xl font-bold text-school-primary-violet">EskolHub</h1>
+            <Image src="/logo.png" alt="EskolHub" width={40} height={40} />
+            <h1 className="ml-3 text-2xl font-bold text-school-primary-violet">EskolHub</h1>
           </div>
           
+          {/* Navigation Links */}
           <div className="flex-1 px-3 space-y-1">
             {navigation.map((item) => {
               const Icon = item.icon;
@@ -79,7 +83,8 @@ export default function SchoolNav() {
             })}
           </div>
           
-          <div className="px-3 pb-4">
+          {/* Logout Button */}
+          <div className="px-3 pb-4 border-t border-gray-200 pt-4">
             <button
               onClick={handleLogout}
               className="flex items-center gap-3 w-full px-3 py-3 text-base font-medium text-red-600 hover:bg-red-50 rounded-lg transition-colors"
@@ -91,10 +96,14 @@ export default function SchoolNav() {
         </div>
       </nav>
       
-      {/* Mobile Navigation */}
+      {/* Mobile Menu Button & Overlay */}
       <div className="lg:hidden">
-        <div className="fixed top-0 left-0 right-0 z-40 flex items-center justify-between bg-white border-b border-gray-200 px-4 py-3">
-          <h1 className="text-xl font-bold text-school-primary-violet">EskolHub</h1>
+        {/* Mobile Top Bar */}
+        <div className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between bg-white border-b border-gray-200 px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Image src="/logo.png" alt="EskolHub" width={32} height={32} />
+            <h1 className="text-xl font-bold text-school-primary-violet">EskolHub</h1>
+          </div>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             className="p-2 rounded-md text-gray-700 hover:bg-gray-100"
@@ -103,13 +112,16 @@ export default function SchoolNav() {
           </button>
         </div>
         
+        {/* Mobile Menu Overlay */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-30 bg-black/50 lg:hidden" onClick={() => setMobileMenuOpen(false)}>
+          <>
             <div 
-              className="fixed inset-y-0 left-0 w-64 bg-white shadow-xl"
-              onClick={(e) => e.stopPropagation()}
-            >
+              className="fixed inset-0 z-40 bg-black/50" 
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <div className="fixed inset-y-0 left-0 z-50 w-64 bg-white shadow-xl">
               <div className="flex flex-col h-full pt-16 pb-4">
+                {/* Navigation Links */}
                 <div className="flex-1 px-3 space-y-1 overflow-y-auto">
                   {navigation.map((item) => {
                     const Icon = item.icon;
@@ -133,6 +145,7 @@ export default function SchoolNav() {
                   })}
                 </div>
                 
+                {/* Logout Button */}
                 <div className="px-3 pt-4 border-t border-gray-200">
                   <button
                     onClick={handleLogout}
@@ -144,7 +157,7 @@ export default function SchoolNav() {
                 </div>
               </div>
             </div>
-          </div>
+          </>
         )}
       </div>
     </>

@@ -17,31 +17,45 @@ export function middleware(request: NextRequest) {
   
   // SCHOOL SUBDOMAIN RULES
   if (isSchool) {
+    // Redirect root to school portal
+    if (pathname === '/') {
+      return NextResponse.redirect(new URL('/school/portal', request.url));
+    }
+    
+    // Redirect old /portal to new /school/portal
+    if (pathname === '/portal') {
+      return NextResponse.redirect(new URL('/school/portal', request.url));
+    }
+    
+    // Redirect old /home to new /school/home
+    if (pathname === '/home' || pathname.startsWith('/home/')) {
+      const newPath = pathname.replace('/home', '/school/home');
+      return NextResponse.redirect(new URL(newPath, request.url));
+    }
+    
     // Block access to platform routes
     if (pathname.startsWith('/dashboard') || 
         pathname.startsWith('/schools') || 
-        pathname.startsWith('/settings')) {
-      return NextResponse.redirect(new URL('/portal', request.url));
+        pathname === '/settings' ||
+        pathname === '/login') {
+      return NextResponse.redirect(new URL('/school/portal', request.url));
     }
     
-    // Redirect /login to /portal on school subdomains
-    if (pathname === '/login') {
-      return NextResponse.redirect(new URL('/portal', request.url));
-    }
-    
-    // Allow school routes
-    if (pathname === '/portal' || 
-        pathname === '/home' || 
-        pathname.startsWith('/home/') ||
-        pathname === '/') {
+    // Allow all /school/* routes
+    if (pathname.startsWith('/school/')) {
       return NextResponse.next();
     }
   }
   
-  // PLATFORM DOMAIN RULES
+  // PLATFORM DOMAIN RULES (www.eskolhub.com or eskolhub.com)
   if (!isSchool) {
-    // Block access to school routes
-    if (pathname === '/portal' || pathname === '/home' || pathname.startsWith('/home/')) {
+    // Block access to school routes on platform domain
+    if (pathname.startsWith('/school/')) {
+      return NextResponse.redirect(new URL('/login', request.url));
+    }
+    
+    // Redirect old /portal to /login on platform
+    if (pathname === '/portal') {
       return NextResponse.redirect(new URL('/login', request.url));
     }
     

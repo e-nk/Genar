@@ -3,60 +3,53 @@ from django.contrib.auth.models import User
 
 
 class Employee(models.Model):
-    """
-    Employee (Teachers & Staff) - branch-aware.
-    Each employee is linked to a Django user for authentication.
-    """
+    """Employee model - branch-aware."""
     
-    EMPLOYEE_TYPE_CHOICES = [
-        ('teacher', 'Teacher'),
-        ('admin', 'Administrator'),
-        ('support', 'Support Staff'),
-        ('other', 'Other'),
-    ]
-    
-    STATUS_CHOICES = [
-        ('active', 'Active'),
-        ('on_leave', 'On Leave'),
-        ('suspended', 'Suspended'),
-        ('terminated', 'Terminated'),
-    ]
-    
-    GENDER_CHOICES = [
-        ('M', 'Male'),
-        ('F', 'Female'),
-        ('O', 'Other'),
-    ]
-    
-    # CRITICAL: Link to Django user for authentication
+    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='employees')
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='employee_profile')
     
-    # CRITICAL: Every employee belongs to a branch
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='employees')
-    
-    # Employee Details
+    # Employee Information
     employee_number = models.CharField(max_length=50, unique=True)
-    employee_type = models.CharField(max_length=20, choices=EMPLOYEE_TYPE_CHOICES)
+    employee_type = models.CharField(
+        max_length=20,
+        choices=[
+            ('admin', 'Administrator'),
+            ('teacher', 'Teacher'),
+            ('support', 'Support Staff'),
+            ('other', 'Other')
+        ]
+    )
     
     # Personal Information
     first_name = models.CharField(max_length=100)
     middle_name = models.CharField(max_length=100, blank=True)
     last_name = models.CharField(max_length=100)
-    date_of_birth = models.DateField()
-    gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
+    date_of_birth = models.DateField(null=True, blank=True)  # CHANGED: Made optional
+    gender = models.CharField(max_length=10, blank=True)
     national_id = models.CharField(max_length=50, blank=True)
     
-    # Contact
-    phone = models.CharField(max_length=20)
+    # Contact Information
     email = models.EmailField()
+    phone = models.CharField(max_length=20, blank=True)
     address = models.TextField(blank=True)
     
     # Employment Details
     hire_date = models.DateField()
-    contract_type = models.CharField(max_length=50, blank=True)  # permanent, contract, part-time
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+    termination_date = models.DateField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20,
+        choices=[
+            ('active', 'Active'),
+            ('inactive', 'Inactive'),
+            ('terminated', 'Terminated')
+        ],
+        default='active'
+    )
     
-    # Teaching Specific (for teachers)
+    # Qualifications
+    qualifications = models.TextField(blank=True)
+    
+    # Teaching (for teachers)
     subjects = models.ManyToManyField('academics.Subject', blank=True, related_name='teachers')
     
     # Emergency Contact
@@ -64,24 +57,16 @@ class Employee(models.Model):
     emergency_contact_phone = models.CharField(max_length=20, blank=True)
     emergency_contact_relationship = models.CharField(max_length=50, blank=True)
     
-    # Photo
-    photo = models.ImageField(upload_to='employees/photos/', null=True, blank=True)
-    
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'employees'
-        ordering = ['first_name', 'last_name']
-        indexes = [
-            models.Index(fields=['branch', 'employee_type', 'status']),
-            models.Index(fields=['employee_number']),
-        ]
+        ordering = ['last_name', 'first_name']
     
     def __str__(self):
-        return f"{self.first_name} {self.last_name} ({self.employee_type})"
+        return f"{self.first_name} {self.last_name} - {self.employee_type}"
     
     @property
     def full_name(self):
-        return f"{self.first_name} {self.middle_name} {self.last_name}".strip()
+        return f"{self.first_name} {self.last_name}"

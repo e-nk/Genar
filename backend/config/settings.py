@@ -267,11 +267,7 @@ R2_CONFIGURED = all([
     R2_PUBLIC_URL
 ])
 
-print(f"R2_CONFIGURED: {R2_CONFIGURED}")  # Debug line
-
 if R2_CONFIGURED:
-    print(f"Using R2 storage with bucket: {R2_BUCKET_NAME}")  # Debug line
-    
     # AWS SDK Configuration for R2
     AWS_ACCESS_KEY_ID = R2_ACCESS_KEY_ID
     AWS_SECRET_ACCESS_KEY = R2_SECRET_ACCESS_KEY
@@ -284,10 +280,15 @@ if R2_CONFIGURED:
     
     # R2 Settings
     AWS_S3_REGION_NAME = 'auto'
+    
+    # CRITICAL: Set ACL to public-read for uploaded files
+    AWS_DEFAULT_ACL = 'public-read'  # Changed from None
+    
     AWS_S3_OBJECT_PARAMETERS = {
         'CacheControl': 'max-age=86400',
+        'ACL': 'public-read',  # Added
     }
-    AWS_DEFAULT_ACL = None
+    
     AWS_S3_FILE_OVERWRITE = False
     AWS_QUERYSTRING_AUTH = False
     AWS_S3_SIGNATURE_VERSION = 's3v4'
@@ -298,9 +299,6 @@ if R2_CONFIGURED:
     
     # Media URL
     MEDIA_URL = f'https://{AWS_S3_CUSTOM_DOMAIN}/'
-    
-    print(f"MEDIA_URL: {MEDIA_URL}")  # Debug line
 else:
-    print("R2 not configured, using local storage")  # Debug line
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

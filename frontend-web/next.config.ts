@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: 'https',
-        hostname: '**.r2.dev', // Allow any R2 public URL
+        hostname: '**.storage.eskolhub.com', // Allow any R2 public URL
         pathname: '/**',
       },
     ],

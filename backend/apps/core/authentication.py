@@ -6,6 +6,9 @@ from datetime import timedelta
 from rest_framework.authtoken.models import Token
 import uuid
 
+# NEW IMPORT REQUIRED FOR BRANCH LOOKUP/FALLBACK
+from apps.branches.models import Branch 
+
 from apps.settings.models import SchoolUserOTP, SchoolOTPCode
 from apps.superadmin.services import EmailService
 
@@ -132,7 +135,38 @@ class SchoolAuthenticationService:
         # Create auth token
         token, _ = Token.objects.get_or_create(user=user)
         
-        # Get role and branch
+        # Generate session token (used by your system, not Django session)
+        session_token = str(uuid.uuid4())
+        cache.set(f'session_{session_token}', user.id, timeout=None)
+
+        # --- START FIX 4: SET ACTIVE BRANCH IN CACHE ---
+        active_branch = None
+        
+        # 1. Try to get user's branch from profiles
+        try:
+            # Check Employee profile (Admin/Teacher/Staff)
+            if hasattr(user, 'employee_profile') and user.employee_profile.branch:
+                active_branch = user.employee_profile.branch
+            # Check Parent profile (for users who are parents)
+            elif hasattr(user, 'parent_profile') and user.parent_profile.branch:
+                active_branch = user.parent_profile.branch
+            # You may add student_profile here if students are also linked to a branch
+        except Exception:
+            # Fail silently if relationship errors occur
+            pass
+
+        # 2. Fallback to main branch if no specific branch is found
+        if not active_branch:
+            # Default to main branch
+            active_branch = Branch.objects.filter(is_main=True, is_active=True).first()
+
+        # 3. Store the active branch ID in cache tied to the user ID
+        if active_branch:
+            cache.set(f'user_branch_{user.id}', active_branch.id, timeout=None)
+        # --- END FIX 4: SET ACTIVE BRANCH IN CACHE ---
+
+        
+        # Get role and branch (using existing helper for response data)
         role = self.get_user_role(user)
         branch = self.get_user_branch(user, role)
         

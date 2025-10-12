@@ -104,7 +104,7 @@ export default function CurriculumDetailPage() {
 
   const fetchCurriculum = async () => {
     try {
-      const data = await api.get<Curriculum>(`/api/school/academics/curricula/${curriculumId}`);
+      const data = await api.get<Curriculum>(`/api/school/academics/curricula/${curriculumId}/`);
       setCurriculum(data);
     } catch (error) {
       toast.error('Failed to load curriculum');
@@ -116,7 +116,7 @@ export default function CurriculumDetailPage() {
   const fetchLevels = async () => {
     try {
       const data = await api.get<{ levels: CurriculumLevel[] }>(
-        `/api/school/academics/curricula/${curriculumId}/levels`
+        `/api/school/academics/curricula/${curriculumId}/levels/`
       );
       setLevels(data.levels);
     } catch (error) {
@@ -127,7 +127,7 @@ export default function CurriculumDetailPage() {
   const fetchSubjects = async () => {
     try {
       const data = await api.get<{ subjects: Subject[] }>(
-        `/api/school/academics/curricula/${curriculumId}/subjects`
+        `/api/school/academics/curricula/${curriculumId}/subjects/`
       );
       setSubjects(data.subjects);
     } catch (error) {
@@ -138,7 +138,7 @@ export default function CurriculumDetailPage() {
   const fetchGrades = async () => {
     try {
       const data = await api.get<{ grades: Grade[] }>(
-        `/api/school/academics/curricula/${curriculumId}/grades`
+        `/api/school/academics/curricula/${curriculumId}/grades/`
       );
       setGrades(data.grades);
     } catch (error) {
@@ -149,7 +149,7 @@ export default function CurriculumDetailPage() {
   const fetchGradingPresets = async () => {
     try {
       const data = await api.get<{ grading_presets: GradingPreset[] }>(
-        `/api/school/academics/curricula/${curriculumId}/grading-presets`
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/`
       );
       setGradingPresets(data.grading_presets);
     } catch (error) {
@@ -160,7 +160,7 @@ export default function CurriculumDetailPage() {
   const fetchAssessmentTypes = async () => {
     try {
       const data = await api.get<{ assessment_types: AssessmentType[] }>(
-        `/api/school/academics/curricula/${curriculumId}/assessment-types`
+        `/api/school/academics/curricula/${curriculumId}/assessment-types/`
       );
       setAssessmentTypes(data.assessment_types);
     } catch (error) {
@@ -391,7 +391,7 @@ function LevelsTab({
         toast.success('Level updated successfully');
       } else {
         await api.post(
-          `/api/school/academics/curricula/${curriculumId}/levels/create`,
+          `/api/school/academics/curricula/${curriculumId}/levels/create/`,
           formData
         );
         toast.success('Level created successfully');
@@ -426,7 +426,7 @@ function LevelsTab({
     if (!confirm(`Delete ${level.abbreviation}?`)) return;
 
     try {
-      await api.delete(`/api/school/academics/curricula/${curriculumId}/levels/${level.id}`);
+      await api.delete(`/api/school/academics/curricula/${curriculumId}/levels/${level.id}/`);
       toast.success('Level deleted successfully');
       onRefresh();
     } catch (error) {
@@ -600,13 +600,13 @@ function SubjectsTab({
     try {
       if (editingSubject) {
         await api.patch(
-          `/api/school/academics/curricula/${curriculumId}/subjects/${editingSubject.id}`,
+          `/api/school/academics/curricula/${curriculumId}/subjects/${editingSubject.id}/`,
           formData
         );
         toast.success('Subject updated successfully');
       } else {
         await api.post(
-          `/api/school/academics/curricula/${curriculumId}/subjects/create`,
+          `/api/school/academics/curricula/${curriculumId}/subjects/create/`,
           formData
         );
         toast.success('Subject created successfully');
@@ -637,7 +637,7 @@ function SubjectsTab({
     if (!confirm(`Delete ${subject.name}?`)) return;
 
     try {
-      await api.delete(`/api/school/academics/curricula/${curriculumId}/subjects/${subject.id}`);
+      await api.delete(`/api/school/academics/curricula/${curriculumId}/subjects/${subject.id}/`);
       toast.success('Subject deleted successfully');
       onRefresh();
     } catch (error) {
@@ -819,13 +819,13 @@ function GradesTab({
     try {
       if (editingGrade) {
         await api.patch(
-          `/api/school/academics/curricula/${curriculumId}/grades/${editingGrade.id}`,
+          `/api/school/academics/curricula/${curriculumId}/grades/${editingGrade.id}/`,
           formData
         );
         toast.success('Grade updated successfully');
       } else {
         await api.post(
-          `/api/school/academics/curricula/${curriculumId}/grades/create`,
+          `/api/school/academics/curricula/${curriculumId}/grades/create/`,
           formData
         );
         toast.success('Grade created successfully');
@@ -856,7 +856,7 @@ function GradesTab({
     if (!confirm(`Delete grade ${grade.name}?`)) return;
 
     try {
-      await api.delete(`/api/school/academics/curricula/${curriculumId}/grades/${grade.id}`);
+      await api.delete(`/api/school/academics/curricula/${curriculumId}/grades/${grade.id}/`);
       toast.success('Grade deleted successfully');
       onRefresh();
     } catch (error) {
@@ -1040,7 +1040,7 @@ function PresetsTab({
 
     try {
       await api.post(
-        `/api/school/academics/curricula/${curriculumId}/grading-presets/create`,
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/create/`,
         formData
       );
       toast.success('Grading preset created successfully');
@@ -1059,7 +1059,7 @@ function PresetsTab({
 
     try {
       await api.delete(
-        `/api/school/academics/curricula/${curriculumId}/grading-presets/${preset.id}`
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${preset.id}/`
       );
       toast.success('Grading preset deleted successfully');
       onRefresh();
@@ -1249,7 +1249,7 @@ function AssessmentsTab({
         toast.success('Assessment type updated successfully');
       } else {
         await api.post(
-          `/api/school/academics/curricula/${curriculumId}/assessment-types/create`,
+          `/api/school/academics/curricula/${curriculumId}/assessment-types/create/`,
           formData
         );
         toast.success('Assessment type created successfully');
@@ -1281,7 +1281,7 @@ function AssessmentsTab({
 
     try {
       await api.delete(
-        `/api/school/academics/curricula/${curriculumId}/assessment-types/${assessment.id}`
+        `/api/school/academics/curricula/${curriculumId}/assessment-types/${assessment.id}/`
       );
       toast.success('Assessment type deleted successfully');
       onRefresh();

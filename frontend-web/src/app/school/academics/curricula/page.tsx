@@ -33,7 +33,7 @@ export default function CurriculaPage() {
 
   const fetchCurricula = async () => {
     try {
-      const data = await api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula');
+      const data = await api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula/');
       setCurricula(data.curricula);
     } catch (error) {
       toast.error('Failed to load curricula');

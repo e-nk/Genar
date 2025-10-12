@@ -26,7 +26,7 @@ export default function CreateCurriculumPage() {
     setLoading(true);
 
     try {
-      await api.post('/api/school/academics/curricula/create', formData);
+      await api.post('/api/school/academics/curricula/create/', formData);
       toast.success('Curriculum created successfully');
       router.push('/school/academics/curricula');
     } catch (error: any) {

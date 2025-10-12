@@ -144,6 +144,10 @@ export default function SchoolTopNav() {
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [branding, setBranding] = useState<SchoolBranding | null>(null);
   const [user, setUser] = useState<any>(null);
+  const [branches, setBranches] = useState<any[]>([]);
+	const [activeBranch, setActiveBranch] = useState<any>(null);
+	const [showBranchMenu, setShowBranchMenu] = useState(false);
+	const [isMultiBranch, setIsMultiBranch] = useState(false);
 
   useEffect(() => {
     // Fetch branding
@@ -156,32 +160,7 @@ export default function SchoolTopNav() {
       }
     };
 
-    // Get user from session
-    const userStr = sessionStorage.getItem('user');
-    if (userStr) {
-      setUser(JSON.parse(userStr));
-    }
-
-    fetchBranding();
-  }, []);
-
-	const [branches, setBranches] = useState<any[]>([]);
-	const [activeBranch, setActiveBranch] = useState<any>(null);
-	const [showBranchMenu, setShowBranchMenu] = useState(false);
-	const [isMultiBranch, setIsMultiBranch] = useState(false);
-
-	useEffect(() => {
-		// Fetch branding
-		const fetchBranding = async () => {
-			try {
-				const data = await api.get<SchoolBranding>('/api/school/branding');
-				setBranding(data);
-			} catch (error) {
-				console.error('Failed to fetch branding:', error);
-			}
-		};
-
-		// Fetch branches
+    // Fetch branches
 		const fetchBranches = async () => {
 			try {
 				const data = await api.get<{ branches: any[] }>('/api/school/branches');
@@ -206,15 +185,15 @@ export default function SchoolTopNav() {
 			}
 		};
 
-		// Get user from session
-		const userStr = sessionStorage.getItem('user');
-		if (userStr) {
-			setUser(JSON.parse(userStr));
-		}
+    // Get user from session
+    const userStr = sessionStorage.getItem('user');
+    if (userStr) {
+      setUser(JSON.parse(userStr));
+    }
 
-		fetchBranding();
+    fetchBranding();
 		fetchBranches();
-	}, []);
+  }, []);
 
 	
   const handleLogout = async () => {
@@ -331,63 +310,68 @@ export default function SchoolTopNav() {
                       <ChevronDown className="w-4 h-4" />
                     </button>
 
-                    {/* Dropdown */}
+                    {/* Dropdown with padding bridge */}
 										{isOpen && item.subItems && (
-											<div className="absolute top-full left-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 z-50 min-w-[600px]">
-												<div className="mb-4 flex items-center gap-3 pb-4 border-b border-gray-200">
-													<div
-														className="p-2 rounded-lg"
-														style={{ backgroundColor: `${primaryColor}20` }}
-													>
-														<Icon
-															className="w-6 h-6"
-															style={{ color: primaryColor }}
-														/>
-													</div>
-													<div>
-														<h3 className="text-xl font-bold text-gray-900">
-															{item.label}
-														</h3>
-														<p className="text-sm text-gray-500">
-															Manage your {item.label.toLowerCase()}
-														</p>
-													</div>
-												</div>
+											<>
+												{/* Invisible bridge to prevent gap hover issues */}
+												<div className="absolute top-full left-0 right-0 h-2" />
 
-												{/* Grid layout for sub-items */}
-												<div className="grid grid-cols-3 gap-3">
-													{item.subItems.map((subItem) => {
-														const SubIcon = subItem.icon;
-														return (
-															<Link
-																key={subItem.href}
-																href={subItem.href}
-																className="flex flex-col items-center gap-2 p-4 rounded-xl hover:bg-blue-50 transition-all group text-center"
-															>
-																<div
-																	className="p-3 rounded-lg transition-colors"
-																	style={{
-																		backgroundColor: `${primaryColor}20`,
-																	}}
+												<div className="absolute top-full left-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 z-50 min-w-[600px]">
+													<div className="mb-4 flex items-center gap-3 pb-4 border-b border-gray-200">
+														<div
+															className="p-2 rounded-lg"
+															style={{ backgroundColor: `${primaryColor}20` }}
+														>
+															<Icon
+																className="w-6 h-6"
+																style={{ color: primaryColor }}
+															/>
+														</div>
+														<div>
+															<h3 className="text-xl font-bold text-gray-900">
+																{item.label}
+															</h3>
+															<p className="text-sm text-gray-500">
+																Manage your {item.label.toLowerCase()}
+															</p>
+														</div>
+													</div>
+
+													{/* Grid layout for sub-items */}
+													<div className="grid grid-cols-3 gap-3">
+														{item.subItems.map((subItem) => {
+															const SubIcon = subItem.icon;
+															return (
+																<Link
+																	key={subItem.href}
+																	href={subItem.href}
+																	className="flex flex-col items-center gap-2 p-4 rounded-xl hover:bg-blue-50 transition-all group text-center"
 																>
-																	<SubIcon
-																		className="w-6 h-6 transition-colors"
-																		style={{ color: primaryColor }}
-																	/>
-																</div>
-																<div>
-																	<h4 className="text-sm font-semibold text-gray-900 mb-1">
-																		{subItem.label}
-																	</h4>
-																	<p className="text-xs text-gray-500 leading-snug">
-																		{subItem.description}
-																	</p>
-																</div>
-															</Link>
-														);
-													})}
+																	<div
+																		className="p-3 rounded-lg transition-colors"
+																		style={{
+																			backgroundColor: `${primaryColor}20`,
+																		}}
+																	>
+																		<SubIcon
+																			className="w-6 h-6 transition-colors"
+																			style={{ color: primaryColor }}
+																		/>
+																	</div>
+																	<div>
+																		<h4 className="text-sm font-semibold text-gray-900 mb-1">
+																			{subItem.label}
+																		</h4>
+																		<p className="text-xs text-gray-500 leading-snug">
+																			{subItem.description}
+																		</p>
+																	</div>
+																</Link>
+															);
+														})}
+													</div>
 												</div>
-											</div>
+											</>
 										)}
                   </div>
                 );

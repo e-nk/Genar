@@ -111,15 +111,39 @@ export default function SchoolLoginPage() {
   };
   
   const handleMethodChoice = (method: 'email' | 'authenticator') => {
-    setSelectedMethod(method);
-    setCurrentView('otp');
-    
-    if (method === 'email') {
-      toast.success('Verification code sent to your email');
-    } else {
-      toast.info('Enter the code from your authenticator app');
-    }
-  };
+		setSelectedMethod(method);
+		
+		if (method === 'email') {
+			// Re-trigger login with force_email flag
+			setLoading(true);
+			api.post<{
+				success: boolean;
+				message: string;
+				temp_token: string;
+			}>('/api/school/auth/login', { 
+				email, 
+				password,
+				force_email: true  // Force email OTP
+			})
+			.then((data) => {
+				if (data.success) {
+					setTempToken(data.temp_token);
+					setCurrentView('otp');
+					toast.success(data.message);
+				}
+			})
+			.catch((error) => {
+				toast.error('Failed to send OTP');
+			})
+			.finally(() => {
+				setLoading(false);
+			});
+		} else {
+			// Authenticator - just show OTP input
+			setCurrentView('otp');
+			toast.info('Enter the code from your authenticator app');
+		}
+	};
   
   const handleOtpChange = (index: number, value: string) => {
     if (value.length <= 1 && /^\d*$/.test(value)) {

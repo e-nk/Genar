@@ -59,14 +59,14 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <SchoolTopNav />
-      <div className="flex">
-        <SchoolSidebar />
-        <main className="flex-1 p-8">
-          {children}
-        </main>
-      </div>
-    </div>
-  );
+		<div className="min-h-screen bg-gray-50">
+			<SchoolTopNav />
+			<div className="flex">
+				<SchoolSidebar />
+				<main className="flex-1 p-8 max-w-[1600px] mx-auto">  {/* ADD max-w and mx-auto */}
+					{children}
+				</main>
+			</div>
+		</div>
+	);
 }

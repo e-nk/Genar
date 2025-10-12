@@ -11,6 +11,7 @@ import {
   Calendar,
   Settings,
   ChevronRight,
+	Building2,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 
@@ -59,6 +60,14 @@ const sidebarMenus: Record<string, any> = {
       { label: 'Invoices', href: '/school/finance/invoices' },
       { label: 'Receipts', href: '/school/finance/receipts' },
       { label: 'Reports', href: '/school/finance/reports' },
+    ],
+  },
+	branches: {
+    label: 'Branches',
+    icon: Building2,
+    items: [
+      { label: 'All Branches', href: '/school/branches' },
+      { label: 'School Settings', href: '/school/settings' },
     ],
   },
   settings: {

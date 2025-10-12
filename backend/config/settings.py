@@ -59,7 +59,6 @@ INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in S
 
 MIDDLEWARE = [
 		'apps.tenants.middleware.CustomTenantMiddleware',
-    # 'django_tenants.middleware.main.TenantMainMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'corsheaders.middleware.CorsMiddleware',
@@ -206,7 +205,7 @@ CORS_ALLOW_HEADERS = [
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        # 'apps.superadmin.authentication.CookieTokenAuthentication',
+        'apps.superadmin.authentication.CookieTokenAuthentication',
         'apps.branches.authentication.TokenAuthenticationWithBranch',
     ],
     'DEFAULT_PERMISSION_CLASSES': [

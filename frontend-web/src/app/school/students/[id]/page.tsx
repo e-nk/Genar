@@ -1,0 +1,541 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter, useParams } from 'next/navigation';
+import {
+  ArrowLeft, Edit, User, DollarSign, Calendar, BookOpen,
+  AlertTriangle, Users, Plus, Link as LinkIcon, Unlink, Trash2
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
+
+interface Student {
+  id: number;
+  first_name: string;
+  middle_name: string;
+  last_name: string;
+  full_name: string;
+  gender: string;
+  religion: string;
+  date_of_birth: string;
+  birth_certificate_number: string;
+  country: string;
+  admission_number: string;
+  current_class: number | null;
+  classroom_name: string | null;
+  admission_date: string;
+  mode_of_learning: string;
+  unique_personal_id: string;
+  status: string;
+  health_concerns: string;
+  note: string;
+  profile_picture: string | null;
+  account_balance: number;
+  parents: any[];
+}
+
+type TabType = 'overview' | 'statement' | 'absence' | 'discipline' | 'assessments' | 'classrooms';
+
+export default function StudentDetailPage() {
+  const router = useRouter();
+  const params = useParams();
+  const studentId = params.id as string;
+
+  const [student, setStudent] = useState<Student | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<TabType>('overview');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  useEffect(() => {
+    fetchStudent();
+  }, [studentId]);
+
+  const fetchStudent = async () => {
+    try {
+      const data = await api.get<Student>(`/api/school/students/${studentId}`);
+      setStudent(data);
+    } catch (error) {
+      toast.error('Failed to load student');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // TODO: Implement photo upload to Cloudflare R2
+    toast.info('Photo upload will be implemented with file storage');
+  };
+
+  const getStatusColor = (status: string) => {
+    const colors: { [key: string]: string } = {
+      active: 'bg-green-100 text-green-700',
+      inactive: 'bg-gray-100 text-gray-700',
+      suspended: 'bg-red-100 text-red-700',
+      graduated: 'bg-blue-100 text-blue-700',
+      transferred: 'bg-yellow-100 text-yellow-700',
+      alumni: 'bg-purple-100 text-purple-700',
+      deceased: 'bg-gray-100 text-gray-500',
+    };
+    return colors[status] || 'bg-gray-100 text-gray-700';
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-600">Loading student...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!student) {
+    return (
+      <div className="text-center py-12">
+        <p className="text-gray-600">Student not found</p>
+        <Button onClick={() => router.back()} className="mt-4">
+          Go Back
+        </Button>
+      </div>
+    );
+  }
+
+  const tabs = [
+    { id: 'overview' as TabType, label: 'Overview', icon: User },
+    { id: 'statement' as TabType, label: 'Statement', icon: DollarSign },
+    { id: 'absence' as TabType, label: 'Absence', icon: Calendar },
+    { id: 'discipline' as TabType, label: 'Discipline', icon: AlertTriangle },
+    { id: 'assessments' as TabType, label: 'Assessments', icon: BookOpen },
+    { id: 'classrooms' as TabType, label: 'Classrooms', icon: Users },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <Button
+          variant="ghost"
+          onClick={() => router.push('/school/people/students')}
+          className="mb-4"
+        >
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Back to Students
+        </Button>
+
+        <div className="flex items-start justify-between">
+          <div className="flex items-start gap-6">
+            {/* Profile Picture */}
+            <div className="relative group">
+              <div className="w-24 h-24 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white text-3xl font-bold cursor-pointer">
+                {student.profile_picture ? (
+                  <img
+                    src={student.profile_picture}
+                    alt={student.full_name}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                ) : (
+                  <span>{student.first_name[0]}{student.last_name[0]}</span>
+                )}
+              </div>
+              <label
+                htmlFor="photo-upload"
+                className="absolute inset-0 bg-black bg-opacity-50 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+              >
+                <User className="w-6 h-6 text-white" />
+              </label>
+              <input
+                id="photo-upload"
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+            </div>
+
+            {/* Student Info */}
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900 mb-2">{student.full_name}</h1>
+              <div className="flex items-center gap-4 text-sm text-gray-600 mb-3">
+                <span>Admission: {student.admission_number}</span>
+                <span>•</span>
+                <span className="capitalize">{student.gender}</span>
+                <span>•</span>
+                <span>{student.classroom_name || 'No classroom'}</span>
+              </div>
+              <span className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${getStatusColor(student.status)}`}>
+                {student.status}
+              </span>
+            </div>
+          </div>
+
+          <Button
+            variant="outline"
+            onClick={() => router.push(`/school/people/students/${studentId}/edit`)}
+          >
+            <Edit className="w-4 h-4 mr-2" />
+            Edit
+          </Button>
+        </div>
+      </div>
+
+      {/* Quick Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="bg-white rounded-xl p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-blue-100 rounded-lg">
+              <DollarSign className="w-5 h-5 text-blue-600" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-600">Account Balance</p>
+              <p className={`text-lg font-bold ${student.account_balance < 0 ? 'text-red-600' : 'text-green-600'}`}>
+                KES {Math.abs(student.account_balance).toLocaleString()}
+              </p>
+              {student.account_balance < 0 && (
+                <p className="text-xs text-red-600">Owes</p>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-purple-100 rounded-lg">
+              <Calendar className="w-5 h-5 text-purple-600" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-600">Attendance</p>
+              <p className="text-lg font-bold text-gray-900">-</p>
+              <p className="text-xs text-gray-500">Coming soon</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-green-100 rounded-lg">
+              <BookOpen className="w-5 h-5 text-green-600" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-600">Assessments</p>
+              <p className="text-lg font-bold text-gray-900">-</p>
+              <p className="text-xs text-gray-500">Coming soon</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white rounded-xl p-4 border border-gray-200">
+          <div className="flex items-center gap-3">
+            <div className="p-2 bg-red-100 rounded-lg">
+              <AlertTriangle className="w-5 h-5 text-red-600" />
+            </div>
+            <div>
+              <p className="text-xs text-gray-600">Discipline</p>
+              <p className="text-lg font-bold text-gray-900">-</p>
+              <p className="text-xs text-gray-500">Coming soon</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        {/* Tab Headers */}
+        <div className="border-b border-gray-200">
+          <div className="flex overflow-x-auto">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-6 py-4 text-sm font-medium whitespace-nowrap flex items-center gap-2 border-b-2 transition-colors ${
+                    activeTab === tab.id
+                      ? 'border-blue-600 text-blue-600'
+                      : 'border-transparent text-gray-600 hover:text-gray-900'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Tab Content */}
+        <div className="p-6">
+          {activeTab === 'overview' && <OverviewTab student={student} onRefresh={fetchStudent} />}
+          {activeTab === 'statement' && <StatementTab studentId={studentId} />}
+          {activeTab === 'absence' && <AbsenceTab studentId={studentId} />}
+          {activeTab === 'discipline' && <DisciplineTab studentId={studentId} />}
+          {activeTab === 'assessments' && <AssessmentsTab studentId={studentId} />}
+          {activeTab === 'classrooms' && <ClassroomsTab studentId={studentId} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== TAB COMPONENTS =====
+
+function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () => void }) {
+  return (
+    <div className="space-y-8">
+      {/* Student Details */}
+      <div>
+        <h2 className="text-xl font-bold text-gray-900 mb-4">Student Information</h2>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Full Name</p>
+            <p className="text-base font-medium text-gray-900">{student.full_name}</p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Gender</p>
+            <p className="text-base font-medium text-gray-900 capitalize">{student.gender}</p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Date of Birth</p>
+            <p className="text-base font-medium text-gray-900">
+              {new Date(student.date_of_birth).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+              })}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Religion</p>
+            <p className="text-base font-medium text-gray-900 capitalize">
+              {student.religion || '-'}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Birth Certificate</p>
+            <p className="text-base font-medium text-gray-900">
+              {student.birth_certificate_number || '-'}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Country</p>
+            <p className="text-base font-medium text-gray-900">{student.country}</p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Admission Number</p>
+            <p className="text-base font-medium text-gray-900">{student.admission_number}</p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Admission Date</p>
+            <p className="text-base font-medium text-gray-900">
+              {new Date(student.admission_date).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+              })}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Current Classroom</p>
+            <p className="text-base font-medium text-gray-900">
+              {student.classroom_name || 'Not assigned'}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Mode of Learning</p>
+            <p className="text-base font-medium text-gray-900 capitalize">
+              {student.mode_of_learning}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Unique Personal ID</p>
+            <p className="text-base font-medium text-gray-900">
+              {student.unique_personal_id || '-'}
+            </p>
+          </div>
+
+          <div>
+            <p className="text-sm text-gray-600 mb-1">Status</p>
+            <p className="text-base font-medium text-gray-900 capitalize">{student.status}</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Health Concerns */}
+      {student.health_concerns && (
+        <div className="pt-6 border-t border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-3">Health Concerns</h3>
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <p className="text-sm text-gray-800">{student.health_concerns}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Notes */}
+      {student.note && (
+        <div className="pt-6 border-t border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900 mb-3">Notes</h3>
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+            <p className="text-sm text-gray-800">{student.note}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Parents Section */}
+      <div className="pt-6 border-t border-gray-200">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-lg font-bold text-gray-900">Parents / Guardians</h3>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm">
+              <Plus className="w-4 h-4 mr-2" />
+              Add Parent
+            </Button>
+            <Button variant="outline" size="sm">
+              <LinkIcon className="w-4 h-4 mr-2" />
+              Link Existing
+            </Button>
+          </div>
+        </div>
+
+        {student.parents && student.parents.length > 0 ? (
+          <div className="space-y-3">
+            {student.parents.map((parent: any) => (
+              <div
+                key={parent.id}
+                className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-teal-600 flex items-center justify-center text-white font-semibold">
+                    {parent.first_name[0]}{parent.last_name[0]}
+                  </div>
+                  <div>
+                    <p className="font-medium text-gray-900">
+                      {parent.first_name} {parent.last_name}
+                    </p>
+                    <p className="text-sm text-gray-600">{parent.relationship}</p>
+                  </div>
+                </div>
+                <Button variant="outline" size="sm" className="text-red-600 hover:text-red-700">
+                  <Unlink className="w-4 h-4" />
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-8 bg-gray-50 rounded-lg border border-gray-200">
+            <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-600 mb-4">No parents linked yet</p>
+            <div className="flex gap-2 justify-center">
+              <Button variant="outline" size="sm">
+                <Plus className="w-4 h-4 mr-2" />
+                Add New Parent
+              </Button>
+              <Button variant="outline" size="sm">
+                <LinkIcon className="w-4 h-4 mr-2" />
+                Link Existing Parent
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatementTab({ studentId }: { studentId: string }) {
+  return (
+    <div className="text-center py-12">
+      <DollarSign className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <h3 className="text-xl font-bold text-gray-900 mb-2">Financial Statement</h3>
+      <p className="text-gray-600 mb-6">
+        Student financial statements will be available once the Finance module is implemented.
+      </p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+        <p className="text-sm text-blue-800">
+          <strong>Coming Soon:</strong> View fee payments, invoices, and complete financial history for this student.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AbsenceTab({ studentId }: { studentId: string }) {
+  return (
+    <div className="text-center py-12">
+      <Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <h3 className="text-xl font-bold text-gray-900 mb-2">Attendance Records</h3>
+      <p className="text-gray-600 mb-6">
+        Student attendance records will be available once the Attendance module is implemented.
+      </p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+        <p className="text-sm text-blue-800">
+          <strong>Coming Soon:</strong> Track daily attendance, absences, late arrivals, and generate attendance reports.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function DisciplineTab({ studentId }: { studentId: string }) {
+  return (
+    <div className="text-center py-12">
+      <AlertTriangle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <h3 className="text-xl font-bold text-gray-900 mb-2">Discipline Records</h3>
+      <p className="text-gray-600 mb-6">
+        Student discipline records will be available once the Discipline module is implemented.
+      </p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+        <p className="text-sm text-blue-800">
+          <strong>Coming Soon:</strong> Record incidents, track behavior, assign consequences, and monitor student conduct.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AssessmentsTab({ studentId }: { studentId: string }) {
+  return (
+    <div className="text-center py-12">
+      <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <h3 className="text-xl font-bold text-gray-900 mb-2">Academic Assessments</h3>
+      <p className="text-gray-600 mb-6">
+        Student assessment records will be available once the Assessments module is implemented.
+      </p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+        <p className="text-sm text-blue-800">
+          <strong>Coming Soon:</strong> View exam scores, continuous assessments, report cards, and academic performance trends.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ClassroomsTab({ studentId }: { studentId: string }) {
+  return (
+    <div className="text-center py-12">
+      <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <h3 className="text-xl font-bold text-gray-900 mb-2">Classroom History</h3>
+      <p className="text-gray-600 mb-6">
+        Student classroom history will track all past and current classroom assignments.
+      </p>
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
+        <p className="text-sm text-blue-800">
+          <strong>Coming Soon:</strong> View complete classroom history including promotions, transfers, and academic year assignments.
+        </p>
+      </div>
+    </div>
+  );
+}

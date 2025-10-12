@@ -15,6 +15,10 @@ from .serializers import (
     AssessmentTypeSerializer
 )
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class CurriculumListView(APIView):
     """List all curricula for current branch."""
@@ -22,17 +26,24 @@ class CurriculumListView(APIView):
     
     def get(self, request):
         """Get all curricula filtered by active branch."""
-        branch = request.active_branch
+        branch = getattr(request, 'active_branch', None)
+        
+        logger.info(f"CurriculumListView - User: {request.user.email}, Branch: {branch}")
         
         if not branch:
+            logger.error(f"No active branch for user {request.user.email}")
             return Response({
-                'error': 'No active branch found'
+                'error': 'No active branch found. Please contact support.'
             }, status=status.HTTP_400_BAD_REQUEST)
+        
+        logger.info(f"Fetching curricula for branch: {branch.name}")
         
         curricula = Curriculum.objects.filter(
             branch=branch,
             is_active=True
         ).select_related('branch')
+        
+        logger.info(f"Found {curricula.count()} curricula")
         
         serializer = CurriculumSerializer(curricula, many=True)
         
@@ -188,42 +199,52 @@ class CurriculumLevelListView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
-class CurriculumLevelCreateView(APIView):
-    """Create academic level for curriculum."""
+class CurriculumCreateView(APIView):
+    """Create new curriculum."""
     permission_classes = [IsAuthenticated]
     
-    def post(self, request, curriculum_id):
-        """Create new curriculum level."""
+    def post(self, request):
+        """Create new curriculum."""
+        logger.info(f"CurriculumCreateView - User: {request.user.email}")
+        logger.info(f"Request data: {request.data}")
+        
+        # Check if user is admin
         if not request.user.is_staff:
+            logger.warning(f"Non-admin user {request.user.email} tried to create curriculum")
             return Response({
-                'error': 'Only school admins can create levels'
+                'error': 'Only school admins can create curricula'
             }, status=status.HTTP_403_FORBIDDEN)
         
-        try:
-            curriculum = Curriculum.objects.get(
-                id=curriculum_id,
-                branch=request.active_branch
-            )
-            
-            data = request.data.copy()
-            data['curriculum'] = curriculum.id
-            
-            serializer = CurriculumLevelSerializer(data=data)
-            
-            if serializer.is_valid():
-                level = serializer.save()
-                return Response({
-                    'success': True,
-                    'message': 'Level created successfully',
-                    'level': CurriculumLevelSerializer(level).data
-                }, status=status.HTTP_201_CREATED)
-            
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
-        except Curriculum.DoesNotExist:
+        branch = getattr(request, 'active_branch', None)
+        
+        logger.info(f"Active branch: {branch}")
+        
+        if not branch:
+            logger.error(f"No active branch for user {request.user.email}")
             return Response({
-                'error': 'Curriculum not found'
-            }, status=status.HTTP_404_NOT_FOUND)
+                'error': 'No active branch found. Please contact support.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Add branch to data
+        data = request.data.copy()
+        data['branch'] = branch.id
+        
+        logger.info(f"Creating curriculum with data: {data}")
+        
+        serializer = CurriculumSerializer(data=data)
+        
+        if serializer.is_valid():
+            curriculum = serializer.save()
+            logger.info(f"Curriculum created successfully: {curriculum.name}")
+            
+            return Response({
+                'success': True,
+                'message': 'Curriculum created successfully',
+                'curriculum': CurriculumSerializer(curriculum).data
+            }, status=status.HTTP_201_CREATED)
+        
+        logger.error(f"Validation errors: {serializer.errors}")
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class CurriculumLevelDetailView(APIView):

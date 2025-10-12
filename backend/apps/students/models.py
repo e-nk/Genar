@@ -1,82 +1,116 @@
 from django.db import models
-from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
+from apps.branches.models import Branch
+from apps.academics.models import Class
 
 
 class Student(models.Model):
-    """Student information - branch-aware."""
+    """Student model with all required fields."""
     
     GENDER_CHOICES = [
-        ('M', 'Male'),
-        ('F', 'Female'),
-        ('O', 'Other'),
+        ('male', 'Male'),
+        ('female', 'Female'),
+        ('other', 'Other'),
+    ]
+    
+    RELIGION_CHOICES = [
+        ('adventist', 'Adventist'),
+        ('atheist', 'Atheist'),
+        ('catholic', 'Catholic'),
+        ('christian', 'Christian'),
+        ('hindu', 'Hindu'),
+        ('muslim', 'Muslim'),
+        ('other', 'Other'),
+    ]
+    
+    MODE_OF_LEARNING_CHOICES = [
+        ('day', 'Day'),
+        ('boarding', 'Boarding'),
     ]
     
     STATUS_CHOICES = [
         ('active', 'Active'),
+        ('alumni', 'Alumni'),
+        ('deceased', 'Deceased'),
         ('graduated', 'Graduated'),
-        ('transferred', 'Transferred'),
+        ('inactive', 'Inactive'),
         ('suspended', 'Suspended'),
-        ('expelled', 'Expelled'),
+        ('transferred', 'Transferred'),
     ]
     
-    # CRITICAL: Every student belongs to a branch
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='students')
+    # Branch
+    branch = models.ForeignKey(
+        Branch,
+        on_delete=models.PROTECT,
+        related_name='students'
+    )
     
-    # Basic Information
-    admission_number = models.CharField(max_length=50, unique=True)
+    # Basic Info
     first_name = models.CharField(max_length=100)
     middle_name = models.CharField(max_length=100, blank=True)
     last_name = models.CharField(max_length=100)
     
-    # Personal Details
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES)
+    religion = models.CharField(max_length=20, choices=RELIGION_CHOICES, blank=True)
     date_of_birth = models.DateField()
-    gender = models.CharField(max_length=1, choices=GENDER_CHOICES)
-    national_id = models.CharField(max_length=50, blank=True)
+    birth_certificate_number = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=100, default='Kenya')
     
-    # Contact
-    email = models.EmailField(blank=True)
-    phone = models.CharField(max_length=20, blank=True)
-    address = models.TextField(blank=True)
-    
-    # Academic
-    admission_date = models.DateField()
+    # Academic Info
+    admission_number = models.CharField(max_length=50, unique=True)
     current_class = models.ForeignKey(
-			'academics.Class',
-			on_delete=models.SET_NULL,
-			null=True,
-			blank=True,
-			related_name='students'
-		)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
+        Class,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='students'
+    )
+    admission_date = models.DateField()
+    mode_of_learning = models.CharField(
+        max_length=10,
+        choices=MODE_OF_LEARNING_CHOICES,
+        default='day'
+    )
     
-    # Emergency Contact
-    emergency_contact_name = models.CharField(max_length=200, blank=True)
-    emergency_contact_phone = models.CharField(max_length=20, blank=True)
-    emergency_contact_relationship = models.CharField(max_length=50, blank=True)
+    # Identification
+    unique_personal_id = models.CharField(max_length=50, unique=True, blank=True)
     
-    # Medical
-    blood_group = models.CharField(max_length=5, blank=True)
-    allergies = models.TextField(blank=True)
-    medical_conditions = models.TextField(blank=True)
+    # Status
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='active'
+    )
     
-    # Photo
-    photo = models.ImageField(upload_to='students/photos/', null=True, blank=True)
+    # Additional Info
+    health_concerns = models.TextField(blank=True)
+    note = models.TextField(blank=True)
     
-    # Timestamps
+    # Profile Picture
+    profile_picture = models.URLField(blank=True, null=True)
+    
+    # Financial
+    account_balance = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0.00,
+        help_text='Current balance (negative means they owe)'
+    )
+    
+    # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'students'
-        ordering = ['first_name', 'last_name']
-        indexes = [
-            models.Index(fields=['branch', 'status']),
-            models.Index(fields=['admission_number']),
-        ]
+        ordering = ['admission_number']
     
     def __str__(self):
-        return f"{self.first_name} {self.last_name} ({self.admission_number})"
+        return f"{self.first_name} {self.middle_name} {self.last_name} ({self.admission_number})"
     
     @property
     def full_name(self):
-        return f"{self.first_name} {self.middle_name} {self.last_name}".strip()
+        """Get student's full name."""
+        if self.middle_name:
+            return f"{self.first_name} {self.middle_name} {self.last_name}"
+        return f"{self.first_name} {self.last_name}"

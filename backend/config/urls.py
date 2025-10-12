@@ -26,6 +26,7 @@ urlpatterns = [
     path('api/school/', include('apps.settings.urls')),
     path('api/school/branches/', include('apps.branches.urls')),
 		path('api/school/academics/', include('apps.academics.urls')),
+		path('api/school/students/', include('apps.students.urls')),
 ]
 
 

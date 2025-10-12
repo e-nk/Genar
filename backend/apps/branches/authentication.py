@@ -1,5 +1,6 @@
 from rest_framework.authentication import TokenAuthentication
 from django.core.cache import cache
+from django.db import connection
 import logging
 
 logger = logging.getLogger(__name__)
@@ -8,7 +9,7 @@ logger = logging.getLogger(__name__)
 class TokenAuthenticationWithBranch(TokenAuthentication):
     """
     Custom token authentication that also sets the active branch.
-    This runs AFTER authentication, so we have access to the user.
+    Only applies to tenant schemas (schools), not public schema (platform admin).
     """
     
     def authenticate(self, request):
@@ -21,8 +22,17 @@ class TokenAuthenticationWithBranch(TokenAuthentication):
         
         user, token = result
         
-        # Now set the branch context
-        self.set_branch_context(request, user)
+        # CRITICAL: Only set branch context for tenant schemas
+        # Skip for public schema (platform admin)
+        schema_name = connection.schema_name
+        
+        if schema_name != 'public':
+            # This is a tenant (school) - set branch context
+            self.set_branch_context(request, user)
+        else:
+            # This is platform admin - skip branch context
+            logger.info(f"Skipping branch context for public schema user: {user.email}")
+            request.active_branch = None
         
         return (user, token)
     

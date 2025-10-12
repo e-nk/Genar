@@ -16,23 +16,14 @@ import {
   LogOut,
   ChevronDown,
   Building2,
-  Check
+  Check,
+  BookOpenText, // New icon for Curricula/general academic items
+  UserCheck, // New icon for Attendance
+  DoorOpen // New icon for Classrooms
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
-import router from 'next/router';
-
-interface MenuItem {
-  label: string;
-  href?: string;
-  icon: any;
-  subItems?: {
-    label: string;
-    href: string;
-    icon: any;
-    description: string;
-  }[];
-}
+// import router from 'next/router'; // Removed unused import
 
 interface SchoolBranding {
   school_logo_url: string | null;
@@ -40,103 +31,112 @@ interface SchoolBranding {
   secondary_color: string;
 }
 
-const menuItems: MenuItem[] = [
-  {
+// --- NEW MENU STRUCTURE ---
+interface SubMenuItem {
+  label: string;
+  href: string;
+}
+
+interface MenuSection {
+  label: string;
+  icon: any; // Lucide icon component
+  items: SubMenuItem[];
+}
+
+const sidebarMenus: Record<string, MenuSection> = {
+  dashboard: {
     label: 'Dashboard',
-    href: '/school/home',
     icon: LayoutDashboard,
+    items: [{ label: 'Home', href: '/school/home' }], // Added a dummy item for consistent rendering/logic
   },
-  {
+  academics: {
     label: 'Academics',
     icon: GraduationCap,
-    subItems: [
-      {
-        label: 'Classes',
-        href: '/school/academics/classes',
-        icon: GraduationCap,
-        description: 'Manage classes and sections',
-      },
-      {
-        label: 'Subjects',
-        href: '/school/academics/subjects',
-        icon: FileText,
-        description: 'Configure subjects',
-      },
-      {
-        label: 'Terms',
-        href: '/school/academics/terms',
-        icon: Calendar,
-        description: 'Manage academic terms',
-      },
+    items: [
+      { label: 'Curricula', href: '/school/academics/curricula' },
+      { label: 'Classrooms', href: '/school/academics/classrooms' },
+      { label: 'Attendance', href: '/school/academics/attendance' },
+      // Added a few more for the old structure's paths to be accessible
+      { label: 'Classes', href: '/school/academics/classes' },
+      { label: 'Subjects', href: '/school/academics/subjects' },
+      { label: 'Terms', href: '/school/academics/terms' },
     ],
   },
-  {
+  people: {
     label: 'People',
     icon: Users,
-    subItems: [
-      {
-        label: 'Students',
-        href: '/school/students',
-        icon: Users,
-        description: 'Manage student records',
-      },
-      {
-        label: 'Staff',
-        href: '/school/staff',
-        icon: Users,
-        description: 'Manage staff members',
-      },
-      {
-        label: 'Parents',
-        href: '/school/parents',
-        icon: Users,
-        description: 'Parent information',
-      },
+    items: [
+      { label: 'Students', href: '/school/students' },
+      { label: 'Staff', href: '/school/staff' },
+      { label: 'Parents', href: '/school/parents' },
     ],
   },
-  {
+  finance: {
     label: 'Finance',
     icon: DollarSign,
-    subItems: [
-      {
-        label: 'Fee Structures',
-        href: '/school/finance/fee-structures',
-        icon: DollarSign,
-        description: 'Configure fee structures',
-      },
-      {
-        label: 'Invoices',
-        href: '/school/finance/invoices',
-        icon: FileText,
-        description: 'Manage invoices',
-      },
-      {
-        label: 'Receipts',
-        href: '/school/finance/receipts',
-        icon: FileText,
-        description: 'View receipts',
-      },
+    items: [
+      { label: 'Fee Structures', href: '/school/finance/fee-structures' },
+      { label: 'Invoices', href: '/school/finance/invoices' },
+      { label: 'Receipts', href: '/school/finance/receipts' },
+      { label: 'Reports', href: '/school/finance/reports' },
     ],
   },
-	{
-		label: 'Settings',
-		icon: Settings,
-		subItems: [
-			{
-				label: 'Branches',
-				href: '/school/branches',
-				icon: Building2,
-				description: 'Manage school branches',
-			},
-			{
-				label: 'School Settings',
-				href: '/school/settings',
-				icon: Settings,
-				description: 'Configure school preferences',
-			},
-		],
-	},
+  settings: {
+    label: 'Settings',
+    icon: Settings,
+    items: [
+      { label: 'School Settings', href: '/school/settings' },
+      { label: 'Branches', href: '/school/branches' },
+    ],
+  },
+};
+
+// --- Helper to determine the main nav items for the top bar ---
+const mainNavItems = [
+  sidebarMenus.dashboard,
+  sidebarMenus.academics,
+  sidebarMenus.people,
+  sidebarMenus.finance,
+  sidebarMenus.settings,
 ];
+
+
+// --- Helper to map icon names for the grid layout ---
+const getSubItemIcon = (label: string) => {
+  switch (label) {
+    case 'Curricula':
+    case 'Subjects':
+      return BookOpenText;
+    case 'Classrooms':
+    case 'Classes':
+      return DoorOpen;
+    case 'Attendance':
+      return UserCheck;
+    case 'Fee Structures':
+    case 'Invoices':
+    case 'Receipts':
+      return FileText;
+    case 'Reports':
+      return FileText; // You can change this
+    case 'Students':
+    case 'Staff':
+    case 'Parents':
+    case 'All Students':
+    case 'All Staff':
+    case 'All Parents':
+      return Users;
+    case 'Branches':
+      return Building2;
+    case 'School Settings':
+    case 'Branding':
+    case 'School Info':
+    case 'Security':
+      return Settings;
+    default:
+      return Check; // Default fallback icon
+  }
+};
+
 
 export default function SchoolTopNav() {
   const pathname = usePathname();
@@ -164,7 +164,6 @@ export default function SchoolTopNav() {
 		const fetchBranches = async () => {
 			try {
 				const data = await api.get<{ branches: any[] }>('/api/school/branches');
-				console.log('Branches fetched:', data.branches); // Debug log
 				setBranches(data.branches);
 				setIsMultiBranch(data.branches.length > 1);
 				
@@ -256,26 +255,26 @@ export default function SchoolTopNav() {
 
             {/* Navigation Menu */}
             <div className="flex items-center gap-2">
-              {menuItems.map((item) => {
+              {mainNavItems.map((item) => {
                 const Icon = item.icon;
-                const isActive =
-                  pathname === item.href ||
-                  (item.subItems &&
-                    item.subItems.some((sub) => pathname.startsWith(sub.href)));
+                
+                // Determine if the current main menu item is active
+                const isActive = item.items.some((sub) => pathname.startsWith(sub.href));
                 const isOpen = openMenu === item.label;
 
-                if (item.href) {
+                // Dashboard is a direct link, others are dropdowns
+                if (item.label === 'Dashboard') {
                   return (
                     <Link
                       key={item.label}
-                      href={item.href}
+                      href="/school/home" // Use explicit home link
                       className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-base font-medium transition-all ${
-                        isActive
+                        pathname === item.items[0].href // Only active if exact match for dashboard
                           ? 'text-white'
                           : 'text-gray-700 hover:bg-gray-100'
                       }`}
                       style={
-                        isActive
+                        pathname === item.items[0].href
                           ? { backgroundColor: primaryColor }
                           : undefined
                       }
@@ -286,6 +285,7 @@ export default function SchoolTopNav() {
                   );
                 }
 
+                // Dropdown menu items
                 return (
                   <div
                     key={item.label}
@@ -311,7 +311,7 @@ export default function SchoolTopNav() {
                     </button>
 
                     {/* Dropdown with padding bridge */}
-										{isOpen && item.subItems && (
+										{isOpen && item.items && (
 											<>
 												{/* Invisible bridge to prevent gap hover issues */}
 												<div className="absolute top-full left-0 right-0 h-2" />
@@ -332,38 +332,46 @@ export default function SchoolTopNav() {
 																{item.label}
 															</h3>
 															<p className="text-sm text-gray-500">
-																Manage your {item.label.toLowerCase()}
+																Navigate {item.label.toLowerCase()} sections
 															</p>
 														</div>
 													</div>
 
-													{/* Grid layout for sub-items */}
+													{/* Grid layout for sub-items - now based on the flat 'items' array */}
 													<div className="grid grid-cols-3 gap-3">
-														{item.subItems.map((subItem) => {
-															const SubIcon = subItem.icon;
+														{item.items.map((subItem) => {
+															// Use the helper to get the icon
+															const SubIcon = getSubItemIcon(subItem.label);
+															
+															// Check if this sub-item is the currently active one
+															const isSubItemActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
+
 															return (
 																<Link
 																	key={subItem.href}
 																	href={subItem.href}
-																	className="flex flex-col items-center gap-2 p-4 rounded-xl hover:bg-blue-50 transition-all group text-center"
+																	className={`flex flex-col items-center gap-2 p-4 rounded-xl transition-all group text-center ${
+																		isSubItemActive ? 'bg-blue-50' : 'hover:bg-gray-50'
+																	}`}
 																>
 																	<div
 																		className="p-3 rounded-lg transition-colors"
 																		style={{
-																			backgroundColor: `${primaryColor}20`,
+																			backgroundColor: isSubItemActive ? primaryColor : `${primaryColor}20`,
 																		}}
 																	>
 																		<SubIcon
-																			className="w-6 h-6 transition-colors"
-																			style={{ color: primaryColor }}
+																			className={`w-6 h-6 transition-colors ${isSubItemActive ? 'text-white' : ''}`}
+																			style={isSubItemActive ? undefined : { color: primaryColor }}
 																		/>
 																	</div>
 																	<div>
 																		<h4 className="text-sm font-semibold text-gray-900 mb-1">
 																			{subItem.label}
 																		</h4>
+																		{/* Removed description since the new data structure doesn't include it */}
 																		<p className="text-xs text-gray-500 leading-snug">
-																			{subItem.description}
+																			Go to {subItem.label.toLowerCase()}
 																		</p>
 																	</div>
 																</Link>

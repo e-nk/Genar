@@ -42,4 +42,11 @@ urlpatterns = [
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/', views.SubjectGradingListView.as_view(), name='subject-grading-list'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/create/', views.SubjectGradingCreateView.as_view(), name='subject-grading-create'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/<int:grading_id>/', views.SubjectGradingDetailView.as_view(), name='subject-grading-detail'),
+
+
+		# ===== CLASSROOMS =====
+		path('classrooms/', views.ClassroomListView.as_view(), name='classroom-list'),
+		path('classrooms/create/', views.ClassroomCreateView.as_view(), name='classroom-create'),
+		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
+
 ]

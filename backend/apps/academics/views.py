@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 
 from .models import (
-    Curriculum, CurriculumLevel, Subject, Grade,
+    Class, Curriculum, CurriculumLevel, Subject, Grade,
     GradingPreset, GradingPresetSubject, AssessmentType,
     SubjectGrading
 )
@@ -13,7 +13,7 @@ from .serializers import (
     CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer,
-    AssessmentTypeSerializer
+    AssessmentTypeSerializer, ClassroomSerializer
 )
 
 import logging
@@ -1151,3 +1151,141 @@ class SubjectGradingDetailView(APIView):
             preset.status = 'incomplete'
         
         preset.save()
+        
+# ===== CLASSROOMS =====
+
+class ClassroomListView(APIView):
+    """List all classrooms for current branch."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Get all classrooms filtered by active branch."""
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        classrooms = Class.objects.filter(
+            branch=branch,
+            is_active=True
+        ).select_related('branch', 'curriculum', 'curriculum_level', 'class_teacher')
+        
+        serializer = ClassroomSerializer(classrooms, many=True)
+        
+        return Response({
+            'classrooms': serializer.data
+        })
+
+
+class ClassroomCreateView(APIView):
+    """Create new classroom."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        """Create new classroom."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        data = request.data.copy()
+        data['branch'] = branch.id
+        
+        serializer = ClassroomSerializer(data=data)
+        
+        if serializer.is_valid():
+            classroom = serializer.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Classroom created successfully',
+                'classroom': ClassroomSerializer(classroom).data
+            }, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ClassroomDetailView(APIView):
+    """Get, update, or delete a classroom."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, classroom_id):
+        """Get classroom details."""
+        try:
+            classroom = Class.objects.select_related(
+                'branch', 'curriculum', 'curriculum_level', 'class_teacher'
+            ).get(id=classroom_id, branch=request.active_branch)
+            
+            serializer = ClassroomSerializer(classroom)
+            return Response(serializer.data)
+            
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def patch(self, request, classroom_id):
+        """Update classroom."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+            
+            serializer = ClassroomSerializer(classroom, data=request.data, partial=True)
+            
+            if serializer.is_valid():
+                classroom = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Classroom updated successfully',
+                    'classroom': ClassroomSerializer(classroom).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, classroom_id):
+        """Deactivate classroom (soft delete)."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+            
+            # Soft delete
+            classroom.is_active = False
+            classroom.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Classroom deactivated successfully'
+            })
+            
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)

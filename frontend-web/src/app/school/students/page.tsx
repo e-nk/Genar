@@ -134,7 +134,7 @@ export default function StudentsPage() {
           </p>
         </div>
         <Button
-          onClick={() => router.push('/school/people/students/create')}
+          onClick={() => router.push('/school/students/create')}
           className="bg-school-primary-blue hover:bg-school-primary-violet"
         >
           <Plus className="w-5 h-5 mr-2" />
@@ -282,7 +282,7 @@ export default function StudentsPage() {
           </p>
           {!searchQuery && !filters.status && (
             <Button
-              onClick={() => router.push('/school/people/students/create')}
+              onClick={() => router.push('/school/students/create')}
               className="bg-school-primary-blue hover:bg-school-primary-violet"
             >
               <Plus className="w-5 h-5 mr-2" />

@@ -97,7 +97,7 @@ export default function EditStudentPage() {
 
       await api.patch(`/api/school/students/${studentId}`, submitData);
       toast.success('Student updated successfully');
-      router.push(`/school/people/students/${studentId}`);
+      router.push(`/school/students/${studentId}`);
     } catch (error: any) {
       toast.error(error.message || 'Failed to update student');
     } finally {

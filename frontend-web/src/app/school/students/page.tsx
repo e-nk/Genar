@@ -325,7 +325,7 @@ export default function StudentsPage() {
               <tbody className="divide-y divide-gray-200">
                 {filteredStudents.map((student) => (
                   <tr key={student.id} className="hover:bg-gray-50 cursor-pointer">
-                    <td className="px-6 py-4" onClick={() => router.push(`/school/people/students/${student.id}`)}>
+                    <td className="px-6 py-4" onClick={() => router.push(`/school/students/${student.id}`)}>
                       <div className="flex items-center gap-3">
                         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white font-semibold">
                           {student.first_name[0]}{student.last_name[0]}
@@ -364,7 +364,7 @@ export default function StudentsPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => router.push(`/school/people/students/${student.id}`)}
+                        onClick={() => router.push(`/school/students/${student.id}`)}
                       >
                         View
                       </Button>

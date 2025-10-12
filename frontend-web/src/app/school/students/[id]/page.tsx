@@ -120,7 +120,7 @@ export default function StudentDetailPage() {
       <div>
         <Button
           variant="ghost"
-          onClick={() => router.push('/school/people/students')}
+          onClick={() => router.push('/school/students')}
           className="mb-4"
         >
           <ArrowLeft className="w-4 h-4 mr-2" />
@@ -175,7 +175,7 @@ export default function StudentDetailPage() {
 
           <Button
             variant="outline"
-            onClick={() => router.push(`/school/people/students/${studentId}/edit`)}
+            onClick={() => router.push(`/school/students/${studentId}/edit`)}
           >
             <Edit className="w-4 h-4 mr-2" />
             Edit

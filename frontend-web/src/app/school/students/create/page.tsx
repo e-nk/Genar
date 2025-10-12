@@ -64,7 +64,7 @@ export default function CreateStudentPage() {
 
       await api.post('/api/school/students/create', submitData);
       toast.success('Student added successfully');
-      router.push('/school/people/students');
+      router.push('/school/students');
     } catch (error: any) {
       toast.error(error.message || 'Failed to add student');
     } finally {

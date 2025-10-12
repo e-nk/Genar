@@ -5,8 +5,15 @@ from django.contrib.auth.models import User
 class Employee(models.Model):
     """Employee model - branch-aware."""
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='employees')
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='employee_profile')
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='employees',
+        null=True,  # Temporarily nullable for migration
+        blank=True
+    )
+    
     
     # Employee Information
     employee_number = models.CharField(max_length=50, unique=True)

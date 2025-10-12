@@ -1,113 +1,132 @@
-const API_BASE = 'https://api.eskolhub.com';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
 
-const getTenantHeader = () => {
-  if (typeof window === 'undefined') return null;
+// Get tenant from hostname
+const getTenant = (): string => {
+  if (typeof window === 'undefined') return '';
   const hostname = window.location.hostname;
-  
-  // Extract subdomain if on school domain
-  if (hostname.includes('.eskolhub.com') && 
-      hostname !== 'eskolhub.com' && 
-      hostname !== 'www.eskolhub.com' &&
-      hostname !== 'api.eskolhub.com') {
-    return hostname.split('.')[0];
-  }
-  
-  if (hostname.includes('.localhost') && hostname !== 'localhost') {
-    return hostname.split('.')[0];
-  }
-  
-  return null;
-};
-
-const getAuthToken = (): string | null => {
-  if (typeof window === 'undefined') return null;
-  return sessionStorage.getItem('auth_token');
-};
-
-const handleUnauthorized = () => {
-  sessionStorage.removeItem('auth_token');
-  sessionStorage.removeItem('user');
-  sessionStorage.removeItem('school_context');
-  
-  const tenant = getTenantHeader();
-  
-  if (tenant) {
-    window.location.href = '/school/portal';  
-  } else {
-    window.location.href = '/login';
-  }
-};
-
-const ensureTrailingSlash = (endpoint: string) => {
-  return endpoint.endsWith('/') ? endpoint : `${endpoint}/`;
+  // Extract subdomain (e.g., 'cgos' from 'cgos.eskolhub.com')
+  const parts = hostname.split('.');
+  return parts.length > 2 ? parts[0] : '';
 };
 
 export const api = {
   async get<T>(endpoint: string): Promise<T> {
-    const token = getAuthToken();
-    const tenant = getTenantHeader();
-    
-    const headers: Record<string, string> = {};
-    
-    if (token) {
-      headers['Authorization'] = `Token ${token}`;
-    }
-    
-    if (tenant) {
-      headers['X-Tenant'] = tenant;
-    }
-    
-    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
-      credentials: 'include',
-      headers
-    });
-    
-    if (response.status === 401) {
-      handleUnauthorized();
-      throw new Error('Unauthorized');
-    }
-    
-    if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || 'Request failed');
-    }
-    
-    return response.json();
-  },
-  
-  async post<T>(endpoint: string, data?: unknown): Promise<T> {
-    const token = getAuthToken();
-    const tenant = getTenantHeader();
-    
-    const headers: Record<string, string> = {
+    const token = sessionStorage.getItem('auth_token');
+    const tenant = getTenant();
+
+    const headers: HeadersInit = {
       'Content-Type': 'application/json',
     };
-    
+
     if (token) {
       headers['Authorization'] = `Token ${token}`;
     }
-    
+
     if (tenant) {
       headers['X-Tenant'] = tenant;
     }
-    
-    const response = await fetch(`${API_BASE}${ensureTrailingSlash(endpoint)}`, {
-      method: 'POST',
-      credentials: 'include',
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'GET',
       headers,
-      body: data ? JSON.stringify(data) : undefined
     });
-    
-    if (response.status === 401) {
-      handleUnauthorized();
-      throw new Error('Unauthorized');
-    }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || 'Request failed');
+      throw new Error(error.error || error.message || 'Request failed');
     }
-    
+
     return response.json();
-  }
+  },
+
+  async post<T>(endpoint: string, data?: unknown): Promise<T> {
+    const token = sessionStorage.getItem('auth_token');
+    const tenant = getTenant();
+
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+
+    if (tenant) {
+      headers['X-Tenant'] = tenant;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers,
+      body: data ? JSON.stringify(data) : undefined,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(error.error || error.message || 'Request failed');
+    }
+
+    return response.json();
+  },
+
+  async patch<T>(endpoint: string, data?: unknown): Promise<T> {
+    const token = sessionStorage.getItem('auth_token');
+    const tenant = getTenant();
+
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+
+    if (tenant) {
+      headers['X-Tenant'] = tenant;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PATCH',
+      headers,
+      body: data ? JSON.stringify(data) : undefined,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(error.error || error.message || 'Request failed');
+    }
+
+    return response.json();
+  },
+
+  async delete<T>(endpoint: string): Promise<T> {
+    const token = sessionStorage.getItem('auth_token');
+    const tenant = getTenant();
+
+    const headers: HeadersInit = {
+      'Content-Type': 'application/json',
+    };
+
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+
+    if (tenant) {
+      headers['X-Tenant'] = tenant;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'DELETE',
+      headers,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(error.error || error.message || 'Request failed');
+    }
+
+    // DELETE might return empty response
+    const text = await response.text();
+    return text ? JSON.parse(text) : ({} as T);
+  },
 };

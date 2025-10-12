@@ -1,0 +1,178 @@
+from rest_framework import serializers
+from .models import (
+    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
+    GradingPreset, GradingPresetSubject, AssessmentType, Term
+)
+
+class AcademicYearSerializer(serializers.ModelSerializer):
+    """Serializer for academic years."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    
+    class Meta:
+        model = AcademicYear
+        fields = [
+            'id', 'branch', 'branch_name', 'name', 'start_date',
+            'end_date', 'is_current', 'is_active', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+        
+class TermSerializer(serializers.ModelSerializer):
+    """Serializer for terms."""
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True, allow_null=True)
+    
+    class Meta:
+        model = Term
+        fields = [
+            'id', 'academic_year', 'academic_year_name', 'curriculum',
+            'curriculum_name', 'name', 'term_number', 'start_date',
+            'end_date', 'is_current', 'is_active', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class ClassSerializer(serializers.ModelSerializer):
+    """Serializer for classes/classrooms."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
+    level_name = serializers.CharField(source='curriculum_level.abbreviation', read_only=True)
+    teacher_name = serializers.SerializerMethodField()
+    student_count = serializers.IntegerField(read_only=True)
+    
+    class Meta:
+        model = Class
+        fields = [
+            'id', 'branch', 'branch_name', 'curriculum', 'curriculum_name',
+            'curriculum_level', 'level_name', 'name', 'code', 'class_teacher',
+            'teacher_name', 'capacity', 'student_count', 'is_active',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'student_count', 'created_at', 'updated_at']
+    
+    def get_teacher_name(self, obj):
+        if obj.class_teacher:
+            return f"{obj.class_teacher.first_name} {obj.class_teacher.last_name}"
+        return None
+
+
+class CurriculumLevelSerializer(serializers.ModelSerializer):
+    """Serializer for curriculum levels."""
+    
+    class Meta:
+        model = CurriculumLevel
+        fields = [
+            'id', 'curriculum', 'level_number', 'abbreviation',
+            'name', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class SubjectSerializer(serializers.ModelSerializer):
+    """Serializer for subjects."""
+    
+    class Meta:
+        model = Subject
+        fields = [
+            'id', 'curriculum', 'name', 'abbreviation', 'code',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class GradeSerializer(serializers.ModelSerializer):
+    """Serializer for grades."""
+    
+    class Meta:
+        model = Grade
+        fields = [
+            'id', 'curriculum', 'name', 'abbreviation', 'points',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class GradingPresetSubjectSerializer(serializers.ModelSerializer):
+    """Serializer for grading preset subjects."""
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    subject_code = serializers.CharField(source='subject.code', read_only=True)
+    subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
+    
+    class Meta:
+        model = GradingPresetSubject
+        fields = [
+            'id', 'subject', 'subject_name', 'subject_code',
+            'subject_abbreviation', 'priority'
+        ]
+
+
+class GradingPresetSerializer(serializers.ModelSerializer):
+    """Serializer for grading presets."""
+    preset_subjects = GradingPresetSubjectSerializer(many=True, read_only=True)
+    subject_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = GradingPreset
+        fields = [
+            'id', 'curriculum', 'name', 'status', 'best_pick_count',
+            'subject_count', 'preset_subjects', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def get_subject_count(self, obj):
+        return obj.preset_subjects.count()
+
+
+class AssessmentTypeSerializer(serializers.ModelSerializer):
+    """Serializer for assessment types."""
+    
+    class Meta:
+        model = AssessmentType
+        fields = [
+            'id', 'curriculum', 'name', 'abbreviation', 'is_featured',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class CurriculumSerializer(serializers.ModelSerializer):
+    """Serializer for curricula."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    levels_count = serializers.SerializerMethodField()
+    subjects_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Curriculum
+        fields = [
+            'id', 'branch', 'branch_name', 'name', 'code',
+            'session_name', 'level_name', 'level_starts_from',
+            'level_ends_at', 'is_active', 'levels_count',
+            'subjects_count', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+    
+    def get_levels_count(self, obj):
+        return obj.levels.count()
+    
+    def get_subjects_count(self, obj):
+        return obj.subjects.count()
+
+
+class CurriculumDetailSerializer(serializers.ModelSerializer):
+    """Detailed serializer for curriculum with all related data."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    levels = CurriculumLevelSerializer(many=True, read_only=True)
+    subjects = SubjectSerializer(many=True, read_only=True)
+    grades = GradeSerializer(many=True, read_only=True)
+    grading_presets = GradingPresetSerializer(many=True, read_only=True)
+    assessment_types = AssessmentTypeSerializer(many=True, read_only=True)
+    
+    class Meta:
+        model = Curriculum
+        fields = [
+            'id', 'branch', 'branch_name', 'name', 'code',
+            'session_name', 'level_name', 'level_starts_from',
+            'level_ends_at', 'is_active', 'levels', 'subjects',
+            'grades', 'grading_presets', 'assessment_types',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']

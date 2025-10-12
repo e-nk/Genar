@@ -40,7 +40,13 @@ class Student(models.Model):
     
     # Academic
     admission_date = models.DateField()
-    current_class = models.ForeignKey('academics.Class', on_delete=models.SET_NULL, null=True, blank=True, related_name='students')
+    current_class = models.ForeignKey(
+			'academics.Class',
+			on_delete=models.SET_NULL,
+			null=True,
+			blank=True,
+			related_name='students'
+		)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='active')
     
     # Emergency Contact

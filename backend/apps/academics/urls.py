@@ -1,0 +1,40 @@
+from django.urls import path
+from . import views
+
+app_name = 'academics'
+
+urlpatterns = [
+    # ===== CURRICULA =====
+    path('curricula/', views.CurriculumListView.as_view(), name='curriculum-list'),
+    path('curricula/create/', views.CurriculumCreateView.as_view(), name='curriculum-create'),
+    path('curricula/<int:curriculum_id>/', views.CurriculumDetailView.as_view(), name='curriculum-detail'),
+    
+    # ===== CURRICULUM LEVELS =====
+    path('curricula/<int:curriculum_id>/levels/', views.CurriculumLevelListView.as_view(), name='curriculum-level-list'),
+    path('curricula/<int:curriculum_id>/levels/create/', views.CurriculumLevelCreateView.as_view(), name='curriculum-level-create'),
+    path('curricula/<int:curriculum_id>/levels/<int:level_id>/', views.CurriculumLevelDetailView.as_view(), name='curriculum-level-detail'),
+    
+    # ===== SUBJECTS =====
+    path('curricula/<int:curriculum_id>/subjects/', views.SubjectListView.as_view(), name='subject-list'),
+    path('curricula/<int:curriculum_id>/subjects/create/', views.SubjectCreateView.as_view(), name='subject-create'),
+    path('curricula/<int:curriculum_id>/subjects/<int:subject_id>/', views.SubjectDetailView.as_view(), name='subject-detail'),
+    
+    # ===== GRADES =====
+    path('curricula/<int:curriculum_id>/grades/', views.GradeListView.as_view(), name='grade-list'),
+    path('curricula/<int:curriculum_id>/grades/create/', views.GradeCreateView.as_view(), name='grade-create'),
+    path('curricula/<int:curriculum_id>/grades/<int:grade_id>/', views.GradeDetailView.as_view(), name='grade-detail'),
+    
+    # ===== GRADING PRESETS =====
+    path('curricula/<int:curriculum_id>/grading-presets/', views.GradingPresetListView.as_view(), name='grading-preset-list'),
+    path('curricula/<int:curriculum_id>/grading-presets/create/', views.GradingPresetCreateView.as_view(), name='grading-preset-create'),
+    path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/', views.GradingPresetDetailView.as_view(), name='grading-preset-detail'),
+    
+    # Grading Preset Subjects
+    path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/add/', views.GradingPresetSubjectAddView.as_view(), name='grading-preset-subject-add'),
+    path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/remove/', views.GradingPresetSubjectRemoveView.as_view(), name='grading-preset-subject-remove'),
+    
+    # ===== ASSESSMENT TYPES =====
+    path('curricula/<int:curriculum_id>/assessment-types/', views.AssessmentTypeListView.as_view(), name='assessment-type-list'),
+    path('curricula/<int:curriculum_id>/assessment-types/create/', views.AssessmentTypeCreateView.as_view(), name='assessment-type-create'),
+    path('curricula/<int:curriculum_id>/assessment-types/<int:assessment_type_id>/', views.AssessmentTypeDetailView.as_view(), name='assessment-type-detail'),
+]

@@ -25,6 +25,7 @@ urlpatterns = [
 		# School routes (tenant schemas)
     path('api/school/', include('apps.settings.urls')),
     path('api/school/branches/', include('apps.branches.urls')),
+		path('api/school/academics/', include('apps.academics.urls')),
 ]
 
 

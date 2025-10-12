@@ -7,7 +7,11 @@ class FeeStructure(models.Model):
     
     branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='fee_structures')
     grade = models.ForeignKey('academics.Grade', on_delete=models.PROTECT, related_name='fee_structures')
-    academic_year = models.ForeignKey('academics.AcademicYear', on_delete=models.PROTECT, related_name='fee_structures')
+    academic_year = models.ForeignKey(
+				'academics.AcademicYear',
+				on_delete=models.CASCADE,
+				related_name='fee_structures'
+		)
     
     name = models.CharField(max_length=200)  # e.g., "Grade 5 Annual Fees"
     description = models.TextField(blank=True)
@@ -64,7 +68,13 @@ class Invoice(models.Model):
     branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='invoices')
     student = models.ForeignKey('students.Student', on_delete=models.PROTECT, related_name='invoices')
     fee_structure = models.ForeignKey(FeeStructure, on_delete=models.PROTECT, related_name='invoices')
-    term = models.ForeignKey('academics.Term', on_delete=models.PROTECT, related_name='invoices')
+    term = models.ForeignKey(
+				'academics.Term',
+				on_delete=models.SET_NULL,
+				null=True,
+				blank=True,
+				related_name='invoices'
+		)
     
     invoice_number = models.CharField(max_length=50, unique=True)
     invoice_date = models.DateField()

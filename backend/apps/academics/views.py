@@ -1,3 +1,932 @@
-from django.shortcuts import render
+from rest_framework.views import APIView
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.permissions import IsAuthenticated
+from django.db import transaction
 
-# Create your views here.
+from .models import (
+    Curriculum, CurriculumLevel, Subject, Grade,
+    GradingPreset, GradingPresetSubject, AssessmentType
+)
+from .serializers import (
+    CurriculumSerializer, CurriculumDetailSerializer,
+    CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
+    GradingPresetSerializer, GradingPresetSubjectSerializer,
+    AssessmentTypeSerializer
+)
+
+
+class CurriculumListView(APIView):
+    """List all curricula for current branch."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Get all curricula filtered by active branch."""
+        branch = request.active_branch
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        curricula = Curriculum.objects.filter(
+            branch=branch,
+            is_active=True
+        ).select_related('branch')
+        
+        serializer = CurriculumSerializer(curricula, many=True)
+        
+        return Response({
+            'curricula': serializer.data
+        })
+
+
+class CurriculumCreateView(APIView):
+    """Create new curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        """Create new curriculum."""
+        # Check if user is admin
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create curricula'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        branch = request.active_branch
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Add branch to data
+        data = request.data.copy()
+        data['branch'] = branch.id
+        
+        serializer = CurriculumSerializer(data=data)
+        
+        if serializer.is_valid():
+            curriculum = serializer.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Curriculum created successfully',
+                'curriculum': CurriculumSerializer(curriculum).data
+            }, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class CurriculumDetailView(APIView):
+    """Get, update, or delete a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get curriculum details with all related data."""
+        try:
+            curriculum = Curriculum.objects.prefetch_related(
+                'levels', 'subjects', 'grades', 'grading_presets',
+                'assessment_types'
+            ).get(id=curriculum_id, branch=request.active_branch)
+            
+            serializer = CurriculumDetailSerializer(curriculum)
+            return Response(serializer.data)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def patch(self, request, curriculum_id):
+        """Update curriculum."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update curricula'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            serializer = CurriculumSerializer(
+                curriculum,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                curriculum = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Curriculum updated successfully',
+                    'curriculum': CurriculumSerializer(curriculum).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id):
+        """Deactivate curriculum (soft delete)."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete curricula'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            # Soft delete
+            curriculum.is_active = False
+            curriculum.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Curriculum deactivated successfully'
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== CURRICULUM LEVELS =====
+
+class CurriculumLevelListView(APIView):
+    """List all levels for a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get all levels for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            levels = CurriculumLevel.objects.filter(
+                curriculum=curriculum
+            ).order_by('level_number')
+            
+            serializer = CurriculumLevelSerializer(levels, many=True)
+            return Response({
+                'levels': serializer.data
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class CurriculumLevelCreateView(APIView):
+    """Create academic level for curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id):
+        """Create new curriculum level."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create levels'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+            
+            serializer = CurriculumLevelSerializer(data=data)
+            
+            if serializer.is_valid():
+                level = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Level created successfully',
+                    'level': CurriculumLevelSerializer(level).data
+                }, status=status.HTTP_201_CREATED)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class CurriculumLevelDetailView(APIView):
+    """Update or delete a curriculum level."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, curriculum_id, level_id):
+        """Update curriculum level."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update levels'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            level = CurriculumLevel.objects.get(
+                id=level_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = CurriculumLevelSerializer(
+                level,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                level = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Level updated successfully',
+                    'level': CurriculumLevelSerializer(level).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except CurriculumLevel.DoesNotExist:
+            return Response({
+                'error': 'Level not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id, level_id):
+        """Delete curriculum level."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete levels'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            level = CurriculumLevel.objects.get(
+                id=level_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            level.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Level deleted successfully'
+            })
+            
+        except CurriculumLevel.DoesNotExist:
+            return Response({
+                'error': 'Level not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== SUBJECTS =====
+
+class SubjectListView(APIView):
+    """List all subjects for a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get all subjects for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            subjects = Subject.objects.filter(
+                curriculum=curriculum
+            ).order_by('name')
+            
+            serializer = SubjectSerializer(subjects, many=True)
+            return Response({
+                'subjects': serializer.data
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class SubjectCreateView(APIView):
+    """Create subject for curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id):
+        """Create new subject."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+            
+            serializer = SubjectSerializer(data=data)
+            
+            if serializer.is_valid():
+                subject = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Subject created successfully',
+                    'subject': SubjectSerializer(subject).data
+                }, status=status.HTTP_201_CREATED)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class SubjectDetailView(APIView):
+    """Update or delete a subject."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, curriculum_id, subject_id):
+        """Update subject."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            subject = Subject.objects.get(
+                id=subject_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = SubjectSerializer(
+                subject,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                subject = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Subject updated successfully',
+                    'subject': SubjectSerializer(subject).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id, subject_id):
+        """Delete subject."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            subject = Subject.objects.get(
+                id=subject_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            subject.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Subject deleted successfully'
+            })
+            
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+# ===== GRADES =====
+
+class GradeListView(APIView):
+    """List all grades for a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get all grades for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            grades = Grade.objects.filter(
+                curriculum=curriculum
+            ).order_by('-points')  # Highest points first
+            
+            serializer = GradeSerializer(grades, many=True)
+            return Response({
+                'grades': serializer.data
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradeCreateView(APIView):
+    """Create grade for curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id):
+        """Create new grade."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create grades'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+            
+            serializer = GradeSerializer(data=data)
+            
+            if serializer.is_valid():
+                grade = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grade created successfully',
+                    'grade': GradeSerializer(grade).data
+                }, status=status.HTTP_201_CREATED)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradeDetailView(APIView):
+    """Update or delete a grade."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, curriculum_id, grade_id):
+        """Update grade."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update grades'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            grade = Grade.objects.get(
+                id=grade_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = GradeSerializer(
+                grade,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                grade = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grade updated successfully',
+                    'grade': GradeSerializer(grade).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Grade.DoesNotExist:
+            return Response({
+                'error': 'Grade not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id, grade_id):
+        """Delete grade."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete grades'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            grade = Grade.objects.get(
+                id=grade_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            grade.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Grade deleted successfully'
+            })
+            
+        except Grade.DoesNotExist:
+            return Response({
+                'error': 'Grade not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+# ===== GRADING PRESETS =====
+
+class GradingPresetListView(APIView):
+    """List all grading presets for a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get all grading presets for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            presets = GradingPreset.objects.filter(
+                curriculum=curriculum
+            ).prefetch_related('preset_subjects__subject')
+            
+            serializer = GradingPresetSerializer(presets, many=True)
+            return Response({
+                'grading_presets': serializer.data
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradingPresetCreateView(APIView):
+    """Create grading preset for curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id):
+        """Create new grading preset."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create grading presets'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+            
+            serializer = GradingPresetSerializer(data=data)
+            
+            if serializer.is_valid():
+                preset = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grading preset created successfully',
+                    'preset': GradingPresetSerializer(preset).data
+                }, status=status.HTTP_201_CREATED)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradingPresetDetailView(APIView):
+    """Get, update, or delete a grading preset."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id, preset_id):
+        """Get grading preset details."""
+        try:
+            preset = GradingPreset.objects.prefetch_related(
+                'preset_subjects__subject'
+            ).get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = GradingPresetSerializer(preset)
+            return Response(serializer.data)
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def patch(self, request, curriculum_id, preset_id):
+        """Update grading preset."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update grading presets'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = GradingPresetSerializer(
+                preset,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                preset = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grading preset updated successfully',
+                    'preset': GradingPresetSerializer(preset).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id, preset_id):
+        """Delete grading preset."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete grading presets'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            preset.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Grading preset deleted successfully'
+            })
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradingPresetSubjectAddView(APIView):
+    """Add subject to grading preset."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id, preset_id):
+        """Add subject to preset."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can modify grading presets'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            subject_id = request.data.get('subject_id')
+            priority = request.data.get('priority', 1)
+            
+            if not subject_id:
+                return Response({
+                    'error': 'subject_id is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Check if subject belongs to same curriculum
+            subject = Subject.objects.get(
+                id=subject_id,
+                curriculum_id=curriculum_id
+            )
+            
+            # Add subject to preset
+            preset_subject, created = GradingPresetSubject.objects.get_or_create(
+                grading_preset=preset,
+                subject=subject,
+                defaults={'priority': priority}
+            )
+            
+            if not created:
+                return Response({
+                    'error': 'Subject already in this preset'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            return Response({
+                'success': True,
+                'message': 'Subject added to preset successfully',
+                'preset_subject': GradingPresetSubjectSerializer(preset_subject).data
+            }, status=status.HTTP_201_CREATED)
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradingPresetSubjectRemoveView(APIView):
+    """Remove subject from grading preset."""
+    permission_classes = [IsAuthenticated]
+    
+    def delete(self, request, curriculum_id, preset_id, subject_id):
+        """Remove subject from preset."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can modify grading presets'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            preset_subject = GradingPresetSubject.objects.get(
+                grading_preset_id=preset_id,
+                subject_id=subject_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+            
+            preset_subject.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Subject removed from preset successfully'
+            })
+            
+        except GradingPresetSubject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found in this preset'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+# ===== ASSESSMENT TYPES =====
+
+class AssessmentTypeListView(APIView):
+    """List all assessment types for a curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id):
+        """Get all assessment types for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            assessment_types = AssessmentType.objects.filter(
+                curriculum=curriculum
+            ).order_by('name')
+            
+            serializer = AssessmentTypeSerializer(assessment_types, many=True)
+            return Response({
+                'assessment_types': serializer.data
+            })
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentTypeCreateView(APIView):
+    """Create assessment type for curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id):
+        """Create new assessment type."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create assessment types'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+            
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+            
+            serializer = AssessmentTypeSerializer(data=data)
+            
+            if serializer.is_valid():
+                assessment_type = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Assessment type created successfully',
+                    'assessment_type': AssessmentTypeSerializer(assessment_type).data
+                }, status=status.HTTP_201_CREATED)
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentTypeDetailView(APIView):
+    """Update or delete an assessment type."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, curriculum_id, assessment_type_id):
+        """Update assessment type."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update assessment types'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            assessment_type = AssessmentType.objects.get(
+                id=assessment_type_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            serializer = AssessmentTypeSerializer(
+                assessment_type,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                assessment_type = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Assessment type updated successfully',
+                    'assessment_type': AssessmentTypeSerializer(assessment_type).data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except AssessmentType.DoesNotExist:
+            return Response({
+                'error': 'Assessment type not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, curriculum_id, assessment_type_id):
+        """Delete assessment type."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete assessment types'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            assessment_type = AssessmentType.objects.get(
+                id=assessment_type_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            assessment_type.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Assessment type deleted successfully'
+            })
+            
+        except AssessmentType.DoesNotExist:
+            return Response({
+                'error': 'Assessment type not found'
+            }, status=status.HTTP_404_NOT_FOUND)

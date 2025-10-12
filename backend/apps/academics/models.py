@@ -1,17 +1,34 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
+from django.utils import timezone
 
 
 class AcademicYear(models.Model):
-    """Academic year - branch-aware."""
+    """
+    Academic Year (e.g., 2024/2025).
+    Branch-aware for multi-branch schools.
+    """
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='academic_years'
+    )
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='academic_years')
-    
-    name = models.CharField(max_length=100)  # e.g., "2024/2025"
+    # Year Info
+    name = models.CharField(max_length=100, help_text='e.g., 2024/2025')
     start_date = models.DateField()
     end_date = models.DateField()
-    is_current = models.BooleanField(default=False)
     
+    # Status
+    is_current = models.BooleanField(
+        default=False,
+        help_text='Is this the current active academic year?'
+    )
+    is_active = models.BooleanField(default=True)
+    
+    # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'academic_years'
@@ -19,113 +36,515 @@ class AcademicYear(models.Model):
         unique_together = ['branch', 'name']
     
     def __str__(self):
-        return f"{self.name} ({self.branch.name})"
+        return f"{self.name}"
+    
+    def save(self, *args, **kwargs):
+        # If this is set as current, unset all others for this branch
+        if self.is_current:
+            AcademicYear.objects.filter(
+                branch=self.branch,
+                is_current=True
+            ).exclude(pk=self.pk).update(is_current=False)
+        super().save(*args, **kwargs)
 
 
 class Term(models.Model):
-    """School term - branch-aware."""
+    """
+    Academic Term/Session (e.g., Term 1, Semester 1).
+    Belongs to an Academic Year and a Curriculum.
+    """
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.CASCADE,
+        related_name='terms'
+    )
+    curriculum = models.ForeignKey(
+        'Curriculum',
+        on_delete=models.CASCADE,
+        related_name='terms',
+        null=True,
+        blank=True,
+        help_text='Optional: Link term to specific curriculum'
+    )
     
-    academic_year = models.ForeignKey(AcademicYear, on_delete=models.CASCADE, related_name='terms')
-    
-    name = models.CharField(max_length=50)  # Term 1, Term 2, Term 3
+    # Term Info
+    name = models.CharField(max_length=100, help_text='e.g., Term 1, Semester 1')
+    term_number = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(3)],
+        null=True,
+        blank=True,
+        help_text='1, 2, or 3'
+    )
     start_date = models.DateField()
     end_date = models.DateField()
-    is_current = models.BooleanField(default=False)
     
+    # Status
+    is_current = models.BooleanField(
+        default=False,
+        help_text='Is this the current active term?'
+    )
+    is_active = models.BooleanField(default=True)
+    
+    # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'terms'
-        ordering = ['start_date']
+        ordering = ['academic_year', 'term_number']
+        unique_together = ['academic_year', 'term_number']
     
     def __str__(self):
-        return f"{self.name} - {self.academic_year.name}"
-
-
-class Grade(models.Model):
-    """Grade/Form levels - branch-aware."""
+        return f"{self.academic_year.name} - {self.name}"
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='grades')
-    
-    name = models.CharField(max_length=50)  # Grade 1, Form 4, etc.
-    level = models.IntegerField()  # Numeric level for ordering
-    
-    created_at = models.DateTimeField(auto_now_add=True)
-    
-    class Meta:
-        db_table = 'grades'
-        ordering = ['level']
-        unique_together = ['branch', 'name']
-    
-    def __str__(self):
-        return f"{self.name} ({self.branch.name})"
+    def save(self, *args, **kwargs):
+        # If this is set as current, unset all others for this branch
+        if self.is_current:
+            Term.objects.filter(
+                academic_year__branch=self.academic_year.branch,
+                is_current=True
+            ).exclude(pk=self.pk).update(is_current=False)
+        super().save(*args, **kwargs)
 
 
 class Class(models.Model):
-    """Class/Classroom - branch-aware."""
+    """
+    Classroom (e.g., CBC Grade 1 A, 8-4-4 STD 6 B).
+    This is the actual class where students are enrolled.
+    Links to Curriculum + CurriculumLevel + Teacher.
+    """
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='classes'
+    )
+    curriculum = models.ForeignKey(
+        'Curriculum',
+        on_delete=models.PROTECT,
+        related_name='classes',
+        null=True,
+        blank=True
+    )
+    curriculum_level = models.ForeignKey(
+        'CurriculumLevel',
+        on_delete=models.PROTECT,
+        related_name='classes',
+        null=True,
+        blank=True
+    )
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='classes')
-    grade = models.ForeignKey(Grade, on_delete=models.PROTECT, related_name='classes')
+    # Class Info
+    name = models.CharField(
+        max_length=200,
+        help_text='e.g., CBC Grade 1 A, 8-4-4 STD 6 B'
+    )
+    code = models.CharField(
+        max_length=50,
+        help_text='Short code for the class',
+        blank=True,
+        default=''   
+    )
     
-    name = models.CharField(max_length=100)  # e.g., "Grade 5 Blue"
-    room_number = models.CharField(max_length=20, blank=True)
-    capacity = models.IntegerField(default=40)
+    # Teacher Assignment
+    class_teacher = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='classes_taught',
+        limit_choices_to={'employee_type': 'teacher'}
+    )
     
-    # Class teacher
-    class_teacher = models.ForeignKey('employees.Employee', on_delete=models.SET_NULL, null=True, blank=True, related_name='classes_teaching')
+    # Capacity
+    capacity = models.IntegerField(
+        default=40,
+        validators=[MinValueValidator(1)],
+        help_text='Maximum number of students'
+    )
     
+    # Status
     is_active = models.BooleanField(default=True)
     
+    # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'classes'
+        ordering = ['curriculum', 'curriculum_level', 'name']
+        unique_together = ['branch', 'code']
+        verbose_name = 'Class'
         verbose_name_plural = 'Classes'
-        ordering = ['grade__level', 'name']
-        unique_together = ['branch', 'name']
     
     def __str__(self):
-        return f"{self.name} ({self.branch.name})"
+        return self.name
+        
+    @property
+    def student_count(self):
+        """Get number of students in this class."""
+        return self.students.filter(status='active').count()
+    
+    @property
+    def is_full(self):
+        """Check if class is at capacity."""
+        return self.student_count >= self.capacity
+    
+    def save(self, *args, **kwargs):
+            # Auto-generate code if not provided
+            if not self.code:
+                # Generate code from name (e.g., "CBC Grade 1 A" -> "CBC-G1A")
+                import re
+                code = re.sub(r'[^a-zA-Z0-9]+', '-', self.name)
+                self.code = code[:50].upper()
+            super().save(*args, **kwargs)
 
-
-class Subject(models.Model):
-    """Subject/Course - branch-aware."""
+class Curriculum(models.Model):
+    """
+    Main curriculum (e.g., 8-4-4 PRIMARY, CBC, IGCSE).
+    A school can have multiple curricula running simultaneously.
+    """
+    SESSION_CHOICES = [
+        ('term', 'Term'),
+        ('trimester', 'Trimester'),
+        ('semester', 'Semester'),
+    ]
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='subjects')
+    LEVEL_NAME_CHOICES = [
+        ('standard', 'Standard'),
+        ('grade', 'Grade'),
+        ('form', 'Form'),
+        ('level', 'Level'),
+        ('year', 'Year'),
+    ]
     
-    name = models.CharField(max_length=100)
-    code = models.CharField(max_length=20)
-    description = models.TextField(blank=True)
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='curricula'
+    )
     
-    # Which grades is this subject for?
-    grades = models.ManyToManyField(Grade, related_name='subjects')
+    # Basic Info
+    name = models.CharField(max_length=200)
+    code = models.CharField(
+        max_length=50,
+        blank=True,
+        default=''  
+    )
     
+    # Session Configuration
+    session_name = models.CharField(
+        max_length=20,
+        choices=SESSION_CHOICES,
+        default='term',
+        help_text='Term (3/year), Trimester (3/year), or Semester (2/year)'
+    )
+    
+    # Level Configuration
+    level_name = models.CharField(
+        max_length=20,
+        choices=LEVEL_NAME_CHOICES,
+        default='grade',
+        help_text='What to call each level (Grade, Standard, Form, etc.)'
+    )
+    level_starts_from = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        default=1,
+        help_text='Starting level number (e.g., 1 for Grade 1)'
+    )
+    level_ends_at = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        default=8,
+        help_text='Ending level number (e.g., 8 for Grade 8)'
+    )
+    
+    # Metadata
     is_active = models.BooleanField(default=True)
-    
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'subjects'
+        db_table = 'curricula'
         ordering = ['name']
         unique_together = ['branch', 'code']
     
     def __str__(self):
         return f"{self.name} ({self.code})"
+    
+    @property
+    def sessions_per_year(self):
+        """Get number of sessions per year based on session_name."""
+        if self.session_name in ['term', 'trimester']:
+            return 3
+        elif self.session_name == 'semester':
+            return 2
+        return 3  # 
+    
+        
 
 
-class ClassSubject(models.Model):
-    """Assignment of subjects to classes with teachers."""
+
+class CurriculumLevel(models.Model):
+    """
+    Academic levels within a curriculum (e.g., STD 6, Grade 1, Form 2).
+    These are the actual grade/standard levels.
+    """
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        null=True,
+    		blank=True,
+        related_name='levels'
+    )
     
-    class_instance = models.ForeignKey(Class, on_delete=models.CASCADE, related_name='class_subjects')
-    subject = models.ForeignKey(Subject, on_delete=models.CASCADE, related_name='class_assignments')
-    teacher = models.ForeignKey('employees.Employee', on_delete=models.SET_NULL, null=True, related_name='teaching_assignments')
+    # Level Info
+    level_number = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        help_text='The level number (e.g., 6 for Standard 6)'
+    )
+    abbreviation = models.CharField(
+        max_length=50,
+        help_text='Short form (e.g., STD6, GR1)'
+    )
+    name = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text='Optional full name (e.g., Standard 6)'
+    )
     
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'curriculum_levels'
+        ordering = ['curriculum', 'level_number']
+        unique_together = ['curriculum', 'level_number']
+    
+    def __str__(self):
+        return f"{self.curriculum.name} - {self.abbreviation}"
+    
+    def save(self, *args, **kwargs):
+        # Auto-generate name if not provided
+        if not self.name:
+            level_name = self.curriculum.level_name.capitalize()
+            self.name = f"{level_name} {self.level_number}"
+        super().save(*args, **kwargs)
+
+
+class Subject(models.Model):
+    """
+    Subjects that can be taught (e.g., Mathematics, English, Science).
+    Subjects belong to a curriculum.
+    """
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        null=True,
+    		blank=True,
+        related_name='subjects'
+    )
+    
+    # Subject Info
+    name = models.CharField(max_length=200)
+    abbreviation = models.CharField(
+        max_length=50,
+        blank=True,
+        default=''
+    )
+    code = models.CharField(
+        max_length=50,
+        blank=True, 
+        default=''  
+    )
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'subjects'
+        ordering = ['name']
+        unique_together = ['curriculum', 'code']
+    
+    def __str__(self):
+        return f"{self.name} ({self.code})"
+    
+    def save(self, *args, **kwargs):
+        # Auto-generate code and abbreviation if not provided
+        if not self.code:
+            import re
+            self.code = re.sub(r'[^a-zA-Z0-9]+', '', self.name)[:50].upper()
+        if not self.abbreviation:
+            # Take first letters of each word
+            words = self.name.split()
+            self.abbreviation = ''.join([w[0] for w in words if w]).upper()[:10]
+        super().save(*args, **kwargs)
+
+
+class Grade(models.Model):
+    """
+    Grading scale (e.g., A = 12 points, B+ = 10 points).
+    Used for grading assessments.
+    """
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        related_name='grades',
+        null=True,
+    		blank=True
+    )
+    
+    # Grade Info
+    name = models.CharField(max_length=10, help_text='Grade name (e.g., A, B+, C)')
+    abbreviation = models.CharField(
+        max_length=10,
+        blank=True,
+        default=''
+    )
+    points = models.IntegerField(
+        validators=[MinValueValidator(0)],
+        null=True,
+    		blank=True,
+        help_text='Points for this grade'
+    )
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'grades'
+        ordering = ['-points']  # Highest points first
+        unique_together = ['curriculum', 'name']
+    
+    def __str__(self):
+        return f"{self.name} ({self.points} points)"
+    
+    def save(self, *args, **kwargs):
+        # Use name as abbreviation if not provided
+        if not self.abbreviation:
+            self.abbreviation = self.name
+        super().save(*args, **kwargs)
+
+
+class GradingPreset(models.Model):
+    """
+    Grading presets for specific subjects/levels.
+    Example: "CLASS 8" preset with 5 subjects (English, Kiswahili, Math, Science, Social)
+    """
+    STATUS_CHOICES = [
+        ('complete', 'Complete'),
+        ('incomplete', 'Incomplete'),
+    ]
+    
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        null=True,
+    		blank=True,
+        related_name='grading_presets'
+    )
+    
+    # Preset Info
+    name = models.CharField(max_length=200, help_text='Preset name (e.g., CLASS 8)')
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='incomplete'
+    )
+    
+    # Mean Grade Configuration
+    best_pick_count = models.IntegerField(
+        default=5,
+        validators=[MinValueValidator(1)],
+        help_text='Number of best subjects to use for mean grade (e.g., best 5 of 5)'
+    )
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'grading_presets'
+        ordering = ['name']
+    
+    def __str__(self):
+        return f"{self.curriculum.name} - {self.name}"
+
+
+class GradingPresetSubject(models.Model):
+    """
+    Subjects included in a grading preset with priority.
+    """
+    grading_preset = models.ForeignKey(
+        GradingPreset,
+        on_delete=models.CASCADE,
+        related_name='preset_subjects'
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE
+    )
+    priority = models.IntegerField(
+        default=1,
+        help_text='Priority for mean grade calculation'
+    )
+    
+    # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
-        db_table = 'class_subjects'
-        unique_together = ['class_instance', 'subject']
+        db_table = 'grading_preset_subjects'
+        unique_together = ['grading_preset', 'subject']
+        ordering = ['priority']
     
     def __str__(self):
-        return f"{self.subject.name} - {self.class_instance.name}"
+        return f"{self.grading_preset.name} - {self.subject.name}"
+
+
+class AssessmentType(models.Model):
+    """
+    Types of assessments (e.g., Midterm Exam, End Term Exam, CAT 1).
+    """
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        null=True,
+    		blank=True,
+        related_name='assessment_types'
+    )
+    
+    # Assessment Type Info
+    name = models.CharField(max_length=200)
+    abbreviation = models.CharField(
+        max_length=50,
+        blank=True,
+        default=''
+    )
+    is_featured = models.BooleanField(
+        default=False,
+        help_text='Show this assessment type prominently'
+    )
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'assessment_types'
+        ordering = ['name']
+        unique_together = ['curriculum', 'abbreviation']
+    
+    def __str__(self):
+        return f"{self.name} ({self.abbreviation})"
+    
+    def save(self, *args, **kwargs):
+            # Auto-generate abbreviation if not provided
+            if not self.abbreviation:
+                # Take first letters or first 10 chars
+                words = self.name.split()
+                if len(words) > 1:
+                    self.abbreviation = ''.join([w[0] for w in words if w]).upper()[:10]
+                else:
+                    self.abbreviation = self.name[:10].upper()
+            super().save(*args, **kwargs)

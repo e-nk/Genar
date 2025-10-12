@@ -205,8 +205,9 @@ CORS_ALLOW_HEADERS = [
 # REST Framework
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'apps.superadmin.authentication.CookieTokenAuthentication',
-        'apps.branches.authentication.TokenAuthenticationWithBranch',
+        'apps.branches.authentication.TokenAuthenticationWithBranch',  # For school users
+        'apps.superadmin.authentication.CookieTokenAuthentication',    # For platform admin
+        'rest_framework.authentication.SessionAuthentication',          # Fallback
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',

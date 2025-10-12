@@ -40,25 +40,76 @@ from .models import SchoolUserOTP
 
 @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
 class SchoolLoginView(APIView):
-    """
-    Step 1: Email/Password → Generate OTP
-    """
+    """Step 1: Email/Password → Generate OTP"""
     permission_classes = [AllowAny]
     
     def post(self, request):
         email = request.data.get('email')
         password = request.data.get('password')
+        force_email = request.data.get('force_email', False)  # NEW: Allow forcing email OTP
         
         if not email or not password:
             return Response({
                 'error': 'Email and password required'
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        # Use shared auth service
-        auth_service = SchoolAuthenticationService()
-        result = auth_service.login_step1(email, password)
+        # Authenticate user
+        user = authenticate(username=email, password=password)
         
-        return Response(result, status=result.get('status', 200))      
+        if user is None:
+            return Response({
+                'error': 'Invalid credentials'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+        
+        # Get or create OTP settings
+        otp_settings, created = SchoolUserOTP.objects.get_or_create(
+            user=user,
+            defaults={'otp_enabled': True}
+        )
+        
+        # Check if account is locked
+        if otp_settings.is_locked():
+            minutes_left = int((otp_settings.locked_until - timezone.now()).total_seconds() / 60)
+            return Response({
+                'error': f'Account locked. Try again in {minutes_left} minutes.'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        # Generate temporary token for OTP verification
+        temp_token = str(uuid.uuid4())
+        cache.set(temp_token, user.id, timeout=300)  # 5 minutes
+        
+        # Check if user uses authenticator (and not forcing email)
+        if otp_settings.use_authenticator and not force_email:
+            # Return both options
+            return Response({
+                'success': True,
+                'message': 'Choose verification method',
+                'temp_token': temp_token,
+                'method': 'choose',
+                'has_authenticator': True,
+                'has_email': True
+            })
+        
+        # Generate and send email OTP
+        otp_code = SchoolOTPCode.generate_code()
+        SchoolOTPCode.objects.create(
+            user=user,
+            code=otp_code,
+            expires_at=timezone.now() + timedelta(minutes=5)
+        )
+        
+        # Send email using EmailService
+        from apps.superadmin.services import EmailService
+        email_service = EmailService()
+        email_service.send_otp_email(user.email, otp_code)
+        
+        return Response({
+            'success': True,
+            'message': 'OTP sent to your email',
+            'temp_token': temp_token,
+            'method': 'email',
+            'has_authenticator': otp_settings.use_authenticator
+        })
       
 
 

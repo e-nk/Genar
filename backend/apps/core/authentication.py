@@ -5,12 +5,12 @@ from django.utils import timezone
 from datetime import timedelta
 from rest_framework.authtoken.models import Token
 import uuid
-
-# NEW IMPORT REQUIRED FOR BRANCH LOOKUP/FALLBACK
-from apps.branches.models import Branch 
+import logging
 
 from apps.settings.models import SchoolUserOTP, SchoolOTPCode
 from apps.superadmin.services import EmailService
+
+logger = logging.getLogger(__name__)
 
 
 class SchoolAuthenticationService:
@@ -25,7 +25,7 @@ class SchoolAuthenticationService:
     def __init__(self):
         self.email_service = EmailService()
     
-    def login_step1(self, email, password):
+    def login_step1(self, email, password, force_email=False):
         """
         Step 1: Verify credentials and send OTP.
         Returns temp_token for step 2.
@@ -50,14 +50,15 @@ class SchoolAuthenticationService:
         temp_token = str(uuid.uuid4())
         cache.set(temp_token, user.id, timeout=300)
         
-        # Authenticator users
-        if otp_settings.use_authenticator:
+        # Authenticator users (unless force_email is True)
+        if otp_settings.use_authenticator and not force_email:
             return {
                 'success': True,
-                'message': 'Enter code from authenticator app',
+                'message': 'Choose verification method',
                 'temp_token': temp_token,
-                'method': 'authenticator',
+                'method': 'choose',
                 'has_authenticator': True,
+                'has_email': True,
                 'status': 200
             }
         
@@ -77,7 +78,7 @@ class SchoolAuthenticationService:
             'message': 'OTP sent to your email',
             'temp_token': temp_token,
             'method': 'email',
-            'has_authenticator': False,
+            'has_authenticator': otp_settings.use_authenticator,
             'status': 200
         }
     
@@ -135,40 +136,32 @@ class SchoolAuthenticationService:
         # Create auth token
         token, _ = Token.objects.get_or_create(user=user)
         
-        # Generate session token (used by your system, not Django session)
-        session_token = str(uuid.uuid4())
-        cache.set(f'session_{session_token}', user.id, timeout=None)
-
-        # --- START FIX 4: SET ACTIVE BRANCH IN CACHE ---
-        active_branch = None
-        
-        # 1. Try to get user's branch from profiles
-        try:
-            # Check Employee profile (Admin/Teacher/Staff)
-            if hasattr(user, 'employee_profile') and user.employee_profile.branch:
-                active_branch = user.employee_profile.branch
-            # Check Parent profile (for users who are parents)
-            elif hasattr(user, 'parent_profile') and user.parent_profile.branch:
-                active_branch = user.parent_profile.branch
-            # You may add student_profile here if students are also linked to a branch
-        except Exception:
-            # Fail silently if relationship errors occur
-            pass
-
-        # 2. Fallback to main branch if no specific branch is found
-        if not active_branch:
-            # Default to main branch
-            active_branch = Branch.objects.filter(is_main=True, is_active=True).first()
-
-        # 3. Store the active branch ID in cache tied to the user ID
-        if active_branch:
-            cache.set(f'user_branch_{user.id}', active_branch.id, timeout=None)
-        # --- END FIX 4: SET ACTIVE BRANCH IN CACHE ---
-
-        
-        # Get role and branch (using existing helper for response data)
+        # Get role and branch
         role = self.get_user_role(user)
-        branch = self.get_user_branch(user, role)
+        branch_info = self.get_user_branch(user, role)
+        
+        # SET ACTIVE BRANCH IN CACHE - THIS IS THE KEY ADDITION!
+        if branch_info:
+            cache.set(f'user_branch_{user.id}', branch_info['id'], timeout=None)
+            logger.info(f"Set active branch for user {user.email}: {branch_info['name']}")
+        else:
+            # Try to get main branch as fallback
+            from apps.branches.models import Branch
+            try:
+                main_branch = Branch.objects.filter(is_main=True, is_active=True).first()
+                if main_branch:
+                    cache.set(f'user_branch_{user.id}', main_branch.id, timeout=None)
+                    branch_info = {
+                        'id': main_branch.id,
+                        'name': main_branch.name,
+                        'code': main_branch.code,
+                        'is_main': main_branch.is_main
+                    }
+                    logger.info(f"Set main branch as fallback for user {user.email}: {main_branch.name}")
+                else:
+                    logger.error(f"NO MAIN BRANCH FOUND for user {user.email}")
+            except Exception as e:
+                logger.error(f"Error setting main branch: {e}")
         
         return {
             'success': True,
@@ -180,7 +173,7 @@ class SchoolAuthenticationService:
                 'last_name': user.last_name,
                 'role': role,
             },
-            'branch': branch,
+            'branch': branch_info,
             'status': 200
         }
     
@@ -214,25 +207,41 @@ class SchoolAuthenticationService:
         """Get user's branch."""
         from apps.employees.models import Employee
         from apps.parents.models import Parent
+        from apps.branches.models import Branch
         
         try:
             if role in ['teacher', 'admin', 'support', 'other']:
                 employee = user.employee_profile
-                return {
-                    'id': employee.branch.id,
-                    'name': employee.branch.name,
-                    'code': employee.branch.code,
-                    'is_main': employee.branch.is_main
-                }
+                if employee.branch:
+                    return {
+                        'id': employee.branch.id,
+                        'name': employee.branch.name,
+                        'code': employee.branch.code,
+                        'is_main': employee.branch.is_main
+                    }
             elif role == 'parent':
                 parent = user.parent_profile
+                if parent.branch:
+                    return {
+                        'id': parent.branch.id,
+                        'name': parent.branch.name,
+                        'code': parent.branch.code,
+                        'is_main': parent.branch.is_main
+                    }
+        except Exception as e:
+            logger.warning(f"Error getting user branch: {e}")
+        
+        # Fallback to main branch
+        try:
+            main_branch = Branch.objects.filter(is_main=True, is_active=True).first()
+            if main_branch:
                 return {
-                    'id': parent.branch.id,
-                    'name': parent.branch.name,
-                    'code': parent.branch.code,
-                    'is_main': parent.branch.is_main
+                    'id': main_branch.id,
+                    'name': main_branch.name,
+                    'code': main_branch.code,
+                    'is_main': main_branch.is_main
                 }
-        except:
-            pass
+        except Exception as e:
+            logger.error(f"Error getting main branch: {e}")
         
         return None

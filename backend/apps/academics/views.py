@@ -6,7 +6,8 @@ from django.db import transaction
 
 from .models import (
     Curriculum, CurriculumLevel, Subject, Grade,
-    GradingPreset, GradingPresetSubject, AssessmentType
+    GradingPreset, GradingPresetSubject, AssessmentType,
+    SubjectGrading
 )
 from .serializers import (
     CurriculumSerializer, CurriculumDetailSerializer,
@@ -954,3 +955,130 @@ class AssessmentTypeDetailView(APIView):
             return Response({
                 'error': 'Assessment type not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+# ===== SUBJECT GRADING =====
+class SubjectGradingListView(APIView):
+    """List all grading ranges for a subject in a preset."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, curriculum_id, preset_id, subject_id):
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            gradings = SubjectGrading.objects.filter(
+                grading_preset=preset,
+                subject_id=subject_id
+            ).order_by('-min_score')
+            
+            return Response({
+                'gradings': [{
+                    'id': g.id,
+                    'min_score': float(g.min_score),
+                    'max_score': float(g.max_score),
+                    'grade': g.grade,
+                    'remarks': g.remarks,
+                } for g in gradings]
+            })
+        except GradingPreset.DoesNotExist:
+            return Response({'error': 'Preset not found'}, status=404)
+
+
+class SubjectGradingCreateView(APIView):
+    """Add grading range for a subject."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id, preset_id, subject_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+        
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            grading = SubjectGrading.objects.create(
+                grading_preset=preset,
+                subject_id=subject_id,
+                min_score=request.data.get('min_score'),
+                max_score=request.data.get('max_score'),
+                grade=request.data.get('grade'),
+                remarks=request.data.get('remarks', ''),
+            )
+            
+            return Response({
+                'success': True,
+                'grading': {
+                    'id': grading.id,
+                    'min_score': float(grading.min_score),
+                    'max_score': float(grading.max_score),
+                    'grade': grading.grade,
+                    'remarks': grading.remarks,
+                }
+            }, status=201)
+        except GradingPreset.DoesNotExist:
+            return Response({'error': 'Preset not found'}, status=404)
+
+
+class SubjectGradingDetailView(APIView):
+    """Update or delete a grading range."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, curriculum_id, preset_id, subject_id, grading_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+        
+        try:
+            grading = SubjectGrading.objects.get(
+                id=grading_id,
+                grading_preset_id=preset_id,
+                subject_id=subject_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+            
+            if 'min_score' in request.data:
+                grading.min_score = request.data['min_score']
+            if 'max_score' in request.data:
+                grading.max_score = request.data['max_score']
+            if 'grade' in request.data:
+                grading.grade = request.data['grade']
+            if 'remarks' in request.data:
+                grading.remarks = request.data['remarks']
+            
+            grading.save()
+            
+            return Response({
+                'success': True,
+                'grading': {
+                    'id': grading.id,
+                    'min_score': float(grading.min_score),
+                    'max_score': float(grading.max_score),
+                    'grade': grading.grade,
+                    'remarks': grading.remarks,
+                }
+            })
+        except SubjectGrading.DoesNotExist:
+            return Response({'error': 'Grading not found'}, status=404)
+    
+    def delete(self, request, curriculum_id, preset_id, subject_id, grading_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+        
+        try:
+            grading = SubjectGrading.objects.get(
+                id=grading_id,
+                grading_preset_id=preset_id,
+                subject_id=subject_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+            grading.delete()
+            return Response({'success': True})
+        except SubjectGrading.DoesNotExist:
+            return Response({'error': 'Grading not found'}, status=404)

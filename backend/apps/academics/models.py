@@ -548,3 +548,54 @@ class AssessmentType(models.Model):
                 else:
                     self.abbreviation = self.name[:10].upper()
             super().save(*args, **kwargs)
+            
+class SubjectGrading(models.Model):
+    """
+    Grading ranges for a subject in a grading preset.
+    Example: English in CLASS 8 preset has grades A (79.50-100), B+ (69.50-79.40), etc.
+    """
+    grading_preset = models.ForeignKey(
+        GradingPreset,
+        on_delete=models.CASCADE,
+        related_name='subject_gradings'
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE,
+        related_name='subject_gradings'
+    )
+    
+    # Grading ranges
+    min_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text='Minimum score for this grade'
+    )
+    max_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text='Maximum score for this grade'
+    )
+    grade = models.CharField(
+        max_length=10,
+        help_text='Grade letter (A, B+, C, etc.)'
+    )
+    remarks = models.CharField(
+        max_length=100,
+        help_text='Remarks for this grade (EXCELLENT, GOOD, etc.)'
+    )
+    
+    # Status
+    is_complete = models.BooleanField(default=False)
+    
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'subject_gradings'
+        ordering = ['grading_preset', 'subject', '-min_score']
+        unique_together = ['grading_preset', 'subject', 'grade']
+    
+    def __str__(self):
+        return f"{self.subject.name} - {self.grade} ({self.min_score}-{self.max_score})"

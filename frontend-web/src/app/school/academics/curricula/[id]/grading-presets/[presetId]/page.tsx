@@ -242,35 +242,47 @@ export default function GradingPresetDetailPage() {
         )}
 
         {/* Subject List */}
-        {preset.preset_subjects.length === 0 ? (
-          <div className="text-center py-8 text-gray-500">
-            No subjects added yet. Click "Add Subject" to get started.
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {preset.preset_subjects.map((ps: PresetSubject) => (
-              <div
-                key={ps.id}
-                className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
-              >
-                <div>
-                  <p className="font-semibold text-gray-900">{ps.subject_name}</p>
-                  <p className="text-sm text-gray-600">
-                    {ps.subject_code} • Priority: {ps.priority}
-                  </p>
-                </div>
-                <Button
-                  onClick={() => handleRemoveSubject(ps.subject)}
-                  variant="outline"
-                  size="sm"
-                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              </div>
-            ))}
-          </div>
-        )}
+				{preset.preset_subjects.length === 0 ? (
+					<div className="text-center py-8 text-gray-500">
+						No subjects added yet. Click "Add Subject" to get started.
+					</div>
+				) : (
+					<div className="space-y-2">
+						{preset.preset_subjects.map((ps: PresetSubject) => (
+							<div
+								key={ps.id}
+								className="flex items-center justify-between p-4 bg-gray-50 rounded-lg hover:bg-gray-100 transition-colors"
+							>
+								<div>
+									<p className="font-semibold text-gray-900">{ps.subject_name}</p>
+									<p className="text-sm text-gray-600">
+										{ps.subject_code} • Priority: {ps.priority}
+									</p>
+								</div>
+								<div className="flex gap-2">
+									<Button
+										onClick={() => router.push(
+											`/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${ps.subject}/grading`
+										)}
+										variant="outline"
+										size="sm"
+										className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+									>
+										View Grading
+									</Button>
+									<Button
+										onClick={() => handleRemoveSubject(ps.subject)}
+										variant="outline"
+										size="sm"
+										className="text-red-600 hover:text-red-700 hover:bg-red-50"
+									>
+										<Trash2 className="w-4 h-4" />
+									</Button>
+								</div>
+							</div>
+						))}
+					</div>
+				)}
       </div>
 
       {/* Mean Grade Configuration */}

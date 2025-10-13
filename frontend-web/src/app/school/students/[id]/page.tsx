@@ -666,17 +666,152 @@ function StatementTab({ studentId }: { studentId: string }) {
 }
 
 function AbsenceTab({ studentId }: { studentId: string }) {
+  const [attendance, setAttendance] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchAttendance();
+  }, [studentId]);
+
+  const fetchAttendance = async () => {
+    try {
+      const data = await api.get<any>(`/api/school/attendance/students/${studentId}/history`);
+      setAttendance(data);
+    } catch (error) {
+      console.error('Failed to load attendance');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="text-center py-12">
+        <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+        <p className="text-gray-600">Loading attendance...</p>
+      </div>
+    );
+  }
+
+  if (!attendance) {
+    return (
+      <div className="text-center py-12">
+        <Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+        <h3 className="text-xl font-bold text-gray-900 mb-2">No Attendance Records</h3>
+        <p className="text-gray-600">No attendance data available for this student.</p>
+      </div>
+    );
+  }
+
   return (
-    <div className="text-center py-12">
-      <Calendar className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-      <h3 className="text-xl font-bold text-gray-900 mb-2">Attendance Records</h3>
-      <p className="text-gray-600 mb-6">
-        Student attendance records will be available once the Attendance module is implemented.
-      </p>
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
-        <p className="text-sm text-blue-800">
-          <strong>Coming Soon:</strong> Track daily attendance, absences, late arrivals, and generate attendance reports.
-        </p>
+    <div className="space-y-6">
+      {/* Statistics */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="text-center p-4 bg-gray-50 rounded-lg">
+          <p className="text-3xl font-bold text-gray-900">{attendance.statistics.total_days}</p>
+          <p className="text-sm text-gray-600 mt-1">Total Days</p>
+        </div>
+        <div className="text-center p-4 bg-green-50 rounded-lg">
+          <p className="text-3xl font-bold text-green-600">{attendance.statistics.present_days}</p>
+          <p className="text-sm text-green-600 mt-1">Present</p>
+        </div>
+        <div className="text-center p-4 bg-red-50 rounded-lg">
+          <p className="text-3xl font-bold text-red-600">{attendance.statistics.absent_days}</p>
+          <p className="text-sm text-red-600 mt-1">Absent</p>
+        </div>
+        <div className="text-center p-4 bg-yellow-50 rounded-lg">
+          <p className="text-3xl font-bold text-yellow-600">{attendance.statistics.late_days}</p>
+          <p className="text-sm text-yellow-600 mt-1">Late</p>
+        </div>
+        <div className="text-center p-4 bg-blue-50 rounded-lg">
+          <p className="text-3xl font-bold text-blue-600">{attendance.statistics.attendance_rate}%</p>
+          <p className="text-sm text-blue-600 mt-1">Rate</p>
+        </div>
+      </div>
+
+      {/* Attendance Rate Progress */}
+      <div className="bg-white rounded-xl p-6 border border-gray-200">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-sm font-medium text-gray-700">Overall Attendance Rate</span>
+          <span className="text-sm font-bold text-gray-900">{attendance.statistics.attendance_rate}%</span>
+        </div>
+        <div className="w-full bg-gray-200 rounded-full h-3">
+          <div
+            className={`h-3 rounded-full ${
+              attendance.statistics.attendance_rate >= 90
+                ? 'bg-green-500'
+                : attendance.statistics.attendance_rate >= 75
+                ? 'bg-yellow-500'
+                : 'bg-red-500'
+            }`}
+            style={{ width: `${attendance.statistics.attendance_rate}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Recent Records */}
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="p-6 border-b border-gray-200">
+          <h3 className="text-lg font-bold text-gray-900">Recent Attendance (Last 30 Days)</h3>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
+                  Date
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
+                  Classroom
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
+                  Status
+                </th>
+                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
+                  Remarks
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-200">
+              {attendance.records.length === 0 ? (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-center text-gray-500">
+                    No attendance records yet
+                  </td>
+                </tr>
+              ) : (
+                attendance.records.map((record: any) => (
+                  <tr key={record.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 text-sm text-gray-900">
+                      {new Date(record.session.date).toLocaleDateString()}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {record.session.classroom.name}
+                    </td>
+                    <td className="px-6 py-4">
+                      <span
+                        className={`px-2 py-1 rounded text-xs font-medium capitalize ${
+                          record.status === 'present'
+                            ? 'bg-green-100 text-green-700'
+                            : record.status === 'absent'
+                            ? 'bg-red-100 text-red-700'
+                            : record.status === 'late'
+                            ? 'bg-yellow-100 text-yellow-700'
+                            : 'bg-blue-100 text-blue-700'
+                        }`}
+                      >
+                        {record.status}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600">
+                      {record.remarks || '-'}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

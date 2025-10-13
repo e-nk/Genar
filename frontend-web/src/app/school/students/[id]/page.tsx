@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   ArrowLeft, Edit, User, DollarSign, Calendar, BookOpen,
-  AlertTriangle, Users, Plus, Link as LinkIcon, Unlink, Trash2
+  AlertTriangle, Users, Plus, Link as LinkIcon, Unlink, Trash2,
+	X
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { Label } from '@/components/ui/label';
 
 interface Student {
   id: number;
@@ -282,8 +284,69 @@ export default function StudentDetailPage() {
 }
 
 // ===== TAB COMPONENTS =====
-
 function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () => void }) {
+  const [showLinkModal, setShowLinkModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [parents, setParents] = useState<any[]>([]);
+  const [linkedParents, setLinkedParents] = useState<any[]>([]);
+  const [loadingParents, setLoadingParents] = useState(false);
+  const router = useRouter();
+
+  useEffect(() => {
+    fetchLinkedParents();
+  }, [student.id]);
+
+  const fetchLinkedParents = async () => {
+    try {
+      const data = await api.get<{ parents: any[] }>(
+        `/api/school/parents/students/${student.id}/parents`
+      );
+      setLinkedParents(data.parents);
+    } catch (error) {
+      console.error('Failed to load parents');
+    }
+  };
+
+  const fetchAvailableParents = async () => {
+    setLoadingParents(true);
+    try {
+      const data = await api.get<{ parents: any[] }>('/api/school/parents');
+      setParents(data.parents);
+    } catch (error) {
+      toast.error('Failed to load parents');
+    } finally {
+      setLoadingParents(false);
+    }
+  };
+
+  const handleLinkParent = async (parentId: number, relationship: string) => {
+    try {
+      await api.post(`/api/school/parents/students/${student.id}/parents/link`, {
+        parent_id: parentId,
+        relationship,
+      });
+      toast.success('Parent linked successfully');
+      setShowLinkModal(false);
+      fetchLinkedParents();
+      onRefresh();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to link parent');
+    }
+  };
+
+  const handleUnlinkParent = async (linkId: number) => {
+    if (!confirm('Are you sure you want to unlink this parent?')) return;
+
+    try {
+      await api.delete(`/api/school/parents/students/${student.id}/parents/${linkId}/unlink`);
+      toast.success('Parent unlinked successfully');
+      fetchLinkedParents();
+      onRefresh();
+    } catch (error) {
+      toast.error('Failed to unlink parent');
+    }
+  };
+
   return (
     <div className="space-y-8">
       {/* Student Details */}
@@ -399,36 +462,58 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-lg font-bold text-gray-900">Parents / Guardians</h3>
           <div className="flex gap-2">
-            <Button variant="outline" size="sm">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push('/school/people/parents/create')}
+            >
               <Plus className="w-4 h-4 mr-2" />
-              Add Parent
+              Add New Parent
             </Button>
-            <Button variant="outline" size="sm">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                fetchAvailableParents();
+                setShowLinkModal(true);
+              }}
+            >
               <LinkIcon className="w-4 h-4 mr-2" />
               Link Existing
             </Button>
           </div>
         </div>
 
-        {student.parents && student.parents.length > 0 ? (
+        {linkedParents && linkedParents.length > 0 ? (
           <div className="space-y-3">
-            {student.parents.map((parent: any) => (
+            {linkedParents.map((link: any) => (
               <div
-                key={parent.id}
+                key={link.id}
                 className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-full bg-gradient-to-br from-green-500 to-teal-600 flex items-center justify-center text-white font-semibold">
-                    {parent.first_name[0]}{parent.last_name[0]}
+                    {link.parent_name.split(' ').map((n: string) => n[0]).join('')}
                   </div>
                   <div>
-                    <p className="font-medium text-gray-900">
-                      {parent.first_name} {parent.last_name}
-                    </p>
-                    <p className="text-sm text-gray-600">{parent.relationship}</p>
+                    <p className="font-medium text-gray-900">{link.parent_name}</p>
+                    <div className="flex items-center gap-3 text-sm text-gray-600">
+                      <span className="capitalize">{link.relationship}</span>
+                      {link.parent_phone && (
+                        <>
+                          <span>•</span>
+                          <span>{link.parent_phone}</span>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
-                <Button variant="outline" size="sm" className="text-red-600 hover:text-red-700">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700"
+                  onClick={() => handleUnlinkParent(link.id)}
+                >
                   <Unlink className="w-4 h-4" />
                 </Button>
               </div>
@@ -439,17 +524,125 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
             <Users className="w-12 h-12 text-gray-300 mx-auto mb-3" />
             <p className="text-gray-600 mb-4">No parents linked yet</p>
             <div className="flex gap-2 justify-center">
-              <Button variant="outline" size="sm">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => router.push('/school/people/parents/create')}
+              >
                 <Plus className="w-4 h-4 mr-2" />
                 Add New Parent
               </Button>
-              <Button variant="outline" size="sm">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  fetchAvailableParents();
+                  setShowLinkModal(true);
+                }}
+              >
                 <LinkIcon className="w-4 h-4 mr-2" />
                 Link Existing Parent
               </Button>
             </div>
           </div>
         )}
+      </div>
+
+      {/* Link Parent Modal */}
+      {showLinkModal && (
+        <LinkParentModal
+          parents={parents}
+          loading={loadingParents}
+          onLink={handleLinkParent}
+          onClose={() => setShowLinkModal(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+// Link Parent Modal Component
+function LinkParentModal({
+  parents,
+  loading,
+  onLink,
+  onClose,
+}: {
+  parents: any[];
+  loading: boolean;
+  onLink: (parentId: number, relationship: string) => void;
+  onClose: () => void;
+}) {
+  const [selectedParent, setSelectedParent] = useState('');
+  const [relationship, setRelationship] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedParent && relationship) {
+      onLink(parseInt(selectedParent), relationship);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl max-w-md w-full p-6">
+        <div className="flex items-center justify-between mb-6">
+          <h3 className="text-xl font-bold text-gray-900">Link Existing Parent</h3>
+          <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <Label htmlFor="parent">Select Parent *</Label>
+            <select
+              id="parent"
+              value={selectedParent}
+              onChange={(e) => setSelectedParent(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required
+              disabled={loading}
+            >
+              <option value="">Choose parent...</option>
+              {parents.map((parent) => (
+                <option key={parent.id} value={parent.id}>
+                  {parent.full_name} ({parent.phone_number})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <Label htmlFor="relationship">Relationship *</Label>
+            <select
+              id="relationship"
+              value={relationship}
+              onChange={(e) => setRelationship(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              required
+            >
+              <option value="">Select relationship...</option>
+              <option value="father">Father</option>
+              <option value="mother">Mother</option>
+              <option value="guardian">Guardian</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+
+          <div className="flex gap-3 justify-end pt-4">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={loading || !selectedParent || !relationship}
+              className="bg-school-primary-blue hover:bg-school-primary-violet"
+            >
+              Link Parent
+            </Button>
+          </div>
+        </form>
       </div>
     </div>
   );

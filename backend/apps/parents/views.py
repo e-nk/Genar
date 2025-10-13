@@ -2,6 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from django.core.cache import cache
 import logging
 
 from .models import Parent, StudentParent
@@ -14,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class ParentListView(APIView):
-    """List all parents."""
+    """List all parents with caching."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
@@ -26,12 +27,27 @@ class ParentListView(APIView):
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
         
+        # Build cache key
+        search = request.query_params.get('search', '')
+        cache_key = f'parents_list_{branch.id}_{search}'
+        
+        # Try cache first
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            logger.info(f"✅ Cache HIT for parents list: {cache_key}")
+            return Response(cached_data)
+        
+        logger.info(f"❌ Cache MISS for parents list: {cache_key}")
+        
+        # Optimize query
         parents = Parent.objects.filter(branch=branch).prefetch_related(
             'parent_students'
+        ).only(
+            'id', 'first_name', 'middle_name', 'last_name', 'gender',
+            'email', 'phone_number', 'occupation', 'profile_picture', 'branch'
         )
         
-        # Apply filters
-        search = request.query_params.get('search')
+        # Apply search filter
         if search:
             parents = parents.filter(
                 first_name__icontains=search
@@ -43,10 +59,15 @@ class ParentListView(APIView):
         
         serializer = ParentSerializer(parents, many=True)
         
-        return Response({
+        response_data = {
             'parents': serializer.data,
             'count': parents.count()
-        })
+        }
+        
+        # Cache for 2 minutes
+        cache.set(cache_key, response_data, timeout=120)
+        
+        return Response(response_data)
 
 
 class ParentCreateView(APIView):
@@ -75,6 +96,9 @@ class ParentCreateView(APIView):
         if serializer.is_valid():
             parent = serializer.save()
             
+            # Invalidate cache
+            cache.delete_pattern(f'parents_list_{branch.id}_*')
+            
             return Response({
                 'success': True,
                 'message': 'Parent added successfully',
@@ -89,13 +113,34 @@ class ParentDetailView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, parent_id):
-        """Get parent details."""
+        """Get parent details with caching."""
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        cache_key = f'parent_detail_{branch.id}_{parent_id}'
+        
+        # Try cache first
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            logger.info(f"✅ Cache HIT for parent detail: {cache_key}")
+            return Response(cached_data)
+        
+        logger.info(f"❌ Cache MISS for parent detail: {cache_key}")
+        
         try:
             parent = Parent.objects.prefetch_related(
-                'parent_students__student'
-            ).get(id=parent_id, branch=request.active_branch)
+                'parent_students__student__current_class'
+            ).get(id=parent_id, branch=branch)
             
             serializer = ParentDetailSerializer(parent)
+            
+            # Cache for 5 minutes
+            cache.set(cache_key, serializer.data, timeout=300)
+            
             return Response(serializer.data)
             
         except Parent.DoesNotExist:
@@ -110,16 +155,23 @@ class ParentDetailView(APIView):
                 'error': 'Only school admins can update parents'
             }, status=status.HTTP_403_FORBIDDEN)
         
+        branch = getattr(request, 'active_branch', None)
+        
         try:
             parent = Parent.objects.get(
                 id=parent_id,
-                branch=request.active_branch
+                branch=branch
             )
             
             serializer = ParentSerializer(parent, data=request.data, partial=True)
             
             if serializer.is_valid():
                 parent = serializer.save()
+                
+                # Invalidate caches
+                cache.delete(f'parent_detail_{branch.id}_{parent_id}')
+                cache.delete_pattern(f'parents_list_{branch.id}_*')
+                
                 return Response({
                     'success': True,
                     'message': 'Parent updated successfully',
@@ -140,10 +192,12 @@ class ParentDetailView(APIView):
                 'error': 'Only school admins can delete parents'
             }, status=status.HTTP_403_FORBIDDEN)
         
+        branch = getattr(request, 'active_branch', None)
+        
         try:
             parent = Parent.objects.get(
                 id=parent_id,
-                branch=request.active_branch
+                branch=branch
             )
             
             # Check if parent has linked children
@@ -153,6 +207,10 @@ class ParentDetailView(APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
             
             parent.delete()
+            
+            # Invalidate caches
+            cache.delete(f'parent_detail_{branch.id}_{parent_id}')
+            cache.delete_pattern(f'parents_list_{branch.id}_*')
             
             return Response({
                 'success': True,

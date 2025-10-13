@@ -53,6 +53,7 @@ TENANT_APPS = [
     'apps.discipline',
     'apps.communication',
     'apps.settings',
+    'apps.attendance',
 ]
 
 INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in SHARED_APPS]

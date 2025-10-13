@@ -73,7 +73,14 @@ class Student(models.Model):
     )
     
     # Identification
-    unique_personal_id = models.CharField(max_length=50, unique=True, blank=True)
+    unique_personal_id = models.CharField(
+				max_length=50,
+				unique=True,
+				blank=True,
+				null=True,
+				default=None,
+				help_text='National ID, Passport, Birth Certificate, etc.'
+		)
     
     # Status
     status = models.CharField(

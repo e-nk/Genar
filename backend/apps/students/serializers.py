@@ -28,6 +28,12 @@ class StudentSerializer(serializers.ModelSerializer):
         ).exists():
             raise serializers.ValidationError('A student with this admission number already exists.')
         return value
+    
+    def validate_unique_personal_id(self, value):
+        """Convert empty string to None for unique constraint."""
+        if value == '':
+            return None
+        return value
 
 
 class StudentDetailSerializer(StudentSerializer):

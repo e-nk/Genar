@@ -93,7 +93,7 @@ export default function ParentsPage() {
           </p>
         </div>
         <Button
-          onClick={() => router.push('/school/people/parents/create')}
+          onClick={() => router.push('/school/parents/create')}
           className="bg-school-primary-blue hover:bg-school-primary-violet"
         >
           <Plus className="w-5 h-5 mr-2" />
@@ -135,7 +135,7 @@ export default function ParentsPage() {
           </p>
           {!searchQuery && (
             <Button
-              onClick={() => router.push('/school/people/parents/create')}
+              onClick={() => router.push('/school/parents/create')}
               className="bg-school-primary-blue hover:bg-school-primary-violet"
             >
               <Plus className="w-5 h-5 mr-2" />
@@ -210,7 +210,7 @@ export default function ParentsPage() {
                     <td className="px-6 py-4 text-right">
                       <div className="flex gap-2 justify-end">
                         <Button
-                          onClick={() => router.push(`/school/people/parents/${parent.id}`)}
+                          onClick={() => router.push(`/school/parents/${parent.id}`)}
                           variant="outline"
                           size="sm"
                         >

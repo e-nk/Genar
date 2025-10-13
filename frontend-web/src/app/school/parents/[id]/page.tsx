@@ -134,7 +134,7 @@ export default function ParentDetailPage() {
 
           <Button
             variant="outline"
-            onClick={() => router.push(`/school/people/parents/${parentId}/edit`)}
+            onClick={() => router.push(`/school/parents/${parentId}/edit`)}
           >
             <Edit className="w-4 h-4 mr-2" />
             Edit

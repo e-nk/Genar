@@ -465,7 +465,7 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
             <Button
               variant="outline"
               size="sm"
-              onClick={() => router.push('/school/people/parents/create')}
+              onClick={() => router.push('/school/parents/create')}
             >
               <Plus className="w-4 h-4 mr-2" />
               Add New Parent
@@ -527,7 +527,7 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => router.push('/school/people/parents/create')}
+                onClick={() => router.push('/school/parents/create')}
               >
                 <Plus className="w-4 h-4 mr-2" />
                 Add New Parent

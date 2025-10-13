@@ -61,7 +61,7 @@ export default function EditParentPage() {
     try {
       await api.patch(`/api/school/parents/${parentId}`, formData);
       toast.success('Parent updated successfully');
-      router.push(`/school/people/parents/${parentId}`);
+      router.push(`/school/parents/${parentId}`);
     } catch (error: any) {
       toast.error(error.message || 'Failed to update parent');
     } finally {

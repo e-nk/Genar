@@ -2,7 +2,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Q, Prefetch
+from django.db.models import Q
 from django.core.cache import cache
 import logging
 
@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 
 class StudentListView(APIView):
-    """List all students with filtering and caching."""
+    """List all students with filtering."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
@@ -26,23 +26,20 @@ class StudentListView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         
         # Build cache key based on filters
-        cache_key = f'students_list_{branch.id}_{request.GET.urlencode()}'
+        filters_str = request.GET.urlencode()
+        cache_key = f'students_list_{branch.id}_{filters_str}'
         
         # Try to get from cache first
         cached_data = cache.get(cache_key)
         if cached_data:
-            logger.info(f"✅ Cache HIT for students list: {cache_key}")
+            logger.info(f"✅ Cache HIT for students list")
             return Response(cached_data)
         
-        logger.info(f"❌ Cache MISS for students list: {cache_key}")
+        logger.info(f"❌ Cache MISS for students list")
         
-        # Optimize query with select_related and only needed fields
+        # Optimize query with select_related
         students = Student.objects.filter(branch=branch).select_related(
             'current_class', 'branch'
-        ).only(
-            'id', 'first_name', 'middle_name', 'last_name', 'gender',
-            'admission_number', 'status', 'mode_of_learning', 'account_balance',
-            'profile_picture', 'current_class__name', 'branch__name'
         )
         
         # Apply filters
@@ -112,8 +109,8 @@ class StudentCreateView(APIView):
         if serializer.is_valid():
             student = serializer.save()
             
-            # Invalidate students list cache
-            cache.delete_pattern(f'students_list_{branch.id}_*')
+            # Simple cache invalidation - clear the main list cache
+            cache.delete(f'students_list_{branch.id}_')
             
             return Response({
                 'success': True,
@@ -129,7 +126,7 @@ class StudentDetailView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, student_id):
-        """Get student details with caching."""
+        """Get student details."""
         branch = getattr(request, 'active_branch', None)
         
         if not branch:
@@ -142,10 +139,10 @@ class StudentDetailView(APIView):
         # Try cache first
         cached_data = cache.get(cache_key)
         if cached_data:
-            logger.info(f"✅ Cache HIT for student detail: {cache_key}")
+            logger.info(f"✅ Cache HIT for student detail")
             return Response(cached_data)
         
-        logger.info(f"❌ Cache MISS for student detail: {cache_key}")
+        logger.info(f"❌ Cache MISS for student detail")
         
         try:
             student = Student.objects.select_related(
@@ -188,7 +185,7 @@ class StudentDetailView(APIView):
                 
                 # Invalidate caches
                 cache.delete(f'student_detail_{branch.id}_{student_id}')
-                cache.delete_pattern(f'students_list_{branch.id}_*')
+                cache.delete(f'students_list_{branch.id}_')
                 
                 return Response({
                     'success': True,
@@ -224,7 +221,7 @@ class StudentDetailView(APIView):
             
             # Invalidate caches
             cache.delete(f'student_detail_{branch.id}_{student_id}')
-            cache.delete_pattern(f'students_list_{branch.id}_*')
+            cache.delete(f'students_list_{branch.id}_')
             
             return Response({
                 'success': True,

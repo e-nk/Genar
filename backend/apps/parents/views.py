@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 class ParentListView(APIView):
-    """List all parents with caching."""
+    """List all parents."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
@@ -34,20 +34,16 @@ class ParentListView(APIView):
         # Try cache first
         cached_data = cache.get(cache_key)
         if cached_data:
-            logger.info(f"✅ Cache HIT for parents list: {cache_key}")
+            logger.info(f"✅ Cache HIT for parents list")
             return Response(cached_data)
         
-        logger.info(f"❌ Cache MISS for parents list: {cache_key}")
+        logger.info(f"❌ Cache MISS for parents list")
         
-        # Optimize query
         parents = Parent.objects.filter(branch=branch).prefetch_related(
             'parent_students'
-        ).only(
-            'id', 'first_name', 'middle_name', 'last_name', 'gender',
-            'email', 'phone_number', 'occupation', 'profile_picture', 'branch'
         )
         
-        # Apply search filter
+        # Apply filters
         if search:
             parents = parents.filter(
                 first_name__icontains=search
@@ -68,7 +64,6 @@ class ParentListView(APIView):
         cache.set(cache_key, response_data, timeout=120)
         
         return Response(response_data)
-
 
 class ParentCreateView(APIView):
     """Create new parent."""
@@ -96,8 +91,8 @@ class ParentCreateView(APIView):
         if serializer.is_valid():
             parent = serializer.save()
             
-            # Invalidate cache
-            cache.delete_pattern(f'parents_list_{branch.id}_*')
+            # Simple cache invalidation
+            cache.delete(f'parents_list_{branch.id}_')
             
             return Response({
                 'success': True,
@@ -107,13 +102,12 @@ class ParentCreateView(APIView):
         
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-
 class ParentDetailView(APIView):
     """Get, update, or delete a parent."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request, parent_id):
-        """Get parent details with caching."""
+        """Get parent details."""
         branch = getattr(request, 'active_branch', None)
         
         if not branch:
@@ -126,10 +120,10 @@ class ParentDetailView(APIView):
         # Try cache first
         cached_data = cache.get(cache_key)
         if cached_data:
-            logger.info(f"✅ Cache HIT for parent detail: {cache_key}")
+            logger.info(f"✅ Cache HIT for parent detail")
             return Response(cached_data)
         
-        logger.info(f"❌ Cache MISS for parent detail: {cache_key}")
+        logger.info(f"❌ Cache MISS for parent detail")
         
         try:
             parent = Parent.objects.prefetch_related(
@@ -170,7 +164,7 @@ class ParentDetailView(APIView):
                 
                 # Invalidate caches
                 cache.delete(f'parent_detail_{branch.id}_{parent_id}')
-                cache.delete_pattern(f'parents_list_{branch.id}_*')
+                cache.delete(f'parents_list_{branch.id}_')
                 
                 return Response({
                     'success': True,
@@ -210,7 +204,7 @@ class ParentDetailView(APIView):
             
             # Invalidate caches
             cache.delete(f'parent_detail_{branch.id}_{parent_id}')
-            cache.delete_pattern(f'parents_list_{branch.id}_*')
+            cache.delete(f'parents_list_{branch.id}_')
             
             return Response({
                 'success': True,

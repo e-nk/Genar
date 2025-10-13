@@ -1,33 +1,27 @@
 from rest_framework import serializers
 from .models import Parent, StudentParent
 from apps.students.models import Student
-from apps.students.serializers import StudentSerializer
-from apps.parents.serializers import ParentSerializer
 
-class ParentDetailSerializer(ParentSerializer):
-    """Detailed parent serializer with linked children."""
-    children = serializers.SerializerMethodField()
+
+class ParentSerializer(serializers.ModelSerializer):
+    """Serializer for parents."""
+    full_name = serializers.CharField(read_only=True)
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    children_count = serializers.SerializerMethodField()
     
-    class Meta(ParentSerializer.Meta):
-        fields = ParentSerializer.Meta.fields + ['children']
+    class Meta:
+        model = Parent
+        fields = [
+            'id', 'branch', 'branch_name', 'first_name', 'middle_name', 'last_name',
+            'full_name', 'gender', 'email', 'phone_number', 'alternative_phone',
+            'address', 'occupation', 'profile_picture', 'children_count',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'full_name', 'children_count', 'created_at', 'updated_at']
     
-    def get_children(self, obj):
-        """Get all linked children."""
-        relationships = obj.parent_students.select_related(
-            'student',
-            'student__current_class',
-            'student__branch'
-        ).all()
-        
-        return [{
-            'id': rel.id,
-            'student_id': rel.student.id,
-            'student_name': rel.student.full_name,
-            'admission_number': rel.student.admission_number,
-            'classroom_name': rel.student.current_class.name if rel.student.current_class else None,
-            'relationship': rel.relationship,
-            'status': rel.student.status,
-        } for rel in relationships]
+    def get_children_count(self, obj):
+        """Get number of linked children."""
+        return obj.parent_students.count()
 
 
 class StudentParentSerializer(serializers.ModelSerializer):
@@ -57,13 +51,18 @@ class ParentDetailSerializer(ParentSerializer):
     
     def get_children(self, obj):
         """Get all linked children."""
-        relationships = obj.parent_students.select_related('student').all()
+        relationships = obj.parent_students.select_related(
+            'student',
+            'student__current_class',
+            'student__branch'
+        ).all()
+        
         return [{
             'id': rel.id,
             'student_id': rel.student.id,
             'student_name': rel.student.full_name,
             'admission_number': rel.student.admission_number,
-            'classroom_name': rel.student.classroom_name,
+            'classroom_name': rel.student.current_class.name if rel.student.current_class else None,
             'relationship': rel.relationship,
             'status': rel.student.status,
         } for rel in relationships]

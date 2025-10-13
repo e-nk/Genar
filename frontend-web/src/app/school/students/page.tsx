@@ -113,15 +113,68 @@ export default function StudentsPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading students...</p>
-        </div>
-      </div>
-    );
-  }
+		return (
+			<div className="space-y-6">
+				{/* Header */}
+				<div className="flex items-center justify-between">
+					<div>
+						<h1 className="text-3xl font-bold text-gray-900 mb-2">Students</h1>
+						<p className="text-gray-600">Loading students...</p>
+					</div>
+				</div>
+
+				{/* Search & Filters skeleton */}
+				<div className="bg-white rounded-xl border border-gray-200 p-4 animate-pulse">
+					<div className="h-10 bg-gray-200 rounded" />
+				</div>
+
+				{/* Students List Skeleton */}
+				<StudentListSkeleton />
+			</div>
+		);
+	}
+
+	function StudentListSkeleton() {
+		return (
+			<div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+				<div className="overflow-x-auto">
+					<table className="w-full">
+						<thead className="bg-gray-50 border-b border-gray-200">
+							<tr>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Student</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Admission No.</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Gender</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Classroom</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Mode</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Balance</th>
+								<th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Status</th>
+								<th className="px-6 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Action</th>
+							</tr>
+						</thead>
+						<tbody className="divide-y divide-gray-200">
+							{[1, 2, 3, 4, 5].map((i) => (
+								<tr key={i} className="animate-pulse">
+									<td className="px-6 py-4">
+										<div className="flex items-center gap-3">
+											<div className="w-10 h-10 rounded-full bg-gray-200" />
+											<div className="h-4 bg-gray-200 rounded w-32" />
+										</div>
+									</td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-24" /></td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-16" /></td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-20" /></td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-16" /></td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-20" /></td>
+									<td className="px-6 py-4"><div className="h-4 bg-gray-200 rounded w-16" /></td>
+									<td className="px-6 py-4 text-right"><div className="h-8 bg-gray-200 rounded w-16 ml-auto" /></td>
+								</tr>
+							))}
+						</tbody>
+					</table>
+				</div>
+			</div>
+		);
+	}
 
   return (
     <div className="space-y-6">

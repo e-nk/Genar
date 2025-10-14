@@ -57,9 +57,9 @@ const sidebarMenus: Record<string, MenuSection> = {
       { label: 'Classrooms', href: '/school/academics/classrooms' },
       { label: 'Attendance', href: '/school/academics/attendance' },
       // Added a few more for the old structure's paths to be accessible
-      { label: 'Classes', href: '/school/academics/classes' },
-      { label: 'Subjects', href: '/school/academics/subjects' },
-      { label: 'Terms', href: '/school/academics/terms' },
+      // { label: 'Classes', href: '/school/academics/classes' },
+      // { label: 'Subjects', href: '/school/academics/subjects' },
+      // { label: 'Terms', href: '/school/academics/terms' },
     ],
   },
   people: {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check, X, Clock, UserCheck } from 'lucide-react';
+import { ArrowLeft, Check, X, Clock, UserCheck, AlertCircle } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -21,6 +21,7 @@ interface AttendanceRecord {
   admission_number: string;
   status: string;
   remarks: string;
+	showRemarks?: boolean;
 }
 
 export default function TakeAttendancePage() {
@@ -326,7 +327,27 @@ export default function TakeAttendancePage() {
                           >
                             <Clock className="w-5 h-5" />
                           </button>
+													<button
+														onClick={() => updateStatus(record.student, 'excused')}
+														className={`p-2 rounded-lg transition-colors ${
+															record.status === 'excused'
+																? 'bg-blue-600 text-white'
+																: 'bg-gray-100 text-gray-600 hover:bg-blue-100 hover:text-blue-600'
+														}`}
+														title="Excused"
+													>
+														<AlertCircle className="w-5 h-5" />
+													</button>
                         </div>
+												 {record.showRemarks && (
+													<input
+														type="text"
+														value={record.remarks}
+														onChange={(e) => updateStatus(record.student, e.target.value)}
+														placeholder="Add remarks (optional)"
+														className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+													/>
+												)}
                       </td>
                     </tr>
                   ))}

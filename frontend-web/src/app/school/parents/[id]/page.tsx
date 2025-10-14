@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, Edit, Phone, Mail, MapPin, Briefcase, Users, User } from 'lucide-react';
+import { ArrowLeft, Edit, Phone, Mail, MapPin, Briefcase, Users, User, DollarSign } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -32,6 +32,7 @@ interface Parent {
   profile_picture: string | null;
   children_count: number;
   children: Child[];
+	total_children_balance: number;
 }
 
 export default function ParentDetailPage() {
@@ -206,6 +207,46 @@ export default function ParentDetailPage() {
           )}
         </div>
       </div>
+
+			{/* Financial Overview */}
+			<div className="bg-white rounded-xl p-6 border border-gray-200">
+				<h2 className="text-xl font-bold text-gray-900 mb-6">Financial Overview</h2>
+
+				<div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+					<div>
+						<p className="text-sm text-gray-600 mb-1">Total Children Account Balance</p>
+						<p className={`text-2xl font-bold ${
+							parent.total_children_balance < 0 ? 'text-red-600' : 'text-green-600'
+						}`}>
+							KES {Math.abs(parent.total_children_balance).toLocaleString()}
+						</p>
+						{parent.total_children_balance < 0 && (
+							<p className="text-sm text-red-600 mt-1">Outstanding Balance</p>
+						)}
+					</div>
+					<div className="p-3 bg-blue-100 rounded-lg">
+						<DollarSign className="w-8 h-8 text-blue-600" />
+					</div>
+				</div>
+
+				{/* Individual Children Balances */}
+				{parent.children && parent.children.length > 0 && (
+					<div className="mt-4 space-y-2">
+						<p className="text-sm font-medium text-gray-700 mb-2">Individual Balances:</p>
+						{parent.children.map((child: any) => (
+							<div key={child.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+								<p className="text-sm text-gray-900">{child.student_name}</p>
+								<p className={`text-sm font-medium ${
+									child.account_balance < 0 ? 'text-red-600' : 'text-green-600'
+								}`}>
+									KES {Math.abs(child.account_balance).toLocaleString()}
+									{child.account_balance < 0 && <span className="text-xs ml-1">(Owes)</span>}
+								</p>
+							</div>
+						))}
+					</div>
+				)}
+			</div>
 
       {/* Linked Children */}
       <div className="bg-white rounded-xl p-6 border border-gray-200">

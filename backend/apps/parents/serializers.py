@@ -45,9 +45,10 @@ class StudentParentSerializer(serializers.ModelSerializer):
 class ParentDetailSerializer(ParentSerializer):
     """Detailed parent serializer with linked children."""
     children = serializers.SerializerMethodField()
+    total_children_balance = serializers.SerializerMethodField()
     
     class Meta(ParentSerializer.Meta):
-        fields = ParentSerializer.Meta.fields + ['children']
+        fields = ParentSerializer.Meta.fields + ['children', 'total_children_balance']
     
     def get_children(self, obj):
         """Get all linked children."""
@@ -65,4 +66,11 @@ class ParentDetailSerializer(ParentSerializer):
             'classroom_name': rel.student.current_class.name if rel.student.current_class else None,
             'relationship': rel.relationship,
             'status': rel.student.status,
+            'account_balance': float(rel.student.account_balance),
         } for rel in relationships]
+    
+    def get_total_children_balance(self, obj):
+        """Calculate total balance of all children."""
+        relationships = obj.parent_students.select_related('student').all()
+        total = sum(rel.student.account_balance for rel in relationships)
+        return float(total)

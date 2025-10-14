@@ -19,7 +19,8 @@ import {
   Check,
   BookOpenText, // New icon for Curricula/general academic items
   UserCheck, // New icon for Attendance
-  DoorOpen // New icon for Classrooms
+  DoorOpen, // New icon for Classrooms
+	Shield
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -87,6 +88,7 @@ const sidebarMenus: Record<string, MenuSection> = {
     items: [
       { label: 'School Settings', href: '/school/settings' },
       { label: 'Branches', href: '/school/branches' },
+			{ label: 'Roles & Permissions', href: '/school/settings/roles'},
     ],
   },
 };
@@ -132,6 +134,8 @@ const getSubItemIcon = (label: string) => {
     case 'School Info':
     case 'Security':
       return Settings;
+		case 'Roles & Permissions':
+      return Shield;
     default:
       return Check; // Default fallback icon
   }

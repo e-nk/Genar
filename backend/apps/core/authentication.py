@@ -51,7 +51,7 @@ class SchoolAuthenticationService:
         cache.set(temp_token, user.id, timeout=300)
         
         # Authenticator users (unless force_email is True)
-        if otp_settings.use_authenticator and not force_email:
+        if otp_settings.use_authenticator and otp_settings.authenticator_secret and not force_email:
             return {
                 'success': True,
                 'message': 'Choose verification method',
@@ -62,16 +62,21 @@ class SchoolAuthenticationService:
                 'status': 200
             }
         
-        # Email OTP
+        # Email OTP - Generate and send
         otp_code = SchoolOTPCode.generate_code()
         SchoolOTPCode.objects.create(
             user=user,
             code=otp_code,
-            expires_at=timezone.now() + timedelta(minutes=5)
+            expires_at=timezone.now() + timedelta(minutes=10)
         )
         
         # Send email using the SAME service as platform admin
-        self.email_service.send_otp_email(user.email, otp_code)
+        try:
+            self.email_service.send_otp_email(user.email, otp_code)
+            logger.info(f"📧 Email OTP sent to {user.email}")
+        except Exception as e:
+            logger.error(f"Failed to send OTP email: {e}")
+            return {'error': 'Failed to send OTP. Please try again.', 'status': 500}
         
         return {
             'success': True,
@@ -97,24 +102,37 @@ class SchoolAuthenticationService:
         except (User.DoesNotExist, SchoolUserOTP.DoesNotExist):
             return {'error': 'Invalid session', 'status': 401}
         
-        # Verify OTP
+        # Verify OTP - TRY BOTH METHODS
         otp_valid = False
+        used_method = None
         
-        if otp_settings.use_authenticator:
-            otp_valid = otp_settings.verify_otp(otp_code)
-        else:
-            try:
-                otp = SchoolOTPCode.objects.get(
-                    user=user,
-                    code=otp_code,
-                    used=False,
-                    expires_at__gt=timezone.now()
-                )
-                otp.used = True
-                otp.save()
+        # FIRST: Try email OTP (most common for employees)
+        try:
+            otp = SchoolOTPCode.objects.get(
+                user=user,
+                code=otp_code,
+                used=False,
+                expires_at__gt=timezone.now()
+            )
+            # Mark as used
+            otp.used = True
+            otp.save()
+            otp_valid = True
+            used_method = 'email'
+            logger.info(f"✅ Email OTP verified for {user.email}")
+        except SchoolOTPCode.DoesNotExist:
+            # Email OTP not found, try authenticator
+            logger.info(f"Email OTP not found for {user.email}, trying authenticator...")
+            pass
+        
+        # SECOND: If email OTP failed, try authenticator (if enabled)
+        if not otp_valid and otp_settings.use_authenticator and otp_settings.authenticator_secret:
+            if otp_settings.verify_otp(otp_code):
                 otp_valid = True
-            except SchoolOTPCode.DoesNotExist:
-                otp_valid = False
+                used_method = 'authenticator'
+                logger.info(f"✅ Authenticator OTP verified for {user.email}")
+            else:
+                logger.warning(f"❌ Authenticator verification failed for {user.email}")
         
         if not otp_valid:
             # Increment failed attempts
@@ -123,7 +141,10 @@ class SchoolAuthenticationService:
                 otp_settings.locked_until = timezone.now() + timedelta(minutes=15)
             otp_settings.save()
             
+            logger.error(f"❌ All OTP verification failed for {user.email}")
             return {'error': 'Invalid OTP code', 'status': 401}
+        
+        logger.info(f"🎉 Login successful for {user.email} using {used_method}")
         
         # Success - reset attempts
         otp_settings.failed_login_attempts = 0
@@ -140,7 +161,7 @@ class SchoolAuthenticationService:
         role = self.get_user_role(user)
         branch_info = self.get_user_branch(user, role)
         
-        # SET ACTIVE BRANCH IN CACHE - THIS IS THE KEY ADDITION!
+        # SET ACTIVE BRANCH IN CACHE
         if branch_info:
             cache.set(f'user_branch_{user.id}', branch_info['id'], timeout=None)
             logger.info(f"Set active branch for user {user.email}: {branch_info['name']}")
@@ -182,25 +203,30 @@ class SchoolAuthenticationService:
         from apps.employees.models import Employee
         from apps.parents.models import Parent
         
+        # Check if user is staff (school admin)
         if user.is_staff:
-            try:
-                employee = user.employee_profile
-                return employee.employee_type
-            except Employee.DoesNotExist:
-                return 'admin'
+            return 'admin'
         
+        # Try employee profile
         try:
             employee = user.employee_profile
+            # Return job title or default to 'staff'
             return employee.job_title.lower() if employee.job_title else 'staff'
         except Employee.DoesNotExist:
             pass
+        except AttributeError:
+            pass
         
+        # Try parent profile
         try:
             parent = user.parent_profile
             return 'parent'
         except Parent.DoesNotExist:
             pass
+        except AttributeError:
+            pass
         
+        # Default to student
         return 'student'
     
     def get_user_branch(self, user, role):
@@ -210,6 +236,7 @@ class SchoolAuthenticationService:
         from apps.branches.models import Branch
         
         try:
+            # Check employee profile (for staff/teachers/admin)
             if hasattr(user, 'employee_profile'):
                 employee = user.employee_profile
                 if employee.branch:
@@ -219,7 +246,9 @@ class SchoolAuthenticationService:
                         'code': employee.branch.code,
                         'is_main': employee.branch.is_main
                     }
-            elif role == 'parent' and hasattr(user, 'parent_profile'):
+            
+            # Check parent profile
+            if role == 'parent' and hasattr(user, 'parent_profile'):
                 parent = user.parent_profile
                 if parent.branch:
                     return {

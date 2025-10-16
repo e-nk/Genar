@@ -1,0 +1,178 @@
+from rest_framework import serializers
+from django.contrib.auth import get_user_model
+from .models import Employee
+from apps.roles.models import StaffRole
+
+User = get_user_model()
+
+
+class EmployeeListSerializer(serializers.ModelSerializer):
+    """Serializer for employee list view."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    roles = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Employee
+        fields = [
+            'id', 'employee_id', 'first_name', 'last_name', 'full_name',
+            'email', 'phone', 'photo', 'job_title', 'department',
+            'branch', 'branch_name', 'employment_type', 'employment_status',
+            'date_of_joining', 'has_system_access', 'is_active', 'roles'
+        ]
+        read_only_fields = ['id', 'employee_id', 'full_name', 'has_system_access']
+    
+    def get_roles(self, obj):
+        """Get assigned roles."""
+        if obj.user:
+            staff_roles = StaffRole.objects.filter(user=obj.user).select_related('role')
+            return [{'id': sr.role.id, 'name': sr.role.name} for sr in staff_roles]
+        return []
+
+
+class EmployeeDetailSerializer(serializers.ModelSerializer):
+    """Serializer for employee detail view."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    roles = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Employee
+        fields = [
+            'id', 'employee_id', 'first_name', 'last_name', 'middle_name',
+            'full_name', 'email', 'phone', 'alternative_phone',
+            'date_of_birth', 'gender', 'national_id', 'address',
+            'branch', 'branch_name', 'employment_type', 'employment_status',
+            'date_of_joining', 'date_of_leaving', 'job_title', 'department',
+            'photo', 'emergency_contact_name', 'emergency_contact_phone',
+            'emergency_contact_relationship', 'notes', 'is_active',
+            'has_system_access', 'user', 'roles', 'created_by_name',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'employee_id', 'full_name', 'has_system_access',
+            'created_by_name', 'created_at', 'updated_at'
+        ]
+    
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return None
+    
+    def get_roles(self, obj):
+        """Get assigned roles with details."""
+        if obj.user:
+            staff_roles = StaffRole.objects.filter(user=obj.user).select_related('role', 'branch')
+            return [{
+                'id': sr.id,
+                'role_id': sr.role.id,
+                'role_name': sr.role.name,
+                'branch_id': sr.branch.id if sr.branch else None,
+                'branch_name': sr.branch.name if sr.branch else None,
+                'assigned_at': sr.assigned_at
+            } for sr in staff_roles]
+        return []
+
+
+class EmployeeCreateSerializer(serializers.ModelSerializer):
+    """Serializer for creating employees."""
+    create_user_account = serializers.BooleanField(
+        write_only=True,
+        required=False,
+        default=False,
+        help_text='Create user account for system access'
+    )
+    password = serializers.CharField(
+        write_only=True,
+        required=False,
+        min_length=8,
+        help_text='Password for user account (required if create_user_account=True)'
+    )
+    
+    class Meta:
+        model = Employee
+        fields = [
+            'first_name', 'last_name', 'middle_name', 'email', 'phone',
+            'alternative_phone', 'date_of_birth', 'gender', 'national_id',
+            'address', 'branch', 'employment_type', 'employment_status',
+            'date_of_joining', 'job_title', 'department', 'photo',
+            'emergency_contact_name', 'emergency_contact_phone',
+            'emergency_contact_relationship', 'notes', 'is_active',
+            'create_user_account', 'password'
+        ]
+    
+    def validate(self, data):
+        """Validate employee data."""
+        create_user = data.get('create_user_account', False)
+        password = data.get('password')
+        
+        if create_user and not password:
+            raise serializers.ValidationError({
+                'password': 'Password is required when creating user account'
+            })
+        
+        return data
+    
+    def create(self, validated_data):
+        """Create employee with optional user account."""
+        create_user = validated_data.pop('create_user_account', False)
+        password = validated_data.pop('password', None)
+        
+        # Create employee
+        employee = Employee.objects.create(**validated_data)
+        
+        # Create user account if requested
+        if create_user and password:
+            user = User.objects.create_user(
+                email=employee.email,
+                password=password,
+                first_name=employee.first_name,
+                last_name=employee.last_name,
+                is_active=True,
+                is_staff=False  # Regular staff, not admin
+            )
+            employee.user = user
+            employee.save()
+        
+        return employee
+
+
+class EmployeeUpdateSerializer(serializers.ModelSerializer):
+    """Serializer for updating employees."""
+    
+    class Meta:
+        model = Employee
+        fields = [
+            'first_name', 'last_name', 'middle_name', 'phone',
+            'alternative_phone', 'date_of_birth', 'gender', 'national_id',
+            'address', 'branch', 'employment_type', 'employment_status',
+            'date_of_joining', 'date_of_leaving', 'job_title', 'department',
+            'photo', 'emergency_contact_name', 'emergency_contact_phone',
+            'emergency_contact_relationship', 'notes', 'is_active'
+        ]
+
+
+class CreateUserAccountSerializer(serializers.Serializer):
+    """Serializer for creating user account for existing employee."""
+    password = serializers.CharField(
+        write_only=True,
+        required=True,
+        min_length=8
+    )
+    confirm_password = serializers.CharField(
+        write_only=True,
+        required=True
+    )
+    
+    def validate(self, data):
+        """Validate passwords match."""
+        if data['password'] != data['confirm_password']:
+            raise serializers.ValidationError({
+                'confirm_password': 'Passwords do not match'
+            })
+        return data
+
+
+class AssignRoleSerializer(serializers.Serializer):
+    """Serializer for assigning role to employee."""
+    role_id = serializers.IntegerField(required=True)
+    branch_id = serializers.IntegerField(required=False, allow_null=True)

@@ -1,0 +1,21 @@
+from django.urls import path
+from . import views
+
+app_name = 'employees'
+
+urlpatterns = [
+    # Employee CRUD
+    path('', views.EmployeeListView.as_view(), name='employee-list'),
+    path('create/', views.EmployeeCreateView.as_view(), name='employee-create'),
+    path('<int:employee_id>/', views.EmployeeDetailView.as_view(), name='employee-detail'),
+    
+    # User Account Management
+    path('<int:employee_id>/create-account/', views.CreateUserAccountView.as_view(), name='create-user-account'),
+    
+    # Role Management
+    path('<int:employee_id>/assign-role/', views.AssignRoleView.as_view(), name='assign-role'),
+    path('<int:employee_id>/roles/<int:staff_role_id>/remove/', views.RemoveRoleView.as_view(), name='remove-role'),
+    
+    # Statistics
+    path('stats/', views.EmployeeStatsView.as_view(), name='employee-stats'),
+]

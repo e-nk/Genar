@@ -30,6 +30,7 @@ urlpatterns = [
 		path('api/school/parents/', include('apps.parents.urls')),
 		path('api/school/attendance/', include('apps.attendance.urls')),
 		path('api/school/roles/', include('apps.roles.urls')),
+		path('api/school/employees/', include('apps.employees.urls')),
 ]
 
 

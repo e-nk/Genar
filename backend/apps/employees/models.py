@@ -1,79 +1,154 @@
 from django.db import models
-from django.contrib.auth.models import User
+from django.contrib.auth import get_user_model
+from apps.branches.models import Branch
+import uuid
+
+User = get_user_model()
 
 
 class Employee(models.Model):
-    """Employee model - branch-aware."""
+    """Staff/Employee records."""
     
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='employee_profile')
-    branch = models.ForeignKey(
-        'branches.Branch',
-        on_delete=models.PROTECT,
-        related_name='employees',
-        null=True,  # Temporarily nullable for migration
-        blank=True
-    )
+    EMPLOYMENT_STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('on_leave', 'On Leave'),
+        ('suspended', 'Suspended'),
+        ('terminated', 'Terminated'),
+    ]
     
+    EMPLOYMENT_TYPE_CHOICES = [
+        ('full_time', 'Full Time'),
+        ('part_time', 'Part Time'),
+        ('contract', 'Contract'),
+        ('intern', 'Intern'),
+    ]
     
-    # Employee Information
-    employee_number = models.CharField(max_length=50, unique=True)
-    employee_type = models.CharField(
+    GENDER_CHOICES = [
+        ('male', 'Male'),
+        ('female', 'Female'),
+        ('other', 'Other'),
+    ]
+    
+    # Basic Information
+    employee_id = models.CharField(
         max_length=20,
-        choices=[
-            ('admin', 'Administrator'),
-            ('teacher', 'Teacher'),
-            ('support', 'Support Staff'),
-            ('other', 'Other')
-        ]
+        unique=True,
+        null=True,
+        blank=True,
+        help_text='Unique employee identifier'
     )
-    
-    # Personal Information
     first_name = models.CharField(max_length=100)
-    middle_name = models.CharField(max_length=100, blank=True)
     last_name = models.CharField(max_length=100)
-    date_of_birth = models.DateField(null=True, blank=True)  # CHANGED: Made optional
-    gender = models.CharField(max_length=10, blank=True)
-    national_id = models.CharField(max_length=50, blank=True)
+    middle_name = models.CharField(max_length=100, blank=True)
+    email = models.EmailField(unique=True)
+    phone = models.CharField(max_length=20)
+    alternative_phone = models.CharField(max_length=20, blank=True)
     
-    # Contact Information
-    email = models.EmailField()
-    phone = models.CharField(max_length=20, blank=True)
+    # Personal Details
+    date_of_birth = models.DateField(null=True, blank=True)
+    gender = models.CharField(max_length=10, choices=GENDER_CHOICES, default='male')
+    national_id = models.CharField(max_length=50, blank=True)
     address = models.TextField(blank=True)
     
     # Employment Details
-    hire_date = models.DateField()
-    termination_date = models.DateField(null=True, blank=True)
-    status = models.CharField(
+    branch = models.ForeignKey(
+        Branch,
+        on_delete=models.CASCADE,
+        null=True,
+    		blank=True,
+        related_name='employees'
+    )
+    employment_type = models.CharField(
         max_length=20,
-        choices=[
-            ('active', 'Active'),
-            ('inactive', 'Inactive'),
-            ('terminated', 'Terminated')
-        ],
+        choices=EMPLOYMENT_TYPE_CHOICES,
+        default='full_time'
+    )
+    employment_status = models.CharField(
+        max_length=20,
+        choices=EMPLOYMENT_STATUS_CHOICES,
         default='active'
     )
+    date_of_joining = models.DateField()
+    date_of_leaving = models.DateField(null=True, blank=True)
     
-    # Qualifications
-    qualifications = models.TextField(blank=True)
+    # Position
+    job_title = models.CharField(max_length=100, null=True, blank=True,)
+    department = models.CharField(max_length=100, blank=True)
     
-    # Teaching (for teachers)
-    subjects = models.ManyToManyField('academics.Subject', blank=True, related_name='teachers')
+    # System User Link
+    user = models.OneToOneField(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='employee_profile',
+        help_text='Linked user account for system access'
+    )
+    
+    # Photo
+    photo = models.CharField(
+        max_length=500,
+        blank=True,
+        help_text='Cloudflare R2 URL for employee photo'
+    )
     
     # Emergency Contact
-    emergency_contact_name = models.CharField(max_length=200, blank=True)
+    emergency_contact_name = models.CharField(max_length=100, blank=True)
     emergency_contact_phone = models.CharField(max_length=20, blank=True)
     emergency_contact_relationship = models.CharField(max_length=50, blank=True)
     
+    # Metadata
+    notes = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='employees_created'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
         db_table = 'employees'
-        ordering = ['last_name', 'first_name']
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['employee_id']),
+            models.Index(fields=['email']),
+            models.Index(fields=['branch']),
+            models.Index(fields=['employment_status']),
+        ]
     
     def __str__(self):
-        return f"{self.first_name} {self.last_name} - {self.employee_type}"
+        return f"{self.first_name} {self.last_name} ({self.employee_id})"
     
     @property
     def full_name(self):
+        """Get full name."""
+        if self.middle_name:
+            return f"{self.first_name} {self.middle_name} {self.last_name}"
         return f"{self.first_name} {self.last_name}"
+    
+    @property
+    def has_system_access(self):
+        """Check if employee has system access."""
+        return self.user is not None
+    
+    def generate_employee_id(self):
+        """Generate unique employee ID."""
+        import random
+        import string
+        
+        while True:
+            # Format: EMP-XXXXXX (6 random digits)
+            random_part = ''.join(random.choices(string.digits, k=6))
+            employee_id = f"EMP-{random_part}"
+            
+            if not Employee.objects.filter(employee_id=employee_id).exists():
+                return employee_id
+    
+    def save(self, *args, **kwargs):
+        """Override save to auto-generate employee_id."""
+        if not self.employee_id:
+            self.employee_id = self.generate_employee_id()
+        super().save(*args, **kwargs)

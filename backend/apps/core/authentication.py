@@ -191,7 +191,7 @@ class SchoolAuthenticationService:
         
         try:
             employee = user.employee_profile
-            return employee.employee_type
+            return employee.job_title.lower() if employee.job_title else 'staff'
         except Employee.DoesNotExist:
             pass
         
@@ -210,7 +210,7 @@ class SchoolAuthenticationService:
         from apps.branches.models import Branch
         
         try:
-            if role in ['teacher', 'admin', 'support', 'other']:
+            if hasattr(user, 'employee_profile'):
                 employee = user.employee_profile
                 if employee.branch:
                     return {
@@ -219,7 +219,7 @@ class SchoolAuthenticationService:
                         'code': employee.branch.code,
                         'is_main': employee.branch.is_main
                     }
-            elif role == 'parent':
+            elif role == 'parent' and hasattr(user, 'parent_profile'):
                 parent = user.parent_profile
                 if parent.branch:
                     return {

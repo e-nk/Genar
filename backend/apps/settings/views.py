@@ -163,7 +163,7 @@ class SchoolVerifyOTPView(APIView):
         # Check if employee
         try:
             employee = user.employee_profile
-            return employee.employee_type  # 'teacher', 'admin', 'support', 'other'
+            return employee.job_title.lower() if employee.job_title else 'staff'  # 'teacher', 'admin', 'support', 'other'
         except Employee.DoesNotExist:
             pass
         

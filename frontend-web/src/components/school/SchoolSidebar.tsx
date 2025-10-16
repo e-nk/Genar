@@ -1,188 +1,153 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  GraduationCap,
-  Users,
-  DollarSign,
-  FileText,
-  Calendar,
-  Settings,
-  ChevronRight,
-	Building2,
-} from 'lucide-react';
-import { api } from '@/lib/api';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import { usePermissions } from '@/lib/permissions';
+import { navigationConfig, filterNavByPermissions, type NavItem } from '@/lib/navigation-config';
 
-interface SchoolBranding {
-  primary_color: string;
-  secondary_color: string;
-}
-
-const sidebarMenus: Record<string, any> = {
-  academics: {
-    label: 'Academics',
-    icon: GraduationCap,
-    items: [
-      { label: 'Classes', href: '/school/academics/classes' },
-      { label: 'Subjects', href: '/school/academics/subjects' },
-      { label: 'Terms', href: '/school/academics/terms' },
-    ],
-  },
-  students: {
-    label: 'Students',
-    icon: Users,
-    items: [
-      { label: 'All Students', href: '/school/students' },
-      { label: 'Admissions', href: '/school/students/admissions' },
-    ],
-  },
-  staff: {
-    label: 'Staff',
-    icon: Users,
-    items: [
-      { label: 'All Staff', href: '/school/staff' },
-    ],
-  },
-  parents: {
-    label: 'Parents',
-    icon: Users,
-    items: [
-      { label: 'All Parents', href: '/school/parents' },
-    ],
-  },
-  finance: {
-    label: 'Finance',
-    icon: DollarSign,
-    items: [
-      { label: 'Fee Structures', href: '/school/finance/fee-structures' },
-      { label: 'Invoices', href: '/school/finance/invoices' },
-      { label: 'Receipts', href: '/school/finance/receipts' },
-      { label: 'Reports', href: '/school/finance/reports' },
-    ],
-  },
-	branches: {
-    label: 'Branches',
-    icon: Building2,
-    items: [
-      { label: 'All Branches', href: '/school/branches' },
-      { label: 'School Settings', href: '/school/settings' },
-    ],
-  },
-  settings: {
-    label: 'Settings',
-    icon: Settings,
-    items: [
-      { label: 'Branding', href: '/school/settings?tab=branding' },
-      { label: 'School Info', href: '/school/settings?tab=info' },
-      { label: 'Security', href: '/school/settings?tab=security' },
-    ],
-  },
-};
-
-export default function SchoolSidebar() {
+export default function Sidebar() {
   const pathname = usePathname();
-  const [branding, setBranding] = useState<SchoolBranding | null>(null);
+  const { permissions, isSuperAdmin, loading } = usePermissions();
+  const [expandedItems, setExpandedItems] = useState<Set<string>>(new Set());
+  const [filteredNav, setFilteredNav] = useState<NavItem[]>([]);
 
   useEffect(() => {
-    const fetchBranding = async () => {
-      try {
-        const data = await api.get<SchoolBranding>('/api/school/branding');
-        setBranding(data);
-      } catch (error) {
-        console.error('Failed to fetch branding:', error);
+    if (!loading) {
+      const filtered = filterNavByPermissions(navigationConfig, permissions, isSuperAdmin);
+      setFilteredNav(filtered);
+    }
+  }, [permissions, isSuperAdmin, loading]);
+
+  // Auto-expand active parent items
+  useEffect(() => {
+    const newExpanded = new Set<string>();
+    filteredNav.forEach((item) => {
+      if (item.children) {
+        const isChildActive = item.children.some((child) =>
+          pathname.startsWith(child.href)
+        );
+        if (isChildActive) {
+          newExpanded.add(item.name);
+        }
       }
-    };
+    });
+    setExpandedItems(newExpanded);
+  }, [pathname, filteredNav]);
 
-    fetchBranding();
-  }, []);
+  const toggleExpand = (itemName: string) => {
+    const newExpanded = new Set(expandedItems);
+    if (newExpanded.has(itemName)) {
+      newExpanded.delete(itemName);
+    } else {
+      newExpanded.add(itemName);
+    }
+    setExpandedItems(newExpanded);
+  };
 
-  // Determine current section
-  const pathParts = pathname.split('/');
-  const currentSection = pathParts[2]; // /school/[section]/...
-  const currentMenu = sidebarMenus[currentSection];
+  const isActive = (href: string) => {
+    if (href === '/school/dashboard') {
+      return pathname === href;
+    }
+    return pathname.startsWith(href);
+  };
 
-  // Don't show sidebar on dashboard
-  if (!currentMenu || pathname === '/school/home') {
-    return null;
+  if (loading) {
+    return (
+      <aside className="w-64 bg-white border-r border-gray-200 h-screen fixed left-0 top-16 overflow-y-auto">
+        <div className="p-4 space-y-2">
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-10 bg-gray-100 rounded animate-pulse" />
+          ))}
+        </div>
+      </aside>
+    );
   }
 
-  const primaryColor = branding?.primary_color || '#0F1932';
-  const secondaryColor = branding?.secondary_color || '#24326B';
-
-  // Get other sections (exclude current)
-  const otherSections = Object.entries(sidebarMenus).filter(
-    ([key]) => key !== currentSection
-  );
-
   return (
-    <aside
-      className="w-64 min-h-[calc(100vh-60px)] text-white"
-      style={{
-        background: `linear-gradient(to bottom, ${primaryColor}, ${secondaryColor})`,
-      }}
-    >
-      <div className="p-4">
-        {/* Section Header */}
-        <div className="mb-6">
-          <div className="flex items-center gap-3 px-3 py-2">
-            <currentMenu.icon className="w-6 h-6" />
-            <span className="text-lg font-semibold">{currentMenu.label}</span>
-          </div>
-        </div>
+    <aside className="w-64 bg-white border-r border-gray-200 h-screen fixed left-0 top-16 overflow-y-auto">
+      <nav className="p-4 space-y-1">
+        {filteredNav.map((item) => (
+          <div key={item.name}>
+            {item.children ? (
+              // Parent with children
+              <div>
+                <button
+                  onClick={() => toggleExpand(item.name)}
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors ${
+                    pathname.startsWith(item.href)
+                      ? 'bg-school-primary-blue text-white'
+                      : 'text-gray-700 hover:bg-gray-100'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <item.icon className="w-5 h-5" />
+                    <span className="font-medium">{item.name}</span>
+                  </div>
+                  {expandedItems.has(item.name) ? (
+                    <ChevronDown className="w-4 h-4" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4" />
+                  )}
+                </button>
 
-        {/* Menu Items */}
-        <nav className="space-y-1">
-          {currentMenu.items.map((item: any) => {
-            const isActive = pathname === item.href || pathname.startsWith(item.href.split('?')[0]);
-
-            return (
+                {/* Children */}
+                {expandedItems.has(item.name) && (
+                  <div className="ml-4 mt-1 space-y-1">
+                    {item.children.map((child) => (
+                      <Link
+                        key={child.name}
+                        href={child.href}
+                        className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                          isActive(child.href)
+                            ? 'bg-school-primary-violet text-white'
+                            : 'text-gray-600 hover:bg-gray-100'
+                        }`}
+                      >
+                        <child.icon className="w-4 h-4" />
+                        <span className="text-sm">{child.name}</span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              // Single item without children
               <Link
-                key={item.href}
                 href={item.href}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors ${
-                  isActive
-                    ? 'bg-white/20 text-white font-medium'
-                    : 'text-white/80 hover:bg-white/10'
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
+                  isActive(item.href)
+                    ? 'bg-school-primary-blue text-white'
+                    : 'text-gray-700 hover:bg-gray-100'
                 }`}
               >
-                <div
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    isActive ? 'bg-white' : 'bg-white/50'
-                  }`}
-                />
-                {item.label}
+                <item.icon className="w-5 h-5" />
+                <span className="font-medium">{item.name}</span>
               </Link>
-            );
-          })}
-        </nav>
-
-        {/* Other Sections */}
-        <div className="mt-8 pt-6 border-t border-white/20">
-          <p className="text-xs uppercase text-white/60 font-semibold px-3 mb-3">
-            Other Sections
-          </p>
-          <div className="space-y-1">
-            {otherSections.slice(0, 5).map(([key, menu]) => {
-              const Icon = menu.icon;
-              const mainHref = menu.items[0]?.href || `/school/${key}`;
-
-              return (
-                <Link
-                  key={key}
-                  href={mainHref}
-                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-white/80 hover:bg-white/10 transition-colors"
-                >
-                  <Icon className="w-4 h-4" />
-                  <span className="flex-1">{menu.label}</span>
-                  <ChevronRight className="w-3 h-3" />
-                </Link>
-              );
-            })}
+            )}
           </div>
-        </div>
-      </div>
+        ))}
+
+        {/* Permission Badge (for testing) */}
+        {!isSuperAdmin && (
+          <div className="mt-6 pt-4 border-t border-gray-200">
+            <div className="px-3 py-2 bg-blue-50 rounded-lg">
+              <p className="text-xs font-medium text-blue-900 mb-1">Your Permissions</p>
+              <p className="text-xs text-blue-600">{permissions.length} permissions active</p>
+            </div>
+          </div>
+        )}
+
+        {isSuperAdmin && (
+          <div className="mt-6 pt-4 border-t border-gray-200">
+            <div className="px-3 py-2 bg-purple-50 rounded-lg">
+              <p className="text-xs font-medium text-purple-900">School Admin</p>
+              <p className="text-xs text-purple-600">Full Access</p>
+            </div>
+          </div>
+        )}
+      </nav>
     </aside>
   );
 }

@@ -17,14 +17,16 @@ import {
   ChevronDown,
   Building2,
   Check,
-  BookOpenText, // New icon for Curricula/general academic items
-  UserCheck, // New icon for Attendance
-  DoorOpen, // New icon for Classrooms
-	Shield
+  BookOpenText,
+  UserCheck,
+  DoorOpen,
+  Shield,
+  UserCircle,
+  UserPlus,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
-// import router from 'next/router'; // Removed unused import
+import { usePermissions } from '@/lib/permissions';
 
 interface SchoolBranding {
   school_logo_url: string | null;
@@ -32,78 +34,69 @@ interface SchoolBranding {
   secondary_color: string;
 }
 
-// --- NEW MENU STRUCTURE ---
 interface SubMenuItem {
   label: string;
   href: string;
+  permissions: string[];
 }
 
 interface MenuSection {
   label: string;
-  icon: any; // Lucide icon component
+  icon: any;
   items: SubMenuItem[];
+  permissions: string[];
 }
 
 const sidebarMenus: Record<string, MenuSection> = {
   dashboard: {
     label: 'Dashboard',
     icon: LayoutDashboard,
-    items: [{ label: 'Home', href: '/school/home' }], // Added a dummy item for consistent rendering/logic
+    permissions: [],
+    items: [{ label: 'Home', href: '/school/home', permissions: [] }],
   },
   academics: {
     label: 'Academics',
     icon: GraduationCap,
+    permissions: ['view_academics', 'view_classroom', 'view_assessment'],
     items: [
-      { label: 'Curricula', href: '/school/academics/curricula' },
-      { label: 'Classrooms', href: '/school/academics/classrooms' },
-      { label: 'Attendance', href: '/school/academics/attendance' },
-      // Added a few more for the old structure's paths to be accessible
-      // { label: 'Classes', href: '/school/academics/classes' },
-      // { label: 'Subjects', href: '/school/academics/subjects' },
-      // { label: 'Terms', href: '/school/academics/terms' },
+      { label: 'Curricula', href: '/school/academics/curricula', permissions: ['view_academics'] },
+      { label: 'Classrooms', href: '/school/academics/classrooms', permissions: ['view_classroom'] },
+      { label: 'Attendance', href: '/school/attendance', permissions: ['view_attendance', 'take_attendance'] },
     ],
   },
   people: {
     label: 'People',
     icon: Users,
+    permissions: ['view_student', 'view_parent', 'view_staff', 'view_people'],
     items: [
-      { label: 'Students', href: '/school/students' },
-      { label: 'Staff', href: '/school/staff' },
-      { label: 'Parents', href: '/school/parents' },
+      { label: 'Students', href: '/school/students', permissions: ['view_student'] },
+      { label: 'Parents', href: '/school/parents', permissions: ['view_parent'] },
+      { label: 'Employees', href: '/school/people/employees', permissions: ['view_staff'] },
     ],
   },
   finance: {
     label: 'Finance',
     icon: DollarSign,
+    permissions: ['view_finance', 'view_invoice', 'view_receipt'],
     items: [
-      { label: 'Fee Structures', href: '/school/finance/fee-structures' },
-      { label: 'Invoices', href: '/school/finance/invoices' },
-      { label: 'Receipts', href: '/school/finance/receipts' },
-      { label: 'Reports', href: '/school/finance/reports' },
+      { label: 'Fee Structures', href: '/school/finance/fee-structures', permissions: ['view_fee_structure', 'create_fee_structure'] },
+      { label: 'Invoices', href: '/school/finance/invoices', permissions: ['view_invoice'] },
+      { label: 'Receipts', href: '/school/finance/receipts', permissions: ['view_receipt'] },
+      { label: 'Reports', href: '/school/finance/reports', permissions: ['view_finance_reports'] },
     ],
   },
   settings: {
     label: 'Settings',
     icon: Settings,
+    permissions: [],
     items: [
-      { label: 'School Settings', href: '/school/settings' },
-      { label: 'Branches', href: '/school/branches' },
-			{ label: 'Roles & Permissions', href: '/school/settings/roles'},
+      { label: 'School Settings', href: '/school/settings', permissions: [] },
+      { label: 'Branches', href: '/school/settings/branches', permissions: ['view_branch', 'create_branch'] },
+      { label: 'Roles & Permissions', href: '/school/settings/roles', permissions: ['view_role', 'manage_role'] },
     ],
   },
 };
 
-// --- Helper to determine the main nav items for the top bar ---
-const mainNavItems = [
-  sidebarMenus.dashboard,
-  sidebarMenus.academics,
-  sidebarMenus.people,
-  sidebarMenus.finance,
-  sidebarMenus.settings,
-];
-
-
-// --- Helper to map icon names for the grid layout ---
 const getSubItemIcon = (label: string) => {
   switch (label) {
     case 'Curricula':
@@ -117,16 +110,18 @@ const getSubItemIcon = (label: string) => {
     case 'Fee Structures':
     case 'Invoices':
     case 'Receipts':
-      return FileText;
     case 'Reports':
-      return FileText; // You can change this
+      return FileText;
     case 'Students':
-    case 'Staff':
-    case 'Parents':
     case 'All Students':
-    case 'All Staff':
+      return GraduationCap;
+    case 'Parents':
     case 'All Parents':
-      return Users;
+      return UserCircle;
+    case 'Employees':
+    case 'Staff':
+    case 'All Staff':
+      return UserPlus;
     case 'Branches':
       return Building2;
     case 'School Settings':
@@ -134,13 +129,19 @@ const getSubItemIcon = (label: string) => {
     case 'School Info':
     case 'Security':
       return Settings;
-		case 'Roles & Permissions':
+    case 'Roles & Permissions':
       return Shield;
     default:
-      return Check; // Default fallback icon
+      return Check;
   }
 };
 
+// Helper function to check if user has any of the required permissions
+function hasAnyPermission(userPermissions: string[], requiredPermissions: string[], isSuperAdmin: boolean): boolean {
+  if (isSuperAdmin) return true;
+  if (requiredPermissions.length === 0) return true; // No permissions required
+  return requiredPermissions.some(perm => userPermissions.includes(perm));
+}
 
 export default function SchoolTopNav() {
   const pathname = usePathname();
@@ -149,9 +150,13 @@ export default function SchoolTopNav() {
   const [branding, setBranding] = useState<SchoolBranding | null>(null);
   const [user, setUser] = useState<any>(null);
   const [branches, setBranches] = useState<any[]>([]);
-	const [activeBranch, setActiveBranch] = useState<any>(null);
-	const [showBranchMenu, setShowBranchMenu] = useState(false);
-	const [isMultiBranch, setIsMultiBranch] = useState(false);
+  const [activeBranch, setActiveBranch] = useState<any>(null);
+  const [showBranchMenu, setShowBranchMenu] = useState(false);
+  const [isMultiBranch, setIsMultiBranch] = useState(false);
+  
+  // Get user permissions
+  const { permissions, isSuperAdmin, loading: permissionsLoading } = usePermissions();
+  const [filteredMainNav, setFilteredMainNav] = useState<MenuSection[]>([]);
 
   useEffect(() => {
     // Fetch branding
@@ -165,40 +170,74 @@ export default function SchoolTopNav() {
     };
 
     // Fetch branches
-		const fetchBranches = async () => {
-			try {
-				const data = await api.get<{ branches: any[] }>('/api/school/branches');
-				setBranches(data.branches);
-				setIsMultiBranch(data.branches.length > 1);
-				
-				// Set active branch - try to get from session storage or default to main branch
-				const storedBranch = sessionStorage.getItem('active_branch');
-				if (storedBranch) {
-					setActiveBranch(JSON.parse(storedBranch));
-				} else {
-					// Default to main branch
-					const mainBranch = data.branches.find((b: any) => b.is_main);
-					if (mainBranch) {
-						setActiveBranch(mainBranch);
-						sessionStorage.setItem('active_branch', JSON.stringify(mainBranch));
-					}
-				}
-			} catch (error) {
-				console.error('Failed to fetch branches:', error);
-			}
-		};
+    const fetchBranches = async () => {
+      try {
+        const data = await api.get<{ branches: any[] }>('/api/school/branches');
+        setBranches(data.branches);
+        setIsMultiBranch(data.branches.length > 1);
+        
+        const storedBranch = sessionStorage.getItem('active_branch');
+        if (storedBranch) {
+          setActiveBranch(JSON.parse(storedBranch));
+        } else {
+          const mainBranch = data.branches.find((b: any) => b.is_main);
+          if (mainBranch) {
+            setActiveBranch(mainBranch);
+            sessionStorage.setItem('active_branch', JSON.stringify(mainBranch));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch branches:', error);
+      }
+    };
 
-    // Get user from session
     const userStr = sessionStorage.getItem('user');
     if (userStr) {
       setUser(JSON.parse(userStr));
     }
 
     fetchBranding();
-		fetchBranches();
+    fetchBranches();
   }, []);
 
-	
+  // Filter navigation based on permissions
+  useEffect(() => {
+    if (!permissionsLoading) {
+      const allNavItems = [
+        sidebarMenus.dashboard,
+        sidebarMenus.academics,
+        sidebarMenus.people,
+        sidebarMenus.finance,
+        sidebarMenus.settings,
+      ];
+      
+      // Filter menu sections
+      const filtered = allNavItems
+        .map(section => {
+          // Check if user has permission for this section
+          const hasSectionPermission = hasAnyPermission(permissions, section.permissions, isSuperAdmin);
+          
+          if (!hasSectionPermission) return null;
+          
+          // Filter items within the section
+          const filteredItems = section.items.filter(item =>
+            hasAnyPermission(permissions, item.permissions, isSuperAdmin)
+          );
+          
+          // Only include section if it has visible items
+          if (filteredItems.length === 0 && section.permissions.length > 0) return null;
+          
+          return {
+            ...section,
+            items: filteredItems
+          };
+        })
+        .filter((section): section is MenuSection => section !== null);
+      
+      setFilteredMainNav(filtered);
+    }
+  }, [permissions, isSuperAdmin, permissionsLoading]);
+
   const handleLogout = async () => {
     try {
       await api.post('/api/school/auth/logout');
@@ -212,20 +251,18 @@ export default function SchoolTopNav() {
     }
   };
 
-	const switchBranch = async (branch: any) => {
-		try {
-			await api.post('/api/school/branches/switch', { branch_id: branch.id });
-			setActiveBranch(branch);
-			sessionStorage.setItem('active_branch', JSON.stringify(branch));
-			setShowBranchMenu(false);
-			toast.success(`Switched to ${branch.name}`);
-			
-			// Refresh the page to reload data for the new branch
-			window.location.reload();
-		} catch (error) {
-			toast.error('Failed to switch branch');
-		}
-	};
+  const switchBranch = async (branch: any) => {
+    try {
+      await api.post('/api/school/branches/switch', { branch_id: branch.id });
+      setActiveBranch(branch);
+      sessionStorage.setItem('active_branch', JSON.stringify(branch));
+      setShowBranchMenu(false);
+      toast.success(`Switched to ${branch.name}`);
+      window.location.reload();
+    } catch (error) {
+      toast.error('Failed to switch branch');
+    }
+  };
 
   const logoUrl = branding?.school_logo_url || '/logo.png';
   const primaryColor = branding?.primary_color || '#0F1932';
@@ -234,14 +271,14 @@ export default function SchoolTopNav() {
     <>
       {/* Backdrop */}
       {(openMenu || showBranchMenu) && (
-				<div
-					className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
-					onMouseEnter={() => {
-						setOpenMenu(null);
-						setShowBranchMenu(false);
-					}}
-				/>
-			)}
+        <div
+          className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
+          onMouseEnter={() => {
+            setOpenMenu(null);
+            setShowBranchMenu(false);
+          }}
+        />
+      )}
 
       <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
         <div className="px-6 py-3">
@@ -259,21 +296,19 @@ export default function SchoolTopNav() {
 
             {/* Navigation Menu */}
             <div className="flex items-center gap-2">
-              {mainNavItems.map((item) => {
+              {filteredMainNav.map((item) => {
                 const Icon = item.icon;
-                
-                // Determine if the current main menu item is active
                 const isActive = item.items.some((sub) => pathname.startsWith(sub.href));
                 const isOpen = openMenu === item.label;
 
-                // Dashboard is a direct link, others are dropdowns
+                // Dashboard is a direct link
                 if (item.label === 'Dashboard') {
                   return (
                     <Link
                       key={item.label}
-                      href="/school/home" // Use explicit home link
+                      href="/school/home"
                       className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-base font-medium transition-all ${
-                        pathname === item.items[0].href // Only active if exact match for dashboard
+                        pathname === item.items[0].href
                           ? 'text-white'
                           : 'text-gray-700 hover:bg-gray-100'
                       }`}
@@ -314,194 +349,188 @@ export default function SchoolTopNav() {
                       <ChevronDown className="w-4 h-4" />
                     </button>
 
-                    {/* Dropdown with padding bridge */}
-										{isOpen && item.items && (
-											<>
-												{/* Invisible bridge to prevent gap hover issues */}
-												<div className="absolute top-full left-0 right-0 h-2" />
+                    {/* Dropdown */}
+                    {isOpen && item.items && item.items.length > 0 && (
+                      <>
+                        <div className="absolute top-full left-0 right-0 h-2" />
 
-												<div className="absolute top-full left-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 z-50 min-w-[600px]">
-													<div className="mb-4 flex items-center gap-3 pb-4 border-b border-gray-200">
-														<div
-															className="p-2 rounded-lg"
-															style={{ backgroundColor: `${primaryColor}20` }}
-														>
-															<Icon
-																className="w-6 h-6"
-																style={{ color: primaryColor }}
-															/>
-														</div>
-														<div>
-															<h3 className="text-xl font-bold text-gray-900">
-																{item.label}
-															</h3>
-															<p className="text-sm text-gray-500">
-																Navigate {item.label.toLowerCase()} sections
-															</p>
-														</div>
-													</div>
+                        <div className="absolute top-full left-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 z-50 min-w-[600px]">
+                          <div className="mb-4 flex items-center gap-3 pb-4 border-b border-gray-200">
+                            <div
+                              className="p-2 rounded-lg"
+                              style={{ backgroundColor: `${primaryColor}20` }}
+                            >
+                              <Icon
+                                className="w-6 h-6"
+                                style={{ color: primaryColor }}
+                              />
+                            </div>
+                            <div>
+                              <h3 className="text-xl font-bold text-gray-900">
+                                {item.label}
+                              </h3>
+                              <p className="text-sm text-gray-500">
+                                Navigate {item.label.toLowerCase()} sections
+                              </p>
+                            </div>
+                          </div>
 
-													{/* Grid layout for sub-items - now based on the flat 'items' array */}
-													<div className="grid grid-cols-3 gap-3">
-														{item.items.map((subItem) => {
-															// Use the helper to get the icon
-															const SubIcon = getSubItemIcon(subItem.label);
-															
-															// Check if this sub-item is the currently active one
-															const isSubItemActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
+                          {/* Grid layout for sub-items */}
+                          <div className="grid grid-cols-3 gap-3">
+                            {item.items.map((subItem) => {
+                              const SubIcon = getSubItemIcon(subItem.label);
+                              const isSubItemActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
 
-															return (
-																<Link
-																	key={subItem.href}
-																	href={subItem.href}
-																	className={`flex flex-col items-center gap-2 p-4 rounded-xl transition-all group text-center ${
-																		isSubItemActive ? 'bg-blue-50' : 'hover:bg-gray-50'
-																	}`}
-																>
-																	<div
-																		className="p-3 rounded-lg transition-colors"
-																		style={{
-																			backgroundColor: isSubItemActive ? primaryColor : `${primaryColor}20`,
-																		}}
-																	>
-																		<SubIcon
-																			className={`w-6 h-6 transition-colors ${isSubItemActive ? 'text-white' : ''}`}
-																			style={isSubItemActive ? undefined : { color: primaryColor }}
-																		/>
-																	</div>
-																	<div>
-																		<h4 className="text-sm font-semibold text-gray-900 mb-1">
-																			{subItem.label}
-																		</h4>
-																		{/* Removed description since the new data structure doesn't include it */}
-																		<p className="text-xs text-gray-500 leading-snug">
-																			Go to {subItem.label.toLowerCase()}
-																		</p>
-																	</div>
-																</Link>
-															);
-														})}
-													</div>
-												</div>
-											</>
-										)}
+                              return (
+                                <Link
+                                  key={subItem.href}
+                                  href={subItem.href}
+                                  className={`flex flex-col items-center gap-2 p-4 rounded-xl transition-all group text-center ${
+                                    isSubItemActive ? 'bg-blue-50' : 'hover:bg-gray-50'
+                                  }`}
+                                >
+                                  <div
+                                    className="p-3 rounded-lg transition-colors"
+                                    style={{
+                                      backgroundColor: isSubItemActive ? primaryColor : `${primaryColor}20`,
+                                    }}
+                                  >
+                                    <SubIcon
+                                      className={`w-6 h-6 transition-colors ${isSubItemActive ? 'text-white' : ''}`}
+                                      style={isSubItemActive ? undefined : { color: primaryColor }}
+                                    />
+                                  </div>
+                                  <div>
+                                    <h4 className="text-sm font-semibold text-gray-900 mb-1">
+                                      {subItem.label}
+                                    </h4>
+                                    <p className="text-xs text-gray-500 leading-snug">
+                                      Go to {subItem.label.toLowerCase()}
+                                    </p>
+                                  </div>
+                                </Link>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </div>
                 );
               })}
             </div>
 
-           {/* Right Side - Branch Selector + Actions */}
-						<div className="flex items-center gap-4">
-							{/* Branch Selector - Show if multi-branch */}
-							{isMultiBranch && activeBranch && (
-								<div className="relative">
-									<button
-										onClick={() => setShowBranchMenu(!showBranchMenu)}
-										className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
-									>
-										<Building2 className="w-5 h-5 text-gray-600" />
-										<div className="text-left">
-											<p className="text-xs text-gray-500">Branch</p>
-											<p className="text-sm font-medium text-gray-900">
-												{activeBranch.name}
-											</p>
-										</div>
-										<ChevronDown className="w-4 h-4 text-gray-500" />
-									</button>
+            {/* Right Side - Branch Selector + Actions */}
+            <div className="flex items-center gap-4">
+              {/* Branch Selector */}
+              {isMultiBranch && activeBranch && (
+                <div className="relative">
+                  <button
+                    onClick={() => setShowBranchMenu(!showBranchMenu)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
+                  >
+                    <Building2 className="w-5 h-5 text-gray-600" />
+                    <div className="text-left">
+                      <p className="text-xs text-gray-500">Branch</p>
+                      <p className="text-sm font-medium text-gray-900">
+                        {activeBranch.name}
+                      </p>
+                    </div>
+                    <ChevronDown className="w-4 h-4 text-gray-500" />
+                  </button>
 
-									{showBranchMenu && (
-										<div className="absolute top-full right-0 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 p-3 z-50 min-w-[280px]">
-											<div className="mb-3 px-2">
-												<p className="text-xs font-semibold text-gray-500 uppercase">
-													Switch Branch
-												</p>
-											</div>
-											<div className="space-y-1">
-												{branches.map((branch) => (
-													<button
-														key={branch.id}
-														onClick={() => switchBranch(branch)}
-														className={`w-full text-left px-3 py-2.5 rounded-lg hover:bg-gray-100 transition-colors ${
-															activeBranch?.id === branch.id ? 'bg-blue-50' : ''
-														}`}
-													>
-														<div className="flex items-center gap-3">
-															{activeBranch?.id === branch.id && (
-																<Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
-															)}
-															{activeBranch?.id !== branch.id && (
-																<div className="w-4 h-4 flex-shrink-0" />
-															)}
-															<div className="flex-1">
-																<p className="text-sm font-medium text-gray-900">
-																	{branch.name}
-																</p>
-																<div className="flex items-center gap-2 mt-0.5">
-																	<p className="text-xs text-gray-500">
-																		{branch.code}
-																	</p>
-																	{branch.is_main && (
-																		<span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
-																			Main
-																		</span>
-																	)}
-																</div>
-															</div>
-														</div>
-													</button>
-												))}
-											</div>
-										</div>
-									)}
-								</div>
-							)}
+                  {showBranchMenu && (
+                    <div className="absolute top-full right-0 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 p-3 z-50 min-w-[280px]">
+                      <div className="mb-3 px-2">
+                        <p className="text-xs font-semibold text-gray-500 uppercase">
+                          Switch Branch
+                        </p>
+                      </div>
+                      <div className="space-y-1">
+                        {branches.map((branch) => (
+                          <button
+                            key={branch.id}
+                            onClick={() => switchBranch(branch)}
+                            className={`w-full text-left px-3 py-2.5 rounded-lg hover:bg-gray-100 transition-colors ${
+                              activeBranch?.id === branch.id ? 'bg-blue-50' : ''
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              {activeBranch?.id === branch.id && (
+                                <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                              )}
+                              {activeBranch?.id !== branch.id && (
+                                <div className="w-4 h-4 flex-shrink-0" />
+                              )}
+                              <div className="flex-1">
+                                <p className="text-sm font-medium text-gray-900">
+                                  {branch.name}
+                                </p>
+                                <div className="flex items-center gap-2 mt-0.5">
+                                  <p className="text-xs text-gray-500">
+                                    {branch.code}
+                                  </p>
+                                  {branch.is_main && (
+                                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                                      Main
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
-							{/* Divider */}
-							{isMultiBranch && <div className="w-px h-8 bg-gray-200" />}
+              {isMultiBranch && <div className="w-px h-8 bg-gray-200" />}
 
-							{/* Notifications */}
-							<button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
-								<Bell className="w-5 h-5 text-gray-600" />
-								<span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
-							</button>
+              {/* Notifications */}
+              <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
+                <Bell className="w-5 h-5 text-gray-600" />
+                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+              </button>
 
-							{/* Settings */}
-							<Link
-								href="/school/settings"
-								className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-							>
-								<Settings className="w-5 h-5 text-gray-600" />
-							</Link>
+              {/* Settings */}
+              <Link
+                href="/school/settings"
+                className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+              >
+                <Settings className="w-5 h-5 text-gray-600" />
+              </Link>
 
-							{/* User Menu */}
-							<div className="flex items-center gap-3 pl-4 border-l border-gray-200">
-								<div className="text-right">
-									<p className="text-sm font-semibold text-gray-900">
-										{user?.first_name} {user?.last_name}
-									</p>
-									<p className="text-xs text-gray-500 capitalize">
-										{user?.role}
-									</p>
-								</div>
-								<div
-									className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
-									style={{ backgroundColor: primaryColor }}
-								>
-									{user?.first_name?.[0]}
-									{user?.last_name?.[0]}
-								</div>
-								<button
-									onClick={handleLogout}
-									className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-									title="Logout"
-								>
-									<LogOut className="w-5 h-5 text-gray-600" />
-								</button>
-							</div>
-						</div>
-					</div>
-				</div>
-			</nav>
-		</>
-	);
+              {/* User Menu */}
+              <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
+                <div className="text-right">
+                  <p className="text-sm font-semibold text-gray-900">
+                    {user?.first_name} {user?.last_name}
+                  </p>
+                  <p className="text-xs text-gray-500 capitalize">
+                    {user?.role}
+                  </p>
+                </div>
+                <div
+                  className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
+                  style={{ backgroundColor: primaryColor }}
+                >
+                  {user?.first_name?.[0]}
+                  {user?.last_name?.[0]}
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+                  title="Logout"
+                >
+                  <LogOut className="w-5 h-5 text-gray-600" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </>
+  );
 }

@@ -15,7 +15,8 @@ import {
   Shield,
   UserPlus,
   UserCircle,
-  School
+  School,
+	FileText
 } from 'lucide-react';
 
 export interface NavItem {
@@ -26,18 +27,45 @@ export interface NavItem {
   children?: NavItem[];
 }
 
+// Update the navigationConfig to match your sidebarMenus structure
 export const navigationConfig: NavItem[] = [
   {
     name: 'Dashboard',
-    href: '/school/dashboard',
+    href: '/school/home',
     icon: LayoutDashboard,
-    permissions: [], // Dashboard visible to everyone
+    permissions: [],
+  },
+  {
+    name: 'Academics',
+    href: '/school/academics',
+    icon: GraduationCap,
+    permissions: ['view_academics', 'view_classroom', 'view_assessment'],
+    children: [
+      {
+        name: 'Curricula',
+        href: '/school/academics/curricula',
+        icon: BookOpen,
+        permissions: ['view_academics'],
+      },
+      {
+        name: 'Classrooms',
+        href: '/school/academics/classrooms',
+        icon: School,
+        permissions: ['view_classroom'],
+      },
+      {
+        name: 'Attendance',
+        href: '/school/attendance',
+        icon: Calendar,
+        permissions: ['view_attendance', 'take_attendance'],
+      },
+    ],
   },
   {
     name: 'People',
     href: '/school/people',
     icon: Users,
-    permissions: ['view_student', 'view_parent', 'view_staff', 'view_people'],
+    permissions: ['view_student', 'view_parent', 'view_staff'],
     children: [
       {
         name: 'Students',
@@ -60,75 +88,45 @@ export const navigationConfig: NavItem[] = [
     ],
   },
   {
-    name: 'Academics',
-    href: '/school/academics',
-    icon: School,
-    permissions: ['view_academics', 'view_classroom', 'view_assessment'],
-    children: [
-      {
-        name: 'Curricula',
-        href: '/school/academics/curricula',
-        icon: BookOpen,
-        permissions: ['view_academics'],
-      },
-      {
-        name: 'Classrooms',
-        href: '/school/academics/classrooms',
-        icon: School,
-        permissions: ['view_classroom'],
-      },
-      {
-        name: 'Assessments',
-        href: '/school/academics/assessments',
-        icon: ClipboardCheck,
-        permissions: ['view_assessment'],
-      },
-    ],
-  },
-  {
-    name: 'Attendance',
-    href: '/school/attendance',
-    icon: Calendar,
-    permissions: ['view_attendance', 'take_attendance'],
-  },
-  {
-    name: 'Discipline',
-    href: '/school/discipline',
-    icon: AlertCircle,
-    permissions: ['view_discipline', 'create_incident'],
-  },
-  {
-    name: 'Communication',
-    href: '/school/communication',
-    icon: MessageSquare,
-    permissions: ['view_sms', 'view_email', 'create_sms', 'create_email'],
-  },
-  {
     name: 'Finance',
     href: '/school/finance',
     icon: DollarSign,
-    permissions: ['view_finance', 'view_invoice', 'view_receipt'],
-  },
-  {
-    name: 'Transport',
-    href: '/school/transport',
-    icon: Bus,
-    permissions: ['view_transport', 'view_route', 'view_vehicle'],
-  },
-  {
-    name: 'Inventory',
-    href: '/school/inventory',
-    icon: Package,
-    permissions: ['view_store', 'manage_store_item'],
+    permissions: ['view_finance', 'view_invoice'],
+    children: [
+      {
+        name: 'Fee Structures',
+        href: '/school/finance/fee-structures',
+        icon: FileText,
+        permissions: ['view_fee_structure'],
+      },
+      {
+        name: 'Invoices',
+        href: '/school/finance/invoices',
+        icon: FileText,
+        permissions: ['view_invoice'],
+      },
+      {
+        name: 'Receipts',
+        href: '/school/finance/receipts',
+        icon: FileText,
+        permissions: ['view_receipt'],
+      },
+      {
+        name: 'Reports',
+        href: '/school/finance/reports',
+        icon: FileText,
+        permissions: ['view_finance_reports'],
+      },
+    ],
   },
   {
     name: 'Settings',
     href: '/school/settings',
     icon: Settings,
-    permissions: [], // Settings visible to all, but individual pages will check permissions
+    permissions: [],
     children: [
       {
-        name: 'School Profile',
+        name: 'School Settings',
         href: '/school/settings',
         icon: Building2,
         permissions: [],
@@ -137,13 +135,7 @@ export const navigationConfig: NavItem[] = [
         name: 'Branches',
         href: '/school/settings/branches',
         icon: Building2,
-        permissions: ['view_branch', 'create_branch'],
-      },
-      {
-        name: 'Academic Years',
-        href: '/school/settings/academic-years',
-        icon: Calendar,
-        permissions: ['manage_academic_years'],
+        permissions: ['view_branch'],
       },
       {
         name: 'Roles & Permissions',

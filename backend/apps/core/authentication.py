@@ -62,7 +62,7 @@ class SchoolAuthenticationService:
                 'status': 200
             }
         
-        # Email OTP - Generate and send
+        # Email OTP
         otp_code = SchoolOTPCode.generate_code()
         SchoolOTPCode.objects.create(
             user=user,
@@ -75,8 +75,7 @@ class SchoolAuthenticationService:
             self.email_service.send_otp_email(user.email, otp_code)
             logger.info(f"📧 Email OTP sent to {user.email}")
         except Exception as e:
-            logger.error(f"Failed to send OTP email: {e}")
-            return {'error': 'Failed to send OTP. Please try again.', 'status': 500}
+            logger.error(f"Failed to send OTP: {e}")
         
         return {
             'success': True,
@@ -106,7 +105,7 @@ class SchoolAuthenticationService:
         otp_valid = False
         used_method = None
         
-        # FIRST: Try email OTP (most common for employees)
+        # FIRST: Try email OTP
         try:
             otp = SchoolOTPCode.objects.get(
                 user=user,
@@ -114,25 +113,21 @@ class SchoolAuthenticationService:
                 used=False,
                 expires_at__gt=timezone.now()
             )
-            # Mark as used
             otp.used = True
             otp.save()
             otp_valid = True
             used_method = 'email'
             logger.info(f"✅ Email OTP verified for {user.email}")
         except SchoolOTPCode.DoesNotExist:
-            # Email OTP not found, try authenticator
-            logger.info(f"Email OTP not found for {user.email}, trying authenticator...")
+            logger.info(f"Email OTP not found, trying authenticator...")
             pass
         
-        # SECOND: If email OTP failed, try authenticator (if enabled)
+        # SECOND: If email failed, try authenticator
         if not otp_valid and otp_settings.use_authenticator and otp_settings.authenticator_secret:
             if otp_settings.verify_otp(otp_code):
                 otp_valid = True
                 used_method = 'authenticator'
-                logger.info(f"✅ Authenticator OTP verified for {user.email}")
-            else:
-                logger.warning(f"❌ Authenticator verification failed for {user.email}")
+                logger.info(f"✅ Authenticator verified for {user.email}")
         
         if not otp_valid:
             # Increment failed attempts
@@ -141,10 +136,7 @@ class SchoolAuthenticationService:
                 otp_settings.locked_until = timezone.now() + timedelta(minutes=15)
             otp_settings.save()
             
-            logger.error(f"❌ All OTP verification failed for {user.email}")
             return {'error': 'Invalid OTP code', 'status': 401}
-        
-        logger.info(f"🎉 Login successful for {user.email} using {used_method}")
         
         # Success - reset attempts
         otp_settings.failed_login_attempts = 0
@@ -203,27 +195,23 @@ class SchoolAuthenticationService:
         from apps.employees.models import Employee
         from apps.parents.models import Parent
         
-        # Check if user is staff (school admin)
+        # School admin (is_staff)
         if user.is_staff:
             return 'admin'
         
         # Try employee profile
         try:
             employee = user.employee_profile
-            # Return job title or default to 'staff'
+            # Use job_title as role
             return employee.job_title.lower() if employee.job_title else 'staff'
-        except Employee.DoesNotExist:
-            pass
-        except AttributeError:
+        except (Employee.DoesNotExist, AttributeError):
             pass
         
         # Try parent profile
         try:
             parent = user.parent_profile
             return 'parent'
-        except Parent.DoesNotExist:
-            pass
-        except AttributeError:
+        except (Parent.DoesNotExist, AttributeError):
             pass
         
         # Default to student
@@ -236,7 +224,7 @@ class SchoolAuthenticationService:
         from apps.branches.models import Branch
         
         try:
-            # Check employee profile (for staff/teachers/admin)
+            # Try employee profile first (works for all staff/admin)
             if hasattr(user, 'employee_profile'):
                 employee = user.employee_profile
                 if employee.branch:
@@ -247,7 +235,7 @@ class SchoolAuthenticationService:
                         'is_main': employee.branch.is_main
                     }
             
-            # Check parent profile
+            # Try parent profile
             if role == 'parent' and hasattr(user, 'parent_profile'):
                 parent = user.parent_profile
                 if parent.branch:

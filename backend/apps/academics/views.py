@@ -1168,7 +1168,7 @@ class ClassroomListView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         
         classrooms = Class.objects.filter(
-            branch=branch,
+            branch=request.active_branch,
             is_active=True
         ).select_related('branch', 'curriculum', 'curriculum_level', 'class_teacher')
         

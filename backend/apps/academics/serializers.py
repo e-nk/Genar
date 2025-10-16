@@ -194,7 +194,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
             'teacher_name', 'capacity', 'student_count', 'is_active',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'student_count', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
     
     def get_teacher_name(self, obj):
         if obj.class_teacher:
@@ -202,4 +202,8 @@ class ClassroomSerializer(serializers.ModelSerializer):
         return None
     
     def get_student_count(self, obj):
-        return obj.student_count
+        # Check if it was annotated in the queryset
+        if hasattr(obj, 'student_count'):
+            return obj.student_count
+        # Otherwise, count manually (less efficient but works)
+        return obj.students.count() if hasattr(obj, 'students') else 0

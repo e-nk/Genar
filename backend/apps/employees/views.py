@@ -211,6 +211,7 @@ class CreateUserAccountView(APIView):
             if serializer.is_valid():
                 # Create user account
                 user = User.objects.create_user(
+                    username=employee.email,
                     email=employee.email,
                     password=serializer.validated_data['password'],
                     first_name=employee.first_name,

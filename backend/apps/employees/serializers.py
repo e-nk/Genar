@@ -113,26 +113,27 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
-        """Create employee with optional user account."""
-        create_user = validated_data.pop('create_user_account', False)
+        """Create employee and optionally user account."""
+        create_user = validated_data.pop('create_user_account', False)  
         password = validated_data.pop('password', None)
-        
-        # Create employee
+        				
+            # Create employee
         employee = Employee.objects.create(**validated_data)
-        
-        # Create user account if requested
+            
+            # Create user account if requested
         if create_user and password:
-            user = User.objects.create_user(
-                email=employee.email,
-                password=password,
-                first_name=employee.first_name,
-                last_name=employee.last_name,
-                is_active=True,
-                is_staff=False  # Regular staff, not admin
-            )
-            employee.user = user
-            employee.save()
-        
+                user = User.objects.create_user(
+                    username=employee.email,  # ADD THIS - use email as username
+                    email=employee.email,
+                    password=password,
+                    first_name=employee.first_name,
+                    last_name=employee.last_name,
+                    is_active=True,
+                    is_staff=False  # Regular staff, not admin
+                )
+                employee.user = user
+                employee.save()
+            
         return employee
 
 

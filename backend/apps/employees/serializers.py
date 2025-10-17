@@ -1,3 +1,4 @@
+from asyncio.log import logger
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from .models import Employee
@@ -114,26 +115,28 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
     
     def create(self, validated_data):
         """Create employee and optionally user account."""
-        create_user = validated_data.pop('create_user_account', False)  
+        create_user = validated_data.pop('create_user_account', False)
         password = validated_data.pop('password', None)
-        				
-            # Create employee
+        
+        # Create employee
         employee = Employee.objects.create(**validated_data)
-            
-            # Create user account if requested
+        
+        # Create user account if requested
         if create_user and password:
-                user = User.objects.create_user(
-                    username=employee.email,  # ADD THIS - use email as username
-                    email=employee.email,
-                    password=password,
-                    first_name=employee.first_name,
-                    last_name=employee.last_name,
-                    is_active=True,
-                    is_staff=False  # Regular staff, not admin
-                )
-                employee.user = user
-                employee.save()
+            user = User.objects.create_user(
+                username=employee.email,  # Use email as username
+                email=employee.email,
+                password=password,
+                first_name=employee.first_name,
+                last_name=employee.last_name,
+                is_active=True,
+                is_staff=False  # Regular staff, not admin
+            )
+            employee.user = user
+            employee.save()
             
+            logger.info(f"✅ Created user account for employee: {employee.email}")
+        
         return employee
 
 

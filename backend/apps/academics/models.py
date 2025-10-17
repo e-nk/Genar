@@ -152,7 +152,7 @@ class Class(models.Model):
         null=True,
         blank=True,
         related_name='classes_taught',
-        limit_choices_to={'employee_type': 'teacher'}
+        limit_choices_to={'is_active': True}
     )
     
     # Capacity

@@ -26,7 +26,6 @@ SHARED_APPS = [
     
     # Third-party apps
     'rest_framework',
-    'rest_framework.authtoken',
     'corsheaders',
     'django_filters',
     'channels',
@@ -42,6 +41,8 @@ TENANT_APPS = [
     # Apps installed in each school's schema
     'django.contrib.contenttypes',
     'django.contrib.auth',
+    
+		'rest_framework.authtoken',
     
     # School-specific apps (will create later)
 		'apps.branches',

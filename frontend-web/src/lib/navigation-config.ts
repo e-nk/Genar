@@ -55,7 +55,7 @@ export const navigationConfig: NavItem[] = [
       },
       {
         name: 'Attendance',
-        href: '/school/attendance',
+        href: '/school/academics/attendance',
         icon: Calendar,
         permissions: ['view_attendance', 'take_attendance'],
       },

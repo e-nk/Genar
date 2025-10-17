@@ -61,7 +61,7 @@ const sidebarMenus: Record<string, MenuSection> = {
     items: [
       { label: 'Curricula', href: '/school/academics/curricula', permissions: ['view_academics'] },
       { label: 'Classrooms', href: '/school/academics/classrooms', permissions: ['view_classroom'] },
-      { label: 'Attendance', href: '/school/attendance', permissions: ['view_attendance', 'take_attendance'] },
+      { label: 'Attendance', href: '/school/academics/attendance', permissions: ['view_attendance', 'take_attendance'] },
     ],
   },
   people: {

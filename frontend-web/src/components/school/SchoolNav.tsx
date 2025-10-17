@@ -24,7 +24,7 @@ const navigation = [
   { name: 'Students', href: '/school/students', icon: Users },
   { name: 'Academics', href: '/school/academics', icon: GraduationCap },
   { name: 'Finance', href: '/school/finance', icon: DollarSign },
-  { name: 'Attendance', href: '/school/attendance', icon: Calendar },
+  { name: 'Attendance', href: '/school/academics/attendance', icon: Calendar },
   { name: 'Reports', href: '/school/reports', icon: FileText },
   { name: 'Settings', href: '/school/settings', icon: Settings },
 ];

@@ -275,7 +275,7 @@ class SchoolDashboardView(APIView):
         total_teachers = Employee.objects.filter(
             branch_id=branch_id,
             job_title__icontains='teacher',
-            status='active'
+            is_active=True
         ).count() if branch_id else 0
         
         total_classes = Class.objects.filter(

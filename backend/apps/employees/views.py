@@ -700,25 +700,25 @@ class EmployeeStudentLinksView(APIView):
             serializer = EmployeeStudentSerializer(links, many=True)
             
             # Get financial summary for linked students
-            from apps.finance.models import FeeAccount
+            # from apps.finance.models import FeeAccount
             financial_summary = []
             
-            for link in links:
-                try:
-                    fee_account = FeeAccount.objects.get(student=link.student)
-                    financial_summary.append({
-                        'student_id': link.student.id,
-                        'student_name': link.student.full_name,
-                        'total_balance': float(fee_account.total_balance),
-                        'status': 'overdue' if fee_account.total_balance > 0 else 'clear'
-                    })
-                except FeeAccount.DoesNotExist:
-                    financial_summary.append({
-                        'student_id': link.student.id,
-                        'student_name': link.student.full_name,
-                        'total_balance': 0,
-                        'status': 'no_account'
-                    })
+            # for link in links:
+            #     try:
+            #         fee_account = FeeAccount.objects.get(student=link.student)
+            #         financial_summary.append({
+            #             'student_id': link.student.id,
+            #             'student_name': link.student.full_name,
+            #             'total_balance': float(fee_account.total_balance),
+            #             'status': 'overdue' if fee_account.total_balance > 0 else 'clear'
+            #         })
+            #     except FeeAccount.DoesNotExist:
+            #         financial_summary.append({
+            #             'student_id': link.student.id,
+            #             'student_name': link.student.full_name,
+            #             'total_balance': 0,
+            #             'status': 'no_account'
+            #         })
             
             return Response({
                 'students': serializer.data,

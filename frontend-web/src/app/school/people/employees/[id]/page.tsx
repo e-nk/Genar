@@ -121,6 +121,7 @@ export default function EmployeeDetailPage() {
   const [isPrimaryContact, setIsPrimaryContact] = useState(false);
   const [canPickup, setCanPickup] = useState(true);
   const [linkingStudent, setLinkingStudent] = useState(false);
+	const [studentSearch, setStudentSearch] = useState('');
   
   const [availableClassrooms, setAvailableClassrooms] = useState<Classroom[]>([]);
   const [assignedClassrooms, setAssignedClassrooms] = useState<Classroom[]>([]);
@@ -166,14 +167,23 @@ export default function EmployeeDetailPage() {
     }
   };
 
-  const fetchAvailableStudents = async () => {
-    try {
-      const data = await api.get<any>('/api/school/students');
-      setStudents(data.students || []);
-    } catch (error) {
-      toast.error('Failed to load students');
-    }
-  };
+ const fetchAvailableStudents = async () => {
+		try {
+			const data = await api.get<any>('/api/school/students');
+			setStudents(data.students || []);
+		} catch (error) {
+			toast.error('Failed to load students');
+		}
+	};
+	// Filter students based on search
+	const filteredStudentsForLink = students.filter(student => {
+		if (!studentSearch) return true;
+		const searchLower = studentSearch.toLowerCase();
+		return (
+			(student.full_name?.toLowerCase() || '').includes(searchLower) ||
+			(student.admission_number?.toLowerCase() || '').includes(searchLower)
+		);
+	});
 
   const fetchAvailableClassrooms = async () => {
     try {
@@ -1025,94 +1035,140 @@ export default function EmployeeDetailPage() {
       )}
 
       {/* Link Student Modal */}
-      {showLinkStudentModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full">
-            <h3 className="text-xl font-bold text-gray-900 mb-4">Link Student</h3>
-            
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="student">Select Student *</Label>
-                <select
-                  id="student"
-                  value={selectedStudent}
-                  onChange={(e) => setSelectedStudent(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Choose a student</option>
-                  {students.map(student => (
-                    <option key={student.id} value={student.id}>
-                      {student.full_name} ({student.admission_number})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="relationship">Relationship *</Label>
-                <select
-                  id="relationship"
-                  value={relationship}
-                  onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="father">Father</option>
-                  <option value="mother">Mother</option>
-                  <option value="guardian">Guardian</option>
-                  <option value="sibling">Sibling</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-
-              <div className="space-y-2">
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={isPrimaryContact}
-                    onChange={(e) => setIsPrimaryContact(e.target.checked)}
-                    className="rounded border-gray-300"
-                  />
-                  <span className="text-sm text-gray-700">Primary Contact</span>
-                </label>
-
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={canPickup}
-                    onChange={(e) => setCanPickup(e.target.checked)}
-                    className="rounded border-gray-300"
-                  />
-                  <span className="text-sm text-gray-700">Can Pick Up Student</span>
-                </label>
-              </div>
-            </div>
-
-            <div className="flex gap-3 mt-6">
-              <Button
-                onClick={() => {
-                  setShowLinkStudentModal(false);
-                  setSelectedStudent('');
-                  setRelationship('guardian');
-                  setIsPrimaryContact(false);
-                  setCanPickup(true);
-                }}
-                variant="outline"
-                className="flex-1"
-                disabled={linkingStudent}
+{showLinkStudentModal && (
+  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div className="bg-white rounded-xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
+      <h3 className="text-xl font-bold text-gray-900 mb-4">Link Student</h3>
+      
+      <div className="space-y-4">
+        {/* Search Students */}
+        <div>
+          <Label htmlFor="student-search">Search Student</Label>
+          <div className="relative">
+            <input
+              id="student-search"
+              type="text"
+              value={studentSearch}
+              onChange={(e) => setStudentSearch(e.target.value)}
+              placeholder="Search by name or admission number..."
+              className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            {studentSearch && (
+              <button
+                onClick={() => setStudentSearch('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
               >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleLinkStudent}
-                disabled={linkingStudent || !selectedStudent}
-                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
-              >
-                {linkingStudent ? 'Linking...' : 'Link Student'}
-              </Button>
-            </div>
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
-      )}
+
+        {/* Student Selection */}
+        	<div>
+							<Label>Select Student *</Label>
+							<div className="mt-2 max-h-48 overflow-y-auto border border-gray-300 rounded-lg">
+								{filteredStudentsForLink.length === 0 ? (
+									<div className="p-4 text-center text-gray-500">
+										No students found
+									</div>
+								) : (
+									<div className="divide-y">
+										{filteredStudentsForLink.map(student => (
+											<label
+												key={student.id}
+												className={`flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer ${
+													selectedStudent === student.id.toString() ? 'bg-blue-50' : ''
+												}`}
+											>
+												<input
+													type="radio"
+													name="student"
+													value={student.id}
+													checked={selectedStudent === student.id.toString()}
+													onChange={(e) => setSelectedStudent(e.target.value)}
+													className="text-blue-600"
+												/>
+												<div className="flex-1">
+													<p className="font-medium text-gray-900">{student.full_name}</p>
+													<p className="text-sm text-gray-600">
+														{student.admission_number}
+														{student.current_class && ` • ${student.current_class.name}`}
+													</p>
+												</div>
+											</label>
+										))}
+									</div>
+								)}
+							</div>
+						</div>
+
+						<div>
+							<Label htmlFor="relationship">Relationship *</Label>
+							<select
+								id="relationship"
+								value={relationship}
+								onChange={(e) => setRelationship(e.target.value)}
+								className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+							>
+								<option value="father">Father</option>
+								<option value="mother">Mother</option>
+								<option value="guardian">Guardian</option>
+								<option value="sibling">Sibling</option>
+								<option value="other">Other</option>
+							</select>
+						</div>
+
+						<div className="space-y-2">
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={isPrimaryContact}
+									onChange={(e) => setIsPrimaryContact(e.target.checked)}
+									className="rounded border-gray-300"
+								/>
+								<span className="text-sm text-gray-700">Primary Contact</span>
+							</label>
+
+							<label className="flex items-center gap-2">
+								<input
+									type="checkbox"
+									checked={canPickup}
+									onChange={(e) => setCanPickup(e.target.checked)}
+									className="rounded border-gray-300"
+								/>
+								<span className="text-sm text-gray-700">Can Pick Up Student</span>
+							</label>
+						</div>
+					</div>
+
+					<div className="flex gap-3 mt-6">
+						<Button
+							onClick={() => {
+								setShowLinkStudentModal(false);
+								setSelectedStudent('');
+								setStudentSearch('');
+								setRelationship('guardian');
+								setIsPrimaryContact(false);
+								setCanPickup(true);
+							}}
+							variant="outline"
+							className="flex-1"
+							disabled={linkingStudent}
+						>
+							Cancel
+						</Button>
+						<Button
+							onClick={handleLinkStudent}
+							disabled={linkingStudent || !selectedStudent}
+							className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
+						>
+							{linkingStudent ? 'Linking...' : 'Link Student'}
+						</Button>
+					</div>
+				</div>
+			</div>
+		)}
 
       {/* Assign Classrooms Modal */}
       {showAssignClassroomsModal && (

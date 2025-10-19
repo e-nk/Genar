@@ -153,6 +153,26 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
             'photo', 'emergency_contact_name', 'emergency_contact_phone',
             'emergency_contact_relationship', 'notes', 'is_active'
         ]
+    def update(self, instance, validated_data):
+        """Update employee and sync with user account if exists."""
+        # Update employee fields
+        for attr, value in validated_data.items():
+            setattr(instance, attr, value)
+        instance.save()
+        
+        # Sync with user account if exists
+        if instance.user:
+            instance.user.first_name = instance.first_name
+            instance.user.last_name = instance.last_name
+            instance.user.email = instance.email
+            instance.user.username = instance.email  # Keep username in sync
+            instance.user.save()
+            
+            logger.info(f"✅ Updated employee and user: {instance.email}")
+        else:
+            logger.info(f"✅ Updated employee (no user account): {instance.email}")
+        
+        return instance
 
 
 class CreateUserAccountSerializer(serializers.Serializer):

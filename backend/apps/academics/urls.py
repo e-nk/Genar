@@ -1,4 +1,6 @@
 from django.urls import path
+
+from apps.employees.views import AssignClassroomsView, LinkStudentToEmployeeView
 from . import views
 
 app_name = 'academics'
@@ -48,5 +50,7 @@ urlpatterns = [
 		path('classrooms/', views.ClassroomListView.as_view(), name='classroom-list'),
 		path('classrooms/create/', views.ClassroomCreateView.as_view(), name='classroom-create'),
 		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
-
+		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
+    path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),
 ]
+

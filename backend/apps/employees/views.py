@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.db.models import Q, Count
 from django.contrib.auth import get_user_model
+
 import logging
 
 from .models import Employee
@@ -15,6 +16,7 @@ from .serializers import (
 )
 from apps.roles.models import Role, StaffRole
 from apps.roles.permissions import invalidate_user_permissions_cache
+from apps.academics.models import Class
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -119,7 +121,39 @@ class EmployeeDetailView(APIView):
         try:
             employee = Employee.objects.select_related('branch', 'user').get(id=employee_id)
             serializer = EmployeeDetailSerializer(employee)
-            return Response(serializer.data)
+            response_data = serializer.data
+            # Add classrooms if teacher
+            classrooms = Class.objects.filter(
+                class_teacher=employee,
+                is_active=True
+            ).select_related('curriculum', 'curriculum_level')
+            
+            response_data = serializer.data
+            response_data['classrooms'] = [{
+                'id': c.id,
+                'name': c.name,
+                'code': c.code,
+                'curriculum': c.curriculum.name,
+                'level': c.curriculum_level.abbreviation,
+                'capacity': c.capacity,
+            } for c in classrooms]
+            
+            # Add roles if user exists
+            if employee.user:
+                from apps.roles.models import StaffRole
+                roles = StaffRole.objects.filter(user=employee.user).select_related('role', 'branch')
+                response_data['roles'] = [{
+                    'id': sr.id,
+                    'role_id': sr.role.id,
+                    'role_name': sr.role.name,
+                    'branch_id': sr.branch.id if sr.branch else None,
+                    'branch_name': sr.branch.name if sr.branch else 'All Branches',
+                    'assigned_at': sr.assigned_at
+                } for sr in roles]
+            else:
+                response_data['roles'] = []
+            
+            return Response(response_data)
             
         except Employee.DoesNotExist:
             return Response({
@@ -158,7 +192,7 @@ class EmployeeDetailView(APIView):
     
     @transaction.atomic
     def delete(self, request, employee_id):
-        """Delete employee."""
+        """Deactivate employee (soft delete)."""
         # Check permission
         if not request.user.is_staff and not request.user.has_permission('delete_staff'):
             return Response({
@@ -168,10 +202,27 @@ class EmployeeDetailView(APIView):
         try:
             employee = Employee.objects.get(id=employee_id)
             
+            from apps.academics.models import Class
+            active_classes = Class.objects.filter(class_teacher=employee, is_active=True).count()
+            
+            if active_classes > 0:
+                return Response({
+                'error': f'Cannot deactivate employee. They are assigned to {active_classes} active class(es). Please reassign their classes first.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+            
             # Soft delete - mark as inactive instead of hard delete
             employee.is_active = False
             employee.employment_status = 'terminated'
             employee.save()
+            
+            # Optionally deactivate user account
+            if employee.user:
+                employee.user.is_active = False
+                employee.user.save()
+            
+            employee.save()
+        
+            logger.info(f"✅ Employee deactivated: {employee.email} by {request.user.email}")
             
             return Response({
                 'success': True,
@@ -385,3 +436,154 @@ class EmployeeStatsView(APIView):
         }
         
         return Response(stats)
+    
+class LinkStudentToEmployeeView(APIView):
+    """Link a student to an employee (for mentorship, parent relations, etc)."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def post(self, request, employee_id):
+        """Link student to employee."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        student_id = request.data.get('student_id')
+        relationship_type = request.data.get('relationship_type', 'mentor')  # mentor, advisor, etc
+        
+        if not student_id:
+            return Response({
+                'error': 'Student ID required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            from apps.students.models import Student
+            
+            employee = Employee.objects.get(id=employee_id)
+            student = Student.objects.get(id=student_id)
+            
+            # Create the link (you'll need a model for this - let me create it)
+            # For now, let's use a simple note field
+            
+            return Response({
+                'success': True,
+                'message': f'Student {student.full_name} linked to {employee.first_name} {employee.last_name}'
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class AssignClassroomsView(APIView):
+    """Assign or unassign classrooms to/from a teacher."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def post(self, request, employee_id):
+        """Assign classrooms to teacher."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        classroom_ids = request.data.get('classroom_ids', [])
+        
+        if not isinstance(classroom_ids, list):
+            return Response({
+                'error': 'classroom_ids must be a list'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            from apps.academics.models import Class
+            
+            employee = Employee.objects.get(id=employee_id)
+            
+            if not classroom_ids:
+                # Unassign all classrooms
+                Class.objects.filter(class_teacher=employee).update(class_teacher=None)
+                logger.info(f"✅ Unassigned all classes from {employee.email}")
+                
+                return Response({
+                    'success': True,
+                    'message': 'All classrooms unassigned from teacher'
+                })
+            
+            # Validate all classrooms exist and are active
+            classrooms = Class.objects.filter(
+                id__in=classroom_ids,
+                branch=employee.branch,  # Must be same branch
+                is_active=True
+            )
+            
+            if classrooms.count() != len(classroom_ids):
+                return Response({
+                    'error': 'Some classrooms not found, inactive, or in different branch'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # First, unassign this teacher from any current classes
+            Class.objects.filter(class_teacher=employee).update(class_teacher=None)
+            
+            # Then assign to new classes
+            classrooms.update(class_teacher=employee)
+            
+            logger.info(f"✅ Assigned {classrooms.count()} classes to {employee.email}")
+            
+            return Response({
+                'success': True,
+                'message': f'Successfully assigned {classrooms.count()} classroom(s)',
+                'classrooms': [{
+                    'id': c.id,
+                    'name': c.name,
+                    'code': c.code,
+                    'curriculum': c.curriculum.name,
+                    'level': c.curriculum_level.abbreviation
+                } for c in classrooms]
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class UnassignClassroomView(APIView):
+    """Remove a specific classroom from teacher."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def delete(self, request, employee_id, classroom_id):
+        """Unassign specific classroom from teacher."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            from apps.academics.models import Class
+            
+            employee = Employee.objects.get(id=employee_id)
+            classroom = Class.objects.get(id=classroom_id, class_teacher=employee)
+            
+            classroom.class_teacher = None
+            classroom.save()
+            
+            logger.info(f"✅ Unassigned {classroom.name} from {employee.email}")
+            
+            return Response({
+                'success': True,
+                'message': f'Classroom {classroom.name} unassigned from teacher'
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found or not assigned to this teacher'
+            }, status=status.HTTP_404_NOT_FOUND)

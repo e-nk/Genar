@@ -1,5 +1,8 @@
 from django.urls import path
 from . import views
+from .views import (
+    AssignClassroomsView, UnassignClassroomView,
+)
 
 app_name = 'employees'
 
@@ -18,4 +21,8 @@ urlpatterns = [
     
     # Statistics
     path('stats/', views.EmployeeStatsView.as_view(), name='employee-stats'),
+
+		 # NEW: Classroom management
+    path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
+    path('<int:employee_id>/classrooms/<int:classroom_id>/', UnassignClassroomView.as_view(), name='unassign-classroom'),
 ]

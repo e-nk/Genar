@@ -1,7 +1,7 @@
 from asyncio.log import logger
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import Employee
+from .models import Employee, EmployeeStudent
 from apps.roles.models import StaffRole
 
 User = get_user_model()
@@ -200,3 +200,46 @@ class AssignRoleSerializer(serializers.Serializer):
     """Serializer for assigning role to employee."""
     role_id = serializers.IntegerField(required=True)
     branch_id = serializers.IntegerField(required=False, allow_null=True)
+    
+class EmployeeStudentSerializer(serializers.ModelSerializer):
+    """Serializer for employee-student links."""
+    student_name = serializers.CharField(source='student.full_name', read_only=True)
+    student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
+    student_class = serializers.SerializerMethodField()
+    student_photo = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = EmployeeStudent
+        fields = [
+            'id', 'employee', 'student', 'student_name', 
+            'student_admission_number', 'student_class', 'student_photo',
+            'relationship', 'is_primary_contact', 'can_pickup', 
+            'notes', 'linked_at'
+        ]
+        read_only_fields = ['id', 'linked_at']
+    
+    def get_student_class(self, obj):
+        if obj.student.current_class:
+            return {
+                'id': obj.student.current_class.id,
+                'name': obj.student.current_class.name,
+                'code': obj.student.current_class.code
+            }
+        return None
+    
+    def get_student_photo(self, obj):
+        if obj.student.photo:
+            return obj.student.photo.url
+        return None
+
+
+class LinkStudentToEmployeeSerializer(serializers.Serializer):
+    """Serializer for linking student to employee."""
+    student_id = serializers.IntegerField(required=True)
+    relationship = serializers.ChoiceField(
+        choices=['father', 'mother', 'guardian', 'sibling', 'other'],
+        default='guardian'
+    )
+    is_primary_contact = serializers.BooleanField(default=False)
+    can_pickup = serializers.BooleanField(default=True)
+    notes = serializers.CharField(required=False, allow_blank=True)

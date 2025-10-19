@@ -152,3 +152,47 @@ class Employee(models.Model):
         if not self.employee_id:
             self.employee_id = self.generate_employee_id()
         super().save(*args, **kwargs)
+        
+class EmployeeStudent(models.Model):
+    """Link between employees and their children who are students."""
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='student_children'
+    )
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.CASCADE,
+        related_name='employee_parents'
+    )
+    relationship = models.CharField(
+        max_length=50,
+        choices=[
+            ('father', 'Father'),
+            ('mother', 'Mother'),
+            ('guardian', 'Guardian'),
+            ('sibling', 'Sibling'),
+            ('other', 'Other'),
+        ],
+        default='guardian'
+    )
+    is_primary_contact = models.BooleanField(default=False)
+    can_pickup = models.BooleanField(default=True)
+    notes = models.TextField(blank=True)
+    
+    linked_at = models.DateTimeField(auto_now_add=True)
+    linked_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='employee_student_links_created'
+    )
+    
+    class Meta:
+        db_table = 'employee_students'
+        unique_together = ['employee', 'student']
+        verbose_name = 'Employee-Student Link'
+        verbose_name_plural = 'Employee-Student Links'
+    
+    def __str__(self):
+        return f"{self.employee.first_name} {self.employee.last_name} - {self.student.full_name} ({self.relationship})"

@@ -9,11 +9,12 @@ from django.contrib.auth import get_user_model
 
 import logging
 
-from .models import Employee
+from .models import Employee, EmployeeStudent
 from .serializers import (
     EmployeeListSerializer, EmployeeDetailSerializer,
     EmployeeCreateSerializer, EmployeeUpdateSerializer,
-    CreateUserAccountSerializer, AssignRoleSerializer
+    CreateUserAccountSerializer, AssignRoleSerializer,
+    EmployeeStudentSerializer, LinkStudentToEmployeeSerializer
 )
 from apps.roles.models import Role, StaffRole
 from apps.roles.permissions import invalidate_user_permissions_cache
@@ -153,6 +154,13 @@ class EmployeeDetailView(APIView):
                 } for sr in roles]
             else:
                 response_data['roles'] = []
+                
+            # Add linked students
+            from .models import EmployeeStudent
+            linked_students = EmployeeStudent.objects.filter(
+                employee=employee
+						).select_related('student', 'student__current_class')
+            response_data['linked_students'] = EmployeeStudentSerializer(linked_students, many=True).data
             
             return Response(response_data)
             
@@ -454,48 +462,6 @@ class EmployeeStatsView(APIView):
         
         return Response(stats)
     
-class LinkStudentToEmployeeView(APIView):
-    """Link a student to an employee (for mentorship, parent relations, etc)."""
-    permission_classes = [IsAuthenticated]
-    
-    @transaction.atomic
-    def post(self, request, employee_id):
-        """Link student to employee."""
-        if not request.user.is_staff and not request.user.has_permission('update_staff'):
-            return Response({
-                'error': 'Permission denied'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        student_id = request.data.get('student_id')
-        relationship_type = request.data.get('relationship_type', 'mentor')  # mentor, advisor, etc
-        
-        if not student_id:
-            return Response({
-                'error': 'Student ID required'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        try:
-            from apps.students.models import Student
-            
-            employee = Employee.objects.get(id=employee_id)
-            student = Student.objects.get(id=student_id)
-            
-            # Create the link (you'll need a model for this - let me create it)
-            # For now, let's use a simple note field
-            
-            return Response({
-                'success': True,
-                'message': f'Student {student.full_name} linked to {employee.first_name} {employee.last_name}'
-            })
-            
-        except Employee.DoesNotExist:
-            return Response({
-                'error': 'Employee not found'
-            }, status=status.HTTP_404_NOT_FOUND)
-        except Student.DoesNotExist:
-            return Response({
-                'error': 'Student not found'
-            }, status=status.HTTP_404_NOT_FOUND)
         
 class AssignClassroomsView(APIView):
     """Assign or unassign classrooms to/from a teacher."""
@@ -712,3 +678,196 @@ class AvailableClassroomsView(APIView):
             return Response({
                 'error': 'Employee not found'
             }, status=status.HTTP_404_NOT_FOUND)   
+
+class EmployeeStudentLinksView(APIView):
+    """List all students linked to an employee."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, employee_id):
+        """Get all students linked to this employee."""
+        if not request.user.is_staff and not request.user.has_permission('view_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            employee = Employee.objects.get(id=employee_id)
+            
+            links = EmployeeStudent.objects.filter(
+                employee=employee
+            ).select_related('student', 'student__current_class')
+            
+            serializer = EmployeeStudentSerializer(links, many=True)
+            
+            # Get financial summary for linked students
+            from apps.finance.models import FeeAccount
+            financial_summary = []
+            
+            for link in links:
+                try:
+                    fee_account = FeeAccount.objects.get(student=link.student)
+                    financial_summary.append({
+                        'student_id': link.student.id,
+                        'student_name': link.student.full_name,
+                        'total_balance': float(fee_account.total_balance),
+                        'status': 'overdue' if fee_account.total_balance > 0 else 'clear'
+                    })
+                except FeeAccount.DoesNotExist:
+                    financial_summary.append({
+                        'student_id': link.student.id,
+                        'student_name': link.student.full_name,
+                        'total_balance': 0,
+                        'status': 'no_account'
+                    })
+            
+            return Response({
+                'students': serializer.data,
+                'count': links.count(),
+                'financial_summary': financial_summary
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class LinkStudentToEmployeeView(APIView):
+    """Link a student to an employee."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def post(self, request, employee_id):
+        """Link student to employee."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        serializer = LinkStudentToEmployeeSerializer(data=request.data)
+        
+        if not serializer.is_valid():
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        
+        try:
+            from apps.students.models import Student
+            
+            employee = Employee.objects.get(id=employee_id)
+            student = Student.objects.get(id=serializer.validated_data['student_id'])
+            
+            # Check if already linked
+            existing_link = EmployeeStudent.objects.filter(
+                employee=employee,
+                student=student
+            ).first()
+            
+            if existing_link:
+                return Response({
+                    'error': 'Student is already linked to this employee'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Create link
+            link = EmployeeStudent.objects.create(
+                employee=employee,
+                student=student,
+                relationship=serializer.validated_data['relationship'],
+                is_primary_contact=serializer.validated_data.get('is_primary_contact', False),
+                can_pickup=serializer.validated_data.get('can_pickup', True),
+                notes=serializer.validated_data.get('notes', ''),
+                linked_by=request.user
+            )
+            
+            logger.info(f"✅ Linked student {student.full_name} to employee {employee.email}")
+            
+            return Response({
+                'success': True,
+                'message': f'Student {student.full_name} linked successfully',
+                'link': EmployeeStudentSerializer(link).data
+            }, status=status.HTTP_201_CREATED)
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+class UnlinkStudentFromEmployeeView(APIView):
+    """Unlink a student from an employee."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def delete(self, request, employee_id, link_id):
+        """Unlink student from employee."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            employee = Employee.objects.get(id=employee_id)
+            link = EmployeeStudent.objects.get(id=link_id, employee=employee)
+            
+            student_name = link.student.full_name
+            link.delete()
+            
+            logger.info(f"✅ Unlinked student {student_name} from employee {employee.email}")
+            
+            return Response({
+                'success': True,
+                'message': f'Student {student_name} unlinked successfully'
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except EmployeeStudent.DoesNotExist:
+            return Response({
+                'error': 'Link not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class UpdateEmployeeStudentLinkView(APIView):
+    """Update employee-student link details."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def patch(self, request, employee_id, link_id):
+        """Update link details."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            employee = Employee.objects.get(id=employee_id)
+            link = EmployeeStudent.objects.get(id=link_id, employee=employee)
+            
+            # Update fields
+            if 'relationship' in request.data:
+                link.relationship = request.data['relationship']
+            if 'is_primary_contact' in request.data:
+                link.is_primary_contact = request.data['is_primary_contact']
+            if 'can_pickup' in request.data:
+                link.can_pickup = request.data['can_pickup']
+            if 'notes' in request.data:
+                link.notes = request.data['notes']
+            
+            link.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Link updated successfully',
+                'link': EmployeeStudentSerializer(link).data
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except EmployeeStudent.DoesNotExist:
+            return Response({
+                'error': 'Link not found'
+            }, status=status.HTTP_404_NOT_FOUND)

@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 from .views import (
-    AssignClassroomsView, AvailableClassroomsView, ReactivateEmployeeView, UnassignClassroomView,
+    AssignClassroomsView, AvailableClassroomsView, EmployeeStudentLinksView, LinkStudentToEmployeeView, ReactivateEmployeeView, UnassignClassroomView, UnlinkStudentFromEmployeeView, UpdateEmployeeStudentLinkView,
 )
 
 app_name = 'employees'
@@ -29,4 +29,10 @@ urlpatterns = [
 
 		# Reactivation
     path('<int:employee_id>/reactivate/', ReactivateEmployeeView.as_view(), name='reactivate-employee'),
+
+		# Student linking
+    path('<int:employee_id>/students/', EmployeeStudentLinksView.as_view(), name='employee-students'),
+    path('<int:employee_id>/students/link/', LinkStudentToEmployeeView.as_view(), name='link-student'),
+    path('<int:employee_id>/students/<int:link_id>/', UnlinkStudentFromEmployeeView.as_view(), name='unlink-student'),
+    path('<int:employee_id>/students/<int:link_id>/update/', UpdateEmployeeStudentLinkView.as_view(), name='update-student-link'),
 ]

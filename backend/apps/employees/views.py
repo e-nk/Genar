@@ -1,3 +1,4 @@
+from time import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -202,23 +203,39 @@ class EmployeeDetailView(APIView):
         try:
             employee = Employee.objects.get(id=employee_id)
             
+            # Prevent self-deletion
+            if request.user == employee.user:
+                return Response({
+                    'error': 'You cannot deactivate your own account'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Check if employee has active classes           
             from apps.academics.models import Class
             active_classes = Class.objects.filter(class_teacher=employee, is_active=True).count()
             
-            if active_classes > 0:
+            if active_classes.exists():
                 return Response({
-                'error': f'Cannot deactivate employee. They are assigned to {active_classes} active class(es). Please reassign their classes first.'
+                'error': f'Cannot deactivate employee. They are assigned to {active_classes.count()} active class(es). Please reassign their classes first.',
+                'classes': [{
+                    'id': c.id,
+                    'name': c.name,
+                    'code': c.code
+                } for c in active_classes]
             }, status=status.HTTP_400_BAD_REQUEST)
             
             # Soft delete - mark as inactive instead of hard delete
             employee.is_active = False
             employee.employment_status = 'terminated'
-            employee.save()
+            employee.date_of_leaving = timezone.now().date()
             
             # Optionally deactivate user account
             if employee.user:
                 employee.user.is_active = False
                 employee.user.save()
+                
+								# Delete auth token
+            from rest_framework.authtoken.models import Token
+            Token.objects.filter(user=employee.user).delete()
             
             employee.save()
         
@@ -587,3 +604,111 @@ class UnassignClassroomView(APIView):
             return Response({
                 'error': 'Classroom not found or not assigned to this teacher'
             }, status=status.HTTP_404_NOT_FOUND)
+
+class ReactivateEmployeeView(APIView):
+    """Reactivate a deactivated employee."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def post(self, request, employee_id):
+        """Reactivate employee."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            employee = Employee.objects.get(id=employee_id)
+            
+            if employee.is_active:
+                return Response({
+                    'error': 'Employee is already active'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Reactivate
+            employee.is_active = True
+            employee.employment_status = 'active'
+            employee.date_of_leaving = None
+            
+            # Reactivate user account if exists
+            if employee.user:
+                employee.user.is_active = True
+                employee.user.save()
+            
+            employee.save()
+            
+            logger.info(f"✅ Employee reactivated: {employee.email} by {request.user.email}")
+            
+            return Response({
+                'success': True,
+                'message': 'Employee reactivated successfully',
+                'employee': EmployeeDetailSerializer(employee).data
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND) 
+
+class AvailableClassroomsView(APIView):
+    """Get list of classrooms available for assignment to a teacher."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, employee_id):
+        """Get available classrooms."""
+        if not request.user.is_staff and not request.user.has_permission('view_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            employee = Employee.objects.get(id=employee_id)
+            
+            from apps.academics.models import Class
+            
+            # Get all active classrooms in employee's branch
+            all_classrooms = Class.objects.filter(
+                branch=employee.branch,
+                is_active=True
+            ).select_related('curriculum', 'curriculum_level', 'class_teacher')
+            
+            # Separate into assigned and available
+            assigned = []
+            available = []
+            
+            for classroom in all_classrooms:
+                classroom_data = {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'code': classroom.code,
+                    'curriculum': classroom.curriculum.name,
+                    'level': classroom.curriculum_level.abbreviation,
+                    'capacity': classroom.capacity,
+                    'current_teacher': None
+                }
+                
+                if classroom.class_teacher:
+                    classroom_data['current_teacher'] = {
+                        'id': classroom.class_teacher.id,
+                        'name': f"{classroom.class_teacher.first_name} {classroom.class_teacher.last_name}",
+                        'email': classroom.class_teacher.email
+                    }
+                    
+                    if classroom.class_teacher.id == employee.id:
+                        assigned.append(classroom_data)
+                    else:
+                        available.append(classroom_data)
+                else:
+                    available.append(classroom_data)
+            
+            return Response({
+                'assigned': assigned,
+                'available': available,
+                'total_assigned': len(assigned),
+                'total_available': len(available)
+            })
+            
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)   

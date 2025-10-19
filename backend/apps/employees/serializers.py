@@ -10,24 +10,24 @@ User = get_user_model()
 class EmployeeListSerializer(serializers.ModelSerializer):
     """Serializer for employee list view."""
     branch_name = serializers.CharField(source='branch.name', read_only=True)
-    roles = serializers.SerializerMethodField()
+    has_user_account = serializers.SerializerMethodField()
+    classroom_count = serializers.SerializerMethodField()
     
     class Meta:
         model = Employee
         fields = [
-            'id', 'employee_id', 'first_name', 'last_name', 'full_name',
-            'email', 'phone', 'photo', 'job_title', 'department',
-            'branch', 'branch_name', 'employment_type', 'employment_status',
-            'date_of_joining', 'has_system_access', 'is_active', 'roles'
+            'id', 'employee_id', 'first_name', 'middle_name', 'last_name',
+            'email', 'phone', 'job_title', 'department', 'branch', 'branch_name',
+            'employment_type', 'employment_status', 'date_of_joining',
+            'is_active', 'has_user_account', 'classroom_count', 'photo'
         ]
-        read_only_fields = ['id', 'employee_id', 'full_name', 'has_system_access']
     
-    def get_roles(self, obj):
-        """Get assigned roles."""
-        if obj.user:
-            staff_roles = StaffRole.objects.filter(user=obj.user).select_related('role')
-            return [{'id': sr.role.id, 'name': sr.role.name} for sr in staff_roles]
-        return []
+    def get_has_user_account(self, obj):
+        return obj.user is not None
+    
+    def get_classroom_count(self, obj):
+        """Count classrooms assigned to this teacher."""
+        return obj.classes_taught.filter(is_active=True).count()
 
 
 class EmployeeDetailSerializer(serializers.ModelSerializer):

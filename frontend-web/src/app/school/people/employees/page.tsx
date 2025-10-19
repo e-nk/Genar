@@ -22,7 +22,8 @@ interface Employee {
   employment_type: string;
   employment_status: string;
   has_system_access: boolean;
-  roles: { id: number; name: string }[];
+  classroom_count?: number; // NEW: Add this
+  roles?: { id: number; name: string }[]; // Make optional with ?
 }
 
 interface Stats {
@@ -59,12 +60,18 @@ export default function EmployeesPage() {
     }
   };
 
-  const filteredEmployees = employees.filter(emp =>
-    emp.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    emp.employee_id.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    emp.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    emp.job_title.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredEmployees = employees.filter(emp => {
+		if (!searchTerm) return true;
+		
+		const searchLower = searchTerm.toLowerCase();
+		return (
+			(emp.full_name?.toLowerCase() || '').includes(searchLower) ||
+			(emp.employee_id?.toLowerCase() || '').includes(searchLower) ||
+			(emp.email?.toLowerCase() || '').includes(searchLower) ||
+			(emp.job_title?.toLowerCase() || '').includes(searchLower) ||
+			(emp.department?.toLowerCase() || '').includes(searchLower)
+		);
+	});
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -280,23 +287,23 @@ export default function EmployeesPage() {
                     </span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    {employee.has_system_access ? (
-                      <div className="flex flex-wrap gap-1">
-                        {employee.roles.slice(0, 2).map(role => (
-                          <span key={role.id} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded">
-                            {role.name}
-                          </span>
-                        ))}
-                        {employee.roles.length > 2 && (
-                          <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
-                            +{employee.roles.length - 2}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-xs text-gray-500">No access</span>
-                    )}
-                  </td>
+										{employee.has_system_access && employee.roles && employee.roles.length > 0 ? (
+											<div className="flex flex-wrap gap-1">
+												{employee.roles.slice(0, 2).map(role => (
+													<span key={role.id} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded">
+														{role.name}
+													</span>
+												))}
+												{employee.roles.length > 2 && (
+													<span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
+														+{employee.roles.length - 2}
+													</span>
+												)}
+											</div>
+										) : (
+											<span className="text-xs text-gray-500">No access</span>
+										)}
+									</td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <Button
                       onClick={() => router.push(`/school/people/employees/${employee.id}`)}

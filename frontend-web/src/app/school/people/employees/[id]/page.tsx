@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { 
   ArrowLeft, Edit, Mail, Phone, MapPin, Calendar, 
-  Briefcase, Shield, Plus, X, User, UserCheck 
+  Briefcase, Shield, Plus, X, User, UserCheck, BookOpen, Users, DollarSign, Trash2
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -37,12 +37,36 @@ interface Employee {
   emergency_contact_relationship: string;
   notes: string;
   has_system_access: boolean;
+  is_active: boolean;
   roles: {
     id: number;
     role_id: number;
     role_name: string;
     branch_id: number | null;
     branch_name: string | null;
+  }[];
+  classrooms: {
+    id: number;
+    name: string;
+    code: string;
+    curriculum: string;
+    level: string;
+    capacity: number;
+    student_count: number;
+  }[];
+  linked_students: {
+    id: number;
+    student: number;
+    student_name: string;
+    student_admission_number: string;
+    student_class: {
+      id: number;
+      name: string;
+      code: string;
+    } | null;
+    relationship: string;
+    is_primary_contact: boolean;
+    can_pickup: boolean;
   }[];
 }
 
@@ -57,6 +81,28 @@ interface Branch {
   name: string;
 }
 
+interface Student {
+  id: number;
+  admission_number: string;
+  full_name: string;
+  current_class: {
+    id: number;
+    name: string;
+  } | null;
+}
+
+interface Classroom {
+  id: number;
+  name: string;
+  code: string;
+  curriculum: string;
+  level: string;
+  current_teacher: {
+    id: number;
+    name: string;
+  } | null;
+}
+
 export default function EmployeeDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -66,6 +112,23 @@ export default function EmployeeDetailPage() {
   const [loading, setLoading] = useState(true);
   const [showRoleModal, setShowRoleModal] = useState(false);
   const [showCreateAccountModal, setShowCreateAccountModal] = useState(false);
+  const [showLinkStudentModal, setShowLinkStudentModal] = useState(false);
+  const [showAssignClassroomsModal, setShowAssignClassroomsModal] = useState(false);
+  
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedStudent, setSelectedStudent] = useState('');
+  const [relationship, setRelationship] = useState('guardian');
+  const [isPrimaryContact, setIsPrimaryContact] = useState(false);
+  const [canPickup, setCanPickup] = useState(true);
+  const [linkingStudent, setLinkingStudent] = useState(false);
+  
+  const [availableClassrooms, setAvailableClassrooms] = useState<Classroom[]>([]);
+  const [assignedClassrooms, setAssignedClassrooms] = useState<Classroom[]>([]);
+  const [selectedClassrooms, setSelectedClassrooms] = useState<number[]>([]);
+  const [assigningClassrooms, setAssigningClassrooms] = useState(false);
+  
+  const [financialSummary, setFinancialSummary] = useState<any[]>([]);
+  
   const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [selectedRole, setSelectedRole] = useState('');
@@ -75,8 +138,11 @@ export default function EmployeeDetailPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
 
+  const [activeTab, setActiveTab] = useState<'overview' | 'classrooms' | 'students' | 'roles'>('overview');
+
   useEffect(() => {
     fetchEmployee();
+    fetchLinkedStudents();
   }, [employeeId]);
 
   const fetchEmployee = async () => {
@@ -88,6 +154,36 @@ export default function EmployeeDetailPage() {
       router.push('/school/people/employees');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchLinkedStudents = async () => {
+    try {
+      const data = await api.get<any>(`/api/school/employees/${employeeId}/students`);
+      setFinancialSummary(data.financial_summary || []);
+    } catch (error) {
+      console.error('Failed to fetch linked students:', error);
+    }
+  };
+
+  const fetchAvailableStudents = async () => {
+    try {
+      const data = await api.get<any>('/api/school/students');
+      setStudents(data.students || []);
+    } catch (error) {
+      toast.error('Failed to load students');
+    }
+  };
+
+  const fetchAvailableClassrooms = async () => {
+    try {
+      const data = await api.get<any>(`/api/school/employees/${employeeId}/available-classrooms`);
+      setAvailableClassrooms(data.available || []);
+      setAssignedClassrooms(data.assigned || []);
+      // Pre-select already assigned classrooms
+      setSelectedClassrooms(data.assigned.map((c: Classroom) => c.id));
+    } catch (error) {
+      toast.error('Failed to load classrooms');
     }
   };
 
@@ -134,7 +230,7 @@ export default function EmployeeDetailPage() {
     if (!confirm(`Remove role "${roleName}"?`)) return;
 
     try {
-      await api.delete(`/api/school/employees/${employeeId}/roles/${staffRoleId}/remove`);
+      await api.delete(`/api/school/employees/${employeeId}/remove-role/${staffRoleId}`);
       toast.success('Role removed successfully');
       fetchEmployee();
     } catch (error: any) {
@@ -155,9 +251,8 @@ export default function EmployeeDetailPage() {
 
     setCreatingAccount(true);
     try {
-      await api.post(`/api/school/employees/${employeeId}/create-account`, {
-        password,
-        confirm_password: confirmPassword
+      await api.post(`/api/school/employees/${employeeId}/create-user`, {
+        password
       });
       toast.success('User account created successfully');
       setShowCreateAccountModal(false);
@@ -169,6 +264,114 @@ export default function EmployeeDetailPage() {
     } finally {
       setCreatingAccount(false);
     }
+  };
+
+  const handleLinkStudent = async () => {
+    if (!selectedStudent) {
+      toast.error('Please select a student');
+      return;
+    }
+
+    setLinkingStudent(true);
+    try {
+      await api.post(`/api/school/employees/${employeeId}/students/link`, {
+        student_id: parseInt(selectedStudent),
+        relationship,
+        is_primary_contact: isPrimaryContact,
+        can_pickup: canPickup
+      });
+      toast.success('Student linked successfully');
+      setShowLinkStudentModal(false);
+      setSelectedStudent('');
+      setRelationship('guardian');
+      setIsPrimaryContact(false);
+      setCanPickup(true);
+      fetchEmployee();
+      fetchLinkedStudents();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to link student');
+    } finally {
+      setLinkingStudent(false);
+    }
+  };
+
+  const handleUnlinkStudent = async (linkId: number, studentName: string) => {
+    if (!confirm(`Unlink ${studentName}?`)) return;
+
+    try {
+      await api.delete(`/api/school/employees/${employeeId}/students/${linkId}`);
+      toast.success('Student unlinked successfully');
+      fetchEmployee();
+      fetchLinkedStudents();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to unlink student');
+    }
+  };
+
+  const handleAssignClassrooms = async () => {
+    setAssigningClassrooms(true);
+    try {
+      await api.post(`/api/school/employees/${employeeId}/assign-classrooms`, {
+        classroom_ids: selectedClassrooms
+      });
+      toast.success('Classrooms assigned successfully');
+      setShowAssignClassroomsModal(false);
+      fetchEmployee();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to assign classrooms');
+    } finally {
+      setAssigningClassrooms(false);
+    }
+  };
+
+  const handleUnassignClassroom = async (classroomId: number, classroomName: string) => {
+    if (!confirm(`Unassign ${classroomName}?`)) return;
+
+    try {
+      await api.delete(`/api/school/employees/${employeeId}/classrooms/${classroomId}`);
+      toast.success('Classroom unassigned successfully');
+      fetchEmployee();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to unassign classroom');
+    }
+  };
+
+  const handleDeactivate = async () => {
+    if (!confirm('Are you sure you want to deactivate this employee?')) return;
+
+    try {
+      await api.delete(`/api/school/employees/${employeeId}`);
+      toast.success('Employee deactivated successfully');
+      router.push('/school/people/employees');
+    } catch (error: any) {
+      if (error.message) {
+        toast.error(error.message);
+      } else {
+        toast.error('Failed to deactivate employee');
+      }
+    }
+  };
+
+  const handleReactivate = async () => {
+    try {
+      await api.post(`/api/school/employees/${employeeId}/reactivate`);
+      toast.success('Employee reactivated successfully');
+      fetchEmployee();
+    } catch (error) {
+      toast.error('Failed to reactivate employee');
+    }
+  };
+
+  const toggleClassroomSelection = (classroomId: number) => {
+    setSelectedClassrooms(prev => 
+      prev.includes(classroomId)
+        ? prev.filter(id => id !== classroomId)
+        : [...prev, classroomId]
+    );
+  };
+
+  const getFinancialStatus = (studentId: number) => {
+    return financialSummary.find(s => s.student_id === studentId);
   };
 
   if (loading) {
@@ -250,221 +453,450 @@ export default function EmployeeDetailPage() {
             </div>
           </div>
 
-          <Button
-            onClick={() => router.push(`/school/people/employees/${employee.id}/edit`)}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
-          >
-            <Edit className="w-4 h-4 mr-2" />
-            Edit
-          </Button>
+          <div className="flex items-center gap-2">
+            {!employee.is_active ? (
+              <Button
+                onClick={handleReactivate}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                Reactivate
+              </Button>
+            ) : (
+              <>
+                <Button
+                  onClick={() => router.push(`/school/people/employees/${employee.id}/edit`)}
+                  className="bg-school-primary-blue hover:bg-school-primary-violet"
+                >
+                  <Edit className="w-4 h-4 mr-2" />
+                  Edit
+                </Button>
+                <Button
+                  onClick={handleDeactivate}
+                  variant="outline"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  <Trash2 className="w-4 h-4 mr-2" />
+                  Deactivate
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column - Contact & Personal Info */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Contact Information */}
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h2>
-            <div className="space-y-3">
-              <div className="flex items-center gap-3">
-                <Mail className="w-5 h-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Email</p>
-                  <p className="text-gray-900">{employee.email}</p>
+      {/* Status Warning */}
+      {!employee.is_active && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
+          <p className="text-red-700 font-medium">⚠️ This employee is deactivated</p>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="border-b border-gray-200">
+        <div className="flex gap-6">
+          {[
+            { key: 'overview', label: 'Overview' },
+            { key: 'classrooms', label: `Classrooms (${employee.classrooms?.length || 0})` },
+            { key: 'students', label: `Children (${employee.linked_students?.length || 0})` },
+            { key: 'roles', label: `Roles (${employee.roles?.length || 0})` }
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as any)}
+              className={`pb-3 px-1 font-medium ${
+                activeTab === tab.key
+                  ? 'border-b-2 border-school-primary-blue text-school-primary-blue'
+                  : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Tab Content */}
+      {activeTab === 'overview' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Contact Information */}
+            <div className="bg-white rounded-xl p-6 border border-gray-200">
+              <h2 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h2>
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <Mail className="w-5 h-5 text-gray-400" />
+                  <div>
+                    <p className="text-sm text-gray-500">Email</p>
+                    <p className="text-gray-900">{employee.email}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Phone className="w-5 h-5 text-gray-400" />
-                <div>
-                  <p className="text-sm text-gray-500">Phone</p>
-                  <p className="text-gray-900">{employee.phone}</p>
-                </div>
-              </div>
-              {employee.alternative_phone && (
                 <div className="flex items-center gap-3">
                   <Phone className="w-5 h-5 text-gray-400" />
                   <div>
-                    <p className="text-sm text-gray-500">Alternative Phone</p>
-                    <p className="text-gray-900">{employee.alternative_phone}</p>
+                    <p className="text-sm text-gray-500">Phone</p>
+                    <p className="text-gray-900">{employee.phone}</p>
                   </div>
                 </div>
-              )}
-              {employee.address && (
-                <div className="flex items-center gap-3">
-                  <MapPin className="w-5 h-5 text-gray-400" />
-                  <div>
-                    <p className="text-sm text-gray-500">Address</p>
-                    <p className="text-gray-900">{employee.address}</p>
+                {employee.alternative_phone && (
+                  <div className="flex items-center gap-3">
+                    <Phone className="w-5 h-5 text-gray-400" />
+                    <div>
+                      <p className="text-sm text-gray-500">Alternative Phone</p>
+                      <p className="text-gray-900">{employee.alternative_phone}</p>
+                    </div>
                   </div>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Personal Information */}
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Personal Information</h2>
-            <div className="grid grid-cols-2 gap-4">
-              {employee.date_of_birth && (
-                <div>
-                  <p className="text-sm text-gray-500">Date of Birth</p>
-                  <p className="text-gray-900">{new Date(employee.date_of_birth).toLocaleDateString()}</p>
-                </div>
-              )}
-              <div>
-                <p className="text-sm text-gray-500">Gender</p>
-                <p className="text-gray-900 capitalize">{employee.gender}</p>
-              </div>
-              {employee.national_id && (
-                <div>
-                  <p className="text-sm text-gray-500">National ID</p>
-                  <p className="text-gray-900">{employee.national_id}</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Employment Details */}
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">Employment Details</h2>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-sm text-gray-500">Branch</p>
-                <p className="text-gray-900">{employee.branch_name}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Employment Type</p>
-                <p className="text-gray-900 capitalize">{employee.employment_type.replace('_', ' ')}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Date of Joining</p>
-                <p className="text-gray-900">{new Date(employee.date_of_joining).toLocaleDateString()}</p>
-              </div>
-              <div>
-                <p className="text-sm text-gray-500">Status</p>
-                <p className="text-gray-900 capitalize">{employee.employment_status.replace('_', ' ')}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Emergency Contact */}
-          {employee.emergency_contact_name && (
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Emergency Contact</h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-500">Contact Name</p>
-                  <p className="text-gray-900">{employee.emergency_contact_name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Contact Phone</p>
-                  <p className="text-gray-900">{employee.emergency_contact_phone}</p>
-                </div>
-                {employee.emergency_contact_relationship && (
-                  <div>
-                    <p className="text-sm text-gray-500">Relationship</p>
-                    <p className="text-gray-900">{employee.emergency_contact_relationship}</p>
+                )}
+                {employee.address && (
+                  <div className="flex items-center gap-3">
+                    <MapPin className="w-5 h-5 text-gray-400" />
+                    <div>
+                      <p className="text-sm text-gray-500">Address</p>
+                      <p className="text-gray-900">{employee.address}</p>
+                    </div>
                   </div>
                 )}
               </div>
             </div>
-          )}
 
-          {/* Notes */}
-          {employee.notes && (
+            {/* Personal Information */}
             <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Notes</h2>
-              <p className="text-gray-700 whitespace-pre-wrap">{employee.notes}</p>
-            </div>
-          )}
-        </div>
-
-        {/* Right Column - System Access & Roles */}
-        <div className="space-y-6">
-          {/* System Access */}
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <h2 className="text-xl font-bold text-gray-900 mb-4">System Access</h2>
-            {employee.has_system_access ? (
-              <div className="flex items-center gap-3 p-4 bg-green-50 rounded-lg">
-                <UserCheck className="w-6 h-6 text-green-600" />
+              <h2 className="text-xl font-bold text-gray-900 mb-4">Personal Information</h2>
+              <div className="grid grid-cols-2 gap-4">
+                {employee.date_of_birth && (
+                  <div>
+                    <p className="text-sm text-gray-500">Date of Birth</p>
+                    <p className="text-gray-900">{new Date(employee.date_of_birth).toLocaleDateString()}</p>
+                  </div>
+                )}
                 <div>
-                  <p className="font-medium text-green-900">Active Account</p>
-                  <p className="text-sm text-green-600">Employee can login to system</p>
+                  <p className="text-sm text-gray-500">Gender</p>
+                  <p className="text-gray-900 capitalize">{employee.gender}</p>
+                </div>
+                {employee.national_id && (
+                  <div>
+                    <p className="text-sm text-gray-500">National ID</p>
+                    <p className="text-gray-900">{employee.national_id}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Employment Details */}
+            <div className="bg-white rounded-xl p-6 border border-gray-200">
+              <h2 className="text-xl font-bold text-gray-900 mb-4">Employment Details</h2>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <p className="text-sm text-gray-500">Branch</p>
+                  <p className="text-gray-900">{employee.branch_name}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Employment Type</p>
+                  <p className="text-gray-900 capitalize">{employee.employment_type.replace('_', ' ')}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Date of Joining</p>
+                  <p className="text-gray-900">{new Date(employee.date_of_joining).toLocaleDateString()}</p>
+                </div>
+                <div>
+                  <p className="text-sm text-gray-500">Status</p>
+                  <p className="text-gray-900 capitalize">{employee.employment_status.replace('_', ' ')}</p>
                 </div>
               </div>
-            ) : (
-              <div>
-                <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg mb-4">
-                  <User className="w-6 h-6 text-gray-400" />
+            </div>
+
+            {/* Emergency Contact */}
+            {employee.emergency_contact_name && (
+              <div className="bg-white rounded-xl p-6 border border-gray-200">
+                <h2 className="text-xl font-bold text-gray-900 mb-4">Emergency Contact</h2>
+                <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <p className="font-medium text-gray-900">No System Access</p>
-                    <p className="text-sm text-gray-600">Create account to grant access</p>
+                    <p className="text-sm text-gray-500">Contact Name</p>
+                    <p className="text-gray-900">{employee.emergency_contact_name}</p>
                   </div>
+                  <div>
+                    <p className="text-sm text-gray-500">Contact Phone</p>
+                    <p className="text-gray-900">{employee.emergency_contact_phone}</p>
+                  </div>
+                  {employee.emergency_contact_relationship && (
+                    <div>
+                      <p className="text-sm text-gray-500">Relationship</p>
+                      <p className="text-gray-900">{employee.emergency_contact_relationship}</p>
+                    </div>
+                  )}
                 </div>
-                <Button
-                  onClick={() => {
-                    setShowCreateAccountModal(true);
-                  }}
-                  className="w-full bg-school-primary-blue hover:bg-school-primary-violet"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Create User Account
-                </Button>
+              </div>
+            )}
+
+            {/* Notes */}
+            {employee.notes && (
+              <div className="bg-white rounded-xl p-6 border border-gray-200">
+                <h2 className="text-xl font-bold text-gray-900 mb-4">Notes</h2>
+                <p className="text-gray-700 whitespace-pre-wrap">{employee.notes}</p>
               </div>
             )}
           </div>
 
-          {/* Roles */}
-          {employee.has_system_access && (
+          {/* Right Column */}
+          <div className="space-y-6">
+            {/* System Access */}
             <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <div className="flex items-center justify-between mb-4">
-                <h2 className="text-xl font-bold text-gray-900">Assigned Roles</h2>
-                <Button
-                  onClick={() => {
-                    fetchRolesAndBranches();
-                    setShowRoleModal(true);
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
-                  <Plus className="w-4 h-4 mr-2" />
-                  Assign Role
-                </Button>
-              </div>
+              <h2 className="text-xl font-bold text-gray-900 mb-4">System Access</h2>
+              {employee.has_system_access ? (
+                <div className="flex items-center gap-3 p-4 bg-green-50 rounded-lg">
+                  <UserCheck className="w-6 h-6 text-green-600" />
+                  <div>
+                    <p className="font-medium text-green-900">Active Account</p>
+                    <p className="text-sm text-green-600">Employee can login to system</p>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg mb-4">
+                    <User className="w-6 h-6 text-gray-400" />
+                    <div>
+                      <p className="font-medium text-gray-900">No System Access</p>
+                      <p className="text-sm text-gray-600">Create account to grant access</p>
+                    </div>
+                  </div>
+                  <Button
+                    onClick={() => {
+                      setShowCreateAccountModal(true);
+                    }}
+                    className="w-full bg-school-primary-blue hover:bg-school-primary-violet"
+                  >
+                    <Plus className="w-4 h-4 mr-2" />
+                    Create User Account
+                  </Button>
+                </div>
+              )}
+            </div>
 
-              {employee.roles.length > 0 ? (
-                <div className="space-y-3">
-                  {employee.roles.map(role => (
-                    <div
-                      key={role.id}
-                      className="flex items-center justify-between p-3 bg-gray-50 rounded-lg"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Shield className="w-5 h-5 text-blue-600" />
-                        <div>
-                          <p className="font-medium text-gray-900">{role.role_name}</p>
-                          {role.branch_name && (
-                            <p className="text-sm text-gray-500">{role.branch_name}</p>
+            {/* Quick Stats */}
+            <div className="bg-white rounded-xl p-6 border border-gray-200">
+              <h2 className="text-xl font-bold text-gray-900 mb-4">Quick Stats</h2>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <BookOpen className="w-5 h-5 text-blue-600" />
+                    <span className="text-gray-700">Classrooms</span>
+                  </div>
+                  <span className="font-bold text-blue-600">{employee.classrooms?.length || 0}</span>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <Users className="w-5 h-5 text-green-600" />
+                    <span className="text-gray-700">Children</span>
+                  </div>
+                  <span className="font-bold text-green-600">{employee.linked_students?.length || 0}</span>
+                </div>
+                <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
+                  <div className="flex items-center gap-3">
+                    <Shield className="w-5 h-5 text-purple-600" />
+                    <span className="text-gray-700">Roles</span>
+                  </div>
+                  <span className="font-bold text-purple-600">{employee.roles?.length || 0}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === 'classrooms' && (
+        <div className="bg-white rounded-xl border border-gray-200">
+          <div className="p-6 border-b flex items-center justify-between">
+            <h2 className="text-xl font-bold text-gray-900">Assigned Classrooms</h2>
+            <Button
+              onClick={() => {
+                fetchAvailableClassrooms();
+                setShowAssignClassroomsModal(true);
+              }}
+              className="bg-school-primary-blue hover:bg-school-primary-violet"
+            >
+              <BookOpen className="w-4 h-4 mr-2" />
+              Manage Classrooms
+            </Button>
+          </div>
+
+          {!employee.classrooms || employee.classrooms.length === 0 ? (
+            <div className="p-12 text-center text-gray-500">
+              <BookOpen className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+              <p>No classrooms assigned yet</p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {employee.classrooms.map((classroom) => (
+                <div key={classroom.id} className="p-4 hover:bg-gray-50 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-medium text-gray-900">{classroom.name}</h3>
+                    <p className="text-sm text-gray-600">
+                      {classroom.curriculum} • {classroom.level} • Code: {classroom.code}
+                    </p>
+                    <p className="text-sm text-gray-500 mt-1">
+                      Students: {classroom.student_count || 0}/{classroom.capacity}
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => handleUnassignClassroom(classroom.id, classroom.name)}
+                    className="text-red-600 hover:text-red-700"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'students' && (
+        <div className="bg-white rounded-xl border border-gray-200">
+          <div className="p-6 border-b flex items-center justify-between">
+            <h2 className="text-xl font-bold text-gray-900">Linked Students (Children)</h2>
+            <Button
+              onClick={() => {
+                fetchAvailableStudents();
+                setShowLinkStudentModal(true);
+              }}
+              className="bg-school-primary-blue hover:bg-school-primary-violet"
+            >
+              <Plus className="w-4 h-4 mr-2" />
+              Link Student
+            </Button>
+          </div>
+
+          {!employee.linked_students || employee.linked_students.length === 0 ? (
+            <div className="p-12 text-center text-gray-500">
+              <Users className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+							<p>No students linked yet</p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {employee.linked_students.map((link) => {
+                const financial = getFinancialStatus(link.student);
+                return (
+                  <div key={link.id} className="p-4 hover:bg-gray-50">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-3 mb-2">
+                          <div>
+                            <h3 className="font-medium text-gray-900">{link.student_name}</h3>
+                            <p className="text-sm text-gray-600">
+                              {link.student_admission_number} • {link.student_class?.name || 'No Class'}
+                            </p>
+                          </div>
+                          <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">
+                            {link.relationship}
+                          </span>
+                          {link.is_primary_contact && (
+                            <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium">
+                              Primary
+                            </span>
+                          )}
+                          {link.can_pickup && (
+                            <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs font-medium">
+                              Can Pickup
+                            </span>
                           )}
                         </div>
+
+                        {financial && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <DollarSign className="w-4 h-4 text-gray-400" />
+                            <div className="text-sm">
+                              <span className="text-gray-600">Fee Balance: </span>
+                              <span className={`font-medium ${
+                                financial.status === 'overdue' ? 'text-red-600' :
+                                financial.status === 'clear' ? 'text-green-600' :
+                                'text-gray-600'
+                              }`}>
+                                KES {financial.total_balance.toLocaleString()}
+                              </span>
+                              {financial.status === 'overdue' && (
+                                <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-700 rounded text-xs">
+                                  Overdue
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </div>
+
                       <button
-                        onClick={() => handleRemoveRole(role.id, role.role_name)}
+                        onClick={() => handleUnlinkStudent(link.id, link.student_name)}
                         className="text-red-600 hover:text-red-700"
                       >
                         <X className="w-5 h-5" />
                       </button>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-gray-500 text-sm">No roles assigned yet</p>
-              )}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-      </div>
+      )}
+
+      {activeTab === 'roles' && (
+        <div className="bg-white rounded-xl border border-gray-200">
+          <div className="p-6 border-b flex items-center justify-between">
+            <h2 className="text-xl font-bold text-gray-900">Assigned Roles & Permissions</h2>
+            {employee.has_system_access && (
+              <Button
+                onClick={() => {
+                  fetchRolesAndBranches();
+                  setShowRoleModal(true);
+                }}
+                className="bg-school-primary-blue hover:bg-school-primary-violet"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Assign Role
+              </Button>
+            )}
+          </div>
+
+          {!employee.has_system_access ? (
+            <div className="p-12 text-center text-gray-500">
+              <Shield className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+              <p className="mb-4">Employee needs system access before assigning roles</p>
+              <Button
+                onClick={() => setShowCreateAccountModal(true)}
+                className="bg-school-primary-blue hover:bg-school-primary-violet"
+              >
+                Create User Account
+              </Button>
+            </div>
+          ) : employee.roles.length === 0 ? (
+            <div className="p-12 text-center text-gray-500">
+              <Shield className="w-12 h-12 mx-auto mb-4 text-gray-400" />
+              <p>No roles assigned yet</p>
+            </div>
+          ) : (
+            <div className="divide-y">
+              {employee.roles.map((role) => (
+                <div key={role.id} className="p-4 hover:bg-gray-50 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Shield className="w-5 h-5 text-purple-600" />
+                    <div>
+                      <h3 className="font-medium text-gray-900">{role.role_name}</h3>
+                      <p className="text-sm text-gray-600">
+                        {role.branch_name || 'All Branches'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => handleRemoveRole(role.id, role.role_name)}
+                    className="text-red-600 hover:text-red-700"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Assign Role Modal */}
       {showRoleModal && (
@@ -586,6 +1018,199 @@ export default function EmployeeDetailPage() {
                 className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
               >
                 {creatingAccount ? 'Creating...' : 'Create Account'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Link Student Modal */}
+      {showLinkStudentModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl p-6 max-w-md w-full">
+            <h3 className="text-xl font-bold text-gray-900 mb-4">Link Student</h3>
+            
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="student">Select Student *</Label>
+                <select
+                  id="student"
+                  value={selectedStudent}
+                  onChange={(e) => setSelectedStudent(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">Choose a student</option>
+                  {students.map(student => (
+                    <option key={student.id} value={student.id}>
+                      {student.full_name} ({student.admission_number})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <Label htmlFor="relationship">Relationship *</Label>
+                <select
+                  id="relationship"
+                  value={relationship}
+                  onChange={(e) => setRelationship(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="father">Father</option>
+                  <option value="mother">Mother</option>
+                  <option value="guardian">Guardian</option>
+                  <option value="sibling">Sibling</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isPrimaryContact}
+                    onChange={(e) => setIsPrimaryContact(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Primary Contact</span>
+                </label>
+
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={canPickup}
+                    onChange={(e) => setCanPickup(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Can Pick Up Student</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="flex gap-3 mt-6">
+              <Button
+                onClick={() => {
+                  setShowLinkStudentModal(false);
+                  setSelectedStudent('');
+                  setRelationship('guardian');
+                  setIsPrimaryContact(false);
+                  setCanPickup(true);
+                }}
+                variant="outline"
+                className="flex-1"
+                disabled={linkingStudent}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleLinkStudent}
+                disabled={linkingStudent || !selectedStudent}
+                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
+              >
+                {linkingStudent ? 'Linking...' : 'Link Student'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Classrooms Modal */}
+      {showAssignClassroomsModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto">
+            <h3 className="text-xl font-bold text-gray-900 mb-4">Manage Classrooms</h3>
+            
+            <div className="space-y-4">
+              {/* Currently Assigned */}
+              {assignedClassrooms.length > 0 && (
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Currently Assigned ({assignedClassrooms.length})</h4>
+                  <div className="space-y-2">
+                    {assignedClassrooms.map((classroom) => (
+                      <label
+                        key={classroom.id}
+                        className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedClassrooms.includes(classroom.id)}
+                          onChange={() => toggleClassroomSelection(classroom.id)}
+                          className="rounded border-gray-300"
+                        />
+                        <div className="flex-1">
+                          <p className="font-medium text-gray-900">{classroom.name}</p>
+                          <p className="text-sm text-gray-600">
+                            {classroom.curriculum} • {classroom.level} • {classroom.code}
+                          </p>
+                        </div>
+                        <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs">
+                          Assigned
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Available Classrooms */}
+              {availableClassrooms.length > 0 && (
+                <div>
+                  <h4 className="font-medium text-gray-900 mb-2">Available Classrooms ({availableClassrooms.length})</h4>
+                  <div className="space-y-2">
+                    {availableClassrooms.map((classroom) => (
+                      <label
+                        key={classroom.id}
+                        className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedClassrooms.includes(classroom.id)}
+                          onChange={() => toggleClassroomSelection(classroom.id)}
+                          className="rounded border-gray-300"
+                        />
+                        <div className="flex-1">
+                          <p className="font-medium text-gray-900">{classroom.name}</p>
+                          <p className="text-sm text-gray-600">
+                            {classroom.curriculum} • {classroom.level} • {classroom.code}
+                          </p>
+                          {classroom.current_teacher && (
+                            <p className="text-xs text-orange-600 mt-1">
+                              Currently: {classroom.current_teacher.name}
+                            </p>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {assignedClassrooms.length === 0 && availableClassrooms.length === 0 && (
+                <div className="text-center py-8 text-gray-500">
+                  <BookOpen className="w-12 h-12 mx-auto mb-2 text-gray-400" />
+                  <p>No classrooms available in this branch</p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-3 mt-6 pt-6 border-t">
+              <Button
+                onClick={() => {
+                  setShowAssignClassroomsModal(false);
+                  setSelectedClassrooms([]);
+                }}
+                variant="outline"
+                className="flex-1"
+                disabled={assigningClassrooms}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAssignClassrooms}
+                disabled={assigningClassrooms}
+                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
+              >
+                {assigningClassrooms ? 'Saving...' : `Assign ${selectedClassrooms.length} Classroom(s)`}
               </Button>
             </div>
           </div>

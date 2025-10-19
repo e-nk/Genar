@@ -1,3 +1,4 @@
+from asyncio.log import logger
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -16,6 +17,7 @@ from django.conf import settings
 from .serializers import CreateSchoolSerializer
 from apps.tenants.models import School, Domain
 from django.contrib.auth.models import User
+from django.db import connection
 import pyotp
 
 from django.db import transaction
@@ -687,6 +689,25 @@ class CreateSchoolView(APIView):
                 from apps.branches.models import Branch
 
                 with schema_context(tenant.schema_name):
+                    # NEW: Create token table for this tenant
+                    token_table_sql = """
+                    CREATE TABLE IF NOT EXISTS authtoken_token (
+                        key VARCHAR(40) PRIMARY KEY,
+                        created TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+                        user_id INTEGER NOT NULL UNIQUE,
+                        CONSTRAINT authtoken_token_user_id_fkey
+                            FOREIGN KEY (user_id)
+                            REFERENCES auth_user(id)
+                            ON DELETE CASCADE
+                    );
+
+                    CREATE INDEX IF NOT EXISTS authtoken_token_user_id_idx ON authtoken_token(user_id);
+                    """
+
+                    with connection.cursor() as cursor:
+                        cursor.execute(token_table_sql)
+                    logger.info(f"✅ Created token table for tenant: {tenant.schema_name}")
+
                     # Create main branch
                     main_branch = Branch.objects.create(
                         name=f"{data['name']} - Main",

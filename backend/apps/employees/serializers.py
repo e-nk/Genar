@@ -228,8 +228,10 @@ class EmployeeStudentSerializer(serializers.ModelSerializer):
         return None
     
     def get_student_photo(self, obj):
-        if obj.student.photo:
+        # Check if student model has photo field
+        if hasattr(obj.student, 'photo') and obj.student.photo:
             return obj.student.photo.url
+        # Return None if no photo field or no photo
         return None
 
 

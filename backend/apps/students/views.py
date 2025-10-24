@@ -7,7 +7,8 @@ from django.core.cache import cache
 import logging
 
 from .models import Student
-from .serializers import StudentSerializer, StudentDetailSerializer
+from .serializers import StudentSerializer, StudentDetailSerializer, ParentStudentSerializer
+from .models import ParentStudent
 
 logger = logging.getLogger(__name__)
 
@@ -122,41 +123,60 @@ class StudentCreateView(APIView):
 
 
 class StudentDetailView(APIView):
-    """Get, update, or delete a student."""
+    """Get detailed information about a specific student."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request, student_id):
-        """Get student details."""
-        branch = getattr(request, 'active_branch', None)
-        
-        if not branch:
+        """Get student details with parents, guardians, and employee-parents."""
+        if not request.user.is_staff and not request.user.has_permission('view_student'):
             return Response({
-                'error': 'No active branch found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        cache_key = f'student_detail_{branch.id}_{student_id}'
-        
-        # Try cache first
-        cached_data = cache.get(cache_key)
-        if cached_data:
-            logger.info(f"✅ Cache HIT for student detail")
-            return Response(cached_data)
-        
-        logger.info(f"❌ Cache MISS for student detail")
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
         
         try:
             student = Student.objects.select_related(
-                'current_class', 'branch'
-            ).prefetch_related(
-                'student_parents__parent'
-            ).get(id=student_id, branch=branch)
+                'current_class__curriculum',
+                'branch'
+            ).get(id=student_id)
             
+            # Get regular parents
+            parent_links = ParentStudent.objects.filter(
+                student=student
+            ).select_related('parent__user')
+            
+            # Get employee-parents (NEW)
+            from apps.employees.models import EmployeeStudent
+            employee_links = EmployeeStudent.objects.filter(
+                student=student
+            ).select_related('employee')
+            
+            # Serialize data
             serializer = StudentDetailSerializer(student)
+            parent_serializer = ParentStudentSerializer(parent_links, many=True)
             
-            # Cache for 5 minutes
-            cache.set(cache_key, serializer.data, timeout=300)
+            # Serialize employee-parents (NEW)
+            employee_parents = []
+            for link in employee_links:
+                employee_parents.append({
+                    'id': link.id,
+                    'employee_id': link.employee.id,
+                    'employee_number': link.employee.employee_id,
+                    'full_name': link.employee.full_name,
+                    'email': link.employee.email,
+                    'phone': link.employee.phone,
+                    'photo': link.employee.photo.url if link.employee.photo else None,
+                    'relationship': link.relationship,
+                    'is_primary_contact': link.is_primary_contact,
+                    'can_pickup': link.can_pickup,
+                    'type': 'employee'  # To distinguish from regular parents
+                })
             
-            return Response(serializer.data)
+            return Response({
+                'student': serializer.data,
+                'parents': parent_serializer.data,
+                'employee_parents': employee_parents,  # NEW
+                'parent_count': parent_links.count() + employee_links.count()  # Updated count
+            })
             
         except Student.DoesNotExist:
             return Response({
@@ -231,4 +251,39 @@ class StudentDetailView(APIView):
         except Student.DoesNotExist:
             return Response({
                 'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class StudentUnlinkEmployeeView(APIView):
+    """Unlink an employee from a student."""
+    permission_classes = [IsAuthenticated]
+    
+    def delete(self, request, student_id, link_id):
+        """Remove employee-student link."""
+        if not request.user.is_staff and not request.user.has_permission('manage_parent_student_links'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            student = Student.objects.get(id=student_id)
+            
+            from apps.employees.models import EmployeeStudent
+            link = EmployeeStudent.objects.get(id=link_id, student=student)
+            
+            employee_name = link.employee.full_name
+            link.delete()
+            
+            logger.info(f"✅ Unlinked employee {employee_name} from student {student.full_name}")
+            
+            return Response({
+                'message': f'Employee {employee_name} unlinked successfully'
+            })
+            
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except EmployeeStudent.DoesNotExist:
+            return Response({
+                'error': 'Link not found'
             }, status=status.HTTP_404_NOT_FOUND)

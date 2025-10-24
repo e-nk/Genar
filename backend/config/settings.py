@@ -31,6 +31,7 @@ SHARED_APPS = [
     'channels',
     'drf_spectacular',
     'storages',
+    'rest_framework.authtoken',
     
     # Our platform apps (stored in master database)
     'apps.superadmin',
@@ -42,7 +43,6 @@ TENANT_APPS = [
     'django.contrib.contenttypes',
     'django.contrib.auth',
     
-		'rest_framework.authtoken',
     
     # School-specific apps (will create later)
 		'apps.branches',

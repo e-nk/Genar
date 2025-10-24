@@ -5,7 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import {
   ArrowLeft, Edit, User, DollarSign, Calendar, BookOpen,
   AlertTriangle, Users, Plus, Link as LinkIcon, Unlink, Trash2,
-	X
+	X, Mail, Phone
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -37,6 +37,20 @@ interface Student {
   parents: any[];
 }
 
+interface EmployeeParent {
+  id: number;
+  employee_id: number;
+  employee_number: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  photo: string | null;
+  relationship: string;
+  is_primary_contact: boolean;
+  can_pickup: boolean;
+  type: 'employee';
+}
+
 type TabType = 'overview' | 'statement' | 'absence' | 'discipline' | 'assessments' | 'classrooms';
 
 export default function StudentDetailPage() {
@@ -48,6 +62,7 @@ export default function StudentDetailPage() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+	const [employeeParents, setEmployeeParents] = useState<EmployeeParent[]>([]);
 
   useEffect(() => {
     fetchStudent();
@@ -55,8 +70,12 @@ export default function StudentDetailPage() {
 
   const fetchStudent = async () => {
     try {
-      const data = await api.get<Student>(`/api/school/students/${studentId}`);
-      setStudent(data);
+      const data = await api.get<{
+        student: Student;
+        employee_parents: EmployeeParent[];
+      }>(`/api/school/students/${studentId}`);
+      setStudent(data.student);
+      setEmployeeParents(data.employee_parents || []);
     } catch (error) {
       toast.error('Failed to load student');
     } finally {
@@ -271,7 +290,13 @@ export default function StudentDetailPage() {
 
         {/* Tab Content */}
         <div className="p-6">
-          {activeTab === 'overview' && <OverviewTab student={student} onRefresh={fetchStudent} />}
+          {activeTab === 'overview' && (
+            <OverviewTab 
+              student={student} 
+              employeeParents={employeeParents}
+              onRefresh={fetchStudent} 
+            />
+          )}
           {activeTab === 'statement' && <StatementTab studentId={studentId} />}
           {activeTab === 'absence' && <AbsenceTab studentId={studentId} />}
           {activeTab === 'discipline' && <DisciplineTab studentId={studentId} />}
@@ -284,13 +309,23 @@ export default function StudentDetailPage() {
 }
 
 // ===== TAB COMPONENTS =====
-function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () => void }) {
+function OverviewTab({ 
+  student, 
+  employeeParents,
+  onRefresh 
+}: { 
+  student: Student; 
+  employeeParents: EmployeeParent[];
+  onRefresh: () => void;
+}) {
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [parents, setParents] = useState<any[]>([]);
   const [linkedParents, setLinkedParents] = useState<any[]>([]);
   const [loadingParents, setLoadingParents] = useState(false);
   const router = useRouter();
+  const params = useParams();
+  const studentId = params.id as string;
 
   useEffect(() => {
     fetchLinkedParents();
@@ -344,6 +379,18 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
       onRefresh();
     } catch (error) {
       toast.error('Failed to unlink parent');
+    }
+  };
+
+  const handleUnlinkEmployeeParent = async (linkId: number, name: string) => {
+    if (!confirm(`Unlink ${name} from this student?`)) return;
+
+    try {
+      await api.delete(`/api/school/students/${studentId}/unlink-employee/${linkId}`);
+      toast.success('Employee unlinked successfully');
+      onRefresh();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to unlink employee');
     }
   };
 
@@ -460,7 +507,9 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
       {/* Parents Section */}
       <div className="pt-6 border-t border-gray-200">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-gray-900">Parents / Guardians</h3>
+          <h3 className="text-lg font-bold text-gray-900">
+            Parents / Guardians ({(linkedParents?.length || 0) + (employeeParents?.length || 0)})
+          </h3>
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -484,11 +533,70 @@ function OverviewTab({ student, onRefresh }: { student: Student; onRefresh: () =
           </div>
         </div>
 
-        {linkedParents && linkedParents.length > 0 ? (
+        {(linkedParents && linkedParents.length > 0) || (employeeParents && employeeParents.length > 0) ? (
           <div className="space-y-3">
-            {linkedParents.map((link: any) => (
+            {/* Employee Parents (Staff who are parents) */}
+            {employeeParents && employeeParents.map((link) => (
               <div
-                key={link.id}
+                key={`emp-${link.id}`}
+                className="flex items-center justify-between p-4 bg-purple-50 rounded-lg border border-purple-200"
+              >
+                <div className="flex items-center gap-3">
+                  {link.photo ? (
+                    <img
+                      src={link.photo}
+                      alt={link.full_name}
+                      className="w-10 h-10 rounded-full object-cover"
+                    />
+                  ) : (
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center text-white font-semibold">
+                      {link.full_name.split(' ').map((n: string) => n[0]).join('')}
+                    </div>
+                  )}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-gray-900">{link.full_name}</p>
+                      <span className="px-2 py-0.5 bg-purple-100 text-purple-700 rounded text-xs font-medium">
+                        Staff
+                      </span>
+                      <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-medium capitalize">
+                        {link.relationship}
+                      </span>
+                      {link.is_primary_contact && (
+                        <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs font-medium">
+                          Primary
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 text-sm text-gray-600 mt-1">
+                      <span>Employee: {link.employee_number}</span>
+                      {link.phone && (
+                        <>
+                          <span>•</span>
+                          <span>{link.phone}</span>
+                        </>
+                      )}
+                    </div>
+                    {link.can_pickup && (
+                      <p className="text-xs text-green-600 mt-1">✓ Authorized to pick up</p>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700"
+                  onClick={() => handleUnlinkEmployeeParent(link.id, link.full_name)}
+                >
+                  <Unlink className="w-4 h-4" />
+                </Button>
+              </div>
+            ))}
+
+            {/* Regular Parents */}
+            {linkedParents && linkedParents.map((link: any) => (
+              <div
+                key={`parent-${link.id}`}
                 className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200"
               >
                 <div className="flex items-center gap-3">
@@ -648,19 +756,13 @@ function LinkParentModal({
   );
 }
 
+// Placeholder Tab Components
 function StatementTab({ studentId }: { studentId: string }) {
   return (
-    <div className="text-center py-12">
-      <DollarSign className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-      <h3 className="text-xl font-bold text-gray-900 mb-2">Financial Statement</h3>
-      <p className="text-gray-600 mb-6">
-        Student financial statements will be available once the Finance module is implemented.
-      </p>
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 max-w-md mx-auto">
-        <p className="text-sm text-blue-800">
-          <strong>Coming Soon:</strong> View fee payments, invoices, and complete financial history for this student.
-        </p>
-      </div>
+    <div className="text-center py-12 text-gray-500">
+      <DollarSign className="w-16 h-16 mx-auto mb-4 text-gray-300" />
+      <p className="text-lg font-medium mb-2">Financial Statement</p>
+      <p className="text-sm">This feature will be available in the finance module</p>
     </div>
   );
 }

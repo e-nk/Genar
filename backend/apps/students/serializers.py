@@ -1,5 +1,7 @@
 from rest_framework import serializers
-from .models import Student, ParentStudent
+from .models import Student
+# Import ParentStudent from parents app, not students app
+from apps.parents.models import ParentStudent
 
 
 class StudentSerializer(serializers.ModelSerializer):
@@ -49,7 +51,6 @@ class StudentDetailSerializer(StudentSerializer):
         return []
 
 
-# NEW: Add this serializer
 class ParentStudentSerializer(serializers.ModelSerializer):
     """Serializer for parent-student links."""
     parent_name = serializers.CharField(source='parent.full_name', read_only=True)

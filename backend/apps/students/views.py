@@ -8,7 +8,7 @@ import logging
 
 from .models import Student
 from .serializers import StudentSerializer, StudentDetailSerializer, ParentStudentSerializer
-from .models import ParentStudent
+from apps.parents.models import ParentStudent
 
 logger = logging.getLogger(__name__)
 

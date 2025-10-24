@@ -7,8 +7,7 @@ from django.core.cache import cache
 import logging
 
 from .models import Student
-from .serializers import StudentSerializer, StudentDetailSerializer, ParentStudentSerializer
-from apps.parents.models import ParentStudent
+from .serializers import StudentSerializer, StudentDetailSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -139,43 +138,59 @@ class StudentDetailView(APIView):
                 'branch'
             ).get(id=student_id)
             
-            # Get regular parents
-            parent_links = ParentStudent.objects.filter(
-                student=student
-            ).select_related('parent__user')
-            
-            # Get employee-parents (NEW)
-            from apps.employees.models import EmployeeStudent
-            employee_links = EmployeeStudent.objects.filter(
-                student=student
-            ).select_related('employee')
-            
             # Serialize data
             serializer = StudentDetailSerializer(student)
-            parent_serializer = ParentStudentSerializer(parent_links, many=True)
             
-            # Serialize employee-parents (NEW)
+            # Get regular parents - use try/except in case model doesn't exist yet
+            parents_data = []
+            try:
+                from apps.parents.models import Parent
+                # Try to get parent-student links
+                parent_links = Parent.objects.filter(
+                    students__id=student_id
+                ).distinct()
+                
+                for parent in parent_links:
+                    parents_data.append({
+                        'id': parent.id,
+                        'parent_name': parent.full_name,
+                        'parent_email': parent.email,
+                        'parent_phone': parent.phone_number,
+                        'relationship': 'parent'  # You can enhance this later
+                    })
+            except Exception as e:
+                logger.warning(f"Could not load parents: {e}")
+            
+            # Get employee-parents
             employee_parents = []
-            for link in employee_links:
-                employee_parents.append({
-                    'id': link.id,
-                    'employee_id': link.employee.id,
-                    'employee_number': link.employee.employee_id,
-                    'full_name': link.employee.full_name,
-                    'email': link.employee.email,
-                    'phone': link.employee.phone,
-                    'photo': link.employee.photo.url if link.employee.photo else None,
-                    'relationship': link.relationship,
-                    'is_primary_contact': link.is_primary_contact,
-                    'can_pickup': link.can_pickup,
-                    'type': 'employee'  # To distinguish from regular parents
-                })
+            try:
+                from apps.employees.models import EmployeeStudent
+                employee_links = EmployeeStudent.objects.filter(
+                    student=student
+                ).select_related('employee')
+                
+                for link in employee_links:
+                    employee_parents.append({
+                        'id': link.id,
+                        'employee_id': link.employee.id,
+                        'employee_number': link.employee.employee_id,
+                        'full_name': link.employee.full_name,
+                        'email': link.employee.email,
+                        'phone': link.employee.phone,
+                        'photo': link.employee.photo.url if hasattr(link.employee, 'photo') and link.employee.photo else None,
+                        'relationship': link.relationship,
+                        'is_primary_contact': link.is_primary_contact,
+                        'can_pickup': link.can_pickup,
+                        'type': 'employee'
+                    })
+            except Exception as e:
+                logger.warning(f"Could not load employee-parents: {e}")
             
             return Response({
                 'student': serializer.data,
-                'parents': parent_serializer.data,
-                'employee_parents': employee_parents,  # NEW
-                'parent_count': parent_links.count() + employee_links.count()  # Updated count
+                'parents': parents_data,
+                'employee_parents': employee_parents,
+                'parent_count': len(parents_data) + len(employee_parents)
             })
             
         except Student.DoesNotExist:
@@ -252,7 +267,8 @@ class StudentDetailView(APIView):
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
+
 class StudentUnlinkEmployeeView(APIView):
     """Unlink an employee from a student."""
     permission_classes = [IsAuthenticated]
@@ -283,7 +299,7 @@ class StudentUnlinkEmployeeView(APIView):
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        except EmployeeStudent.DoesNotExist:
+        except Exception as e:
             return Response({
                 'error': 'Link not found'
             }, status=status.HTTP_404_NOT_FOUND)

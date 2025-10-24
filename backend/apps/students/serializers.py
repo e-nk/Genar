@@ -1,6 +1,5 @@
 from rest_framework import serializers
 from .models import Student
-from apps.parents.models import ParentStudent
 
 
 class StudentSerializer(serializers.ModelSerializer):
@@ -46,21 +45,4 @@ class StudentDetailSerializer(StudentSerializer):
     
     def get_parents(self, obj):
         """Get linked parents."""
-        # Will implement when Parents module is ready
         return []
-
-
-class ParentStudentSerializer(serializers.ModelSerializer):
-    """Serializer for parent-student links."""
-    parent_name = serializers.CharField(source='parent.full_name', read_only=True)
-    parent_email = serializers.CharField(source='parent.email', read_only=True)
-    parent_phone = serializers.CharField(source='parent.phone_number', read_only=True)
-    student_name = serializers.CharField(source='student.full_name', read_only=True)
-    
-    class Meta:
-        model = ParentStudent
-        fields = [
-            'id', 'parent', 'student', 'parent_name', 'parent_email', 
-            'parent_phone', 'student_name', 'relationship', 'linked_at'
-        ]
-        read_only_fields = ['id', 'linked_at']

@@ -1,6 +1,5 @@
 from rest_framework import serializers
 from .models import Student
-# Import ParentStudent from parents app, not students app
 from apps.parents.models import ParentStudent
 
 

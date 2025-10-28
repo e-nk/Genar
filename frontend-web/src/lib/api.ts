@@ -42,8 +42,17 @@ const handleUnauthorized = () => {
   }
 };
 
-// Ensure trailing slash for Django
+// Ensure trailing slash for Django (but not for query parameters)
 const ensureTrailingSlash = (endpoint: string): string => {
+  // Check if endpoint has query parameters
+  const hasQueryParams = endpoint.includes('?');
+  
+  if (hasQueryParams) {
+    const [path, query] = endpoint.split('?');
+    const normalizedPath = path.endsWith('/') ? path : `${path}/`;
+    return `${normalizedPath}?${query}`;
+  }
+  
   return endpoint.endsWith('/') ? endpoint : `${endpoint}/`;
 };
 

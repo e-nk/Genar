@@ -140,6 +140,16 @@ export default function ExamDetailPage() {
             <span className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${getStatusColor(exam.status)}`}>
               {exam.status}
             </span>
+						
+            <Button
+              variant="outline"
+              onClick={() => router.push(`/school/academics/assessments/exams/${examId}/edit`)}
+            >
+              <Edit className="w-4 h-4 mr-2" />
+              Edit
+            </Button>
+          </div>
+					<div className="flex items-center gap-3">
 						{exam.status === 'completed' && (
 								<Button
 									onClick={handlePublish}
@@ -149,14 +159,7 @@ export default function ExamDetailPage() {
 									Publish Exam
 								</Button>
 							)}
-            <Button
-              variant="outline"
-              onClick={() => router.push(`/school/academics/assessments/exams/${examId}/edit`)}
-            >
-              <Edit className="w-4 h-4 mr-2" />
-              Edit
-            </Button>
-          </div>
+					</div>
         </div>
       </div>
 

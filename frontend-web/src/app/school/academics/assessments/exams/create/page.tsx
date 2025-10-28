@@ -113,7 +113,7 @@ export default function CreateExamPage() {
   const fetchCurriculumData = async (curriculumId: string) => {
 		try {
 			const [termsRes, assessmentTypesRes, subjectsRes] = await Promise.all([
-				// FIXED: Terms are fetched with curriculum filter
+				// FIXED: Remove trailing slash from query parameter
 				api.get<{ terms: Term[] }>(`/api/school/academics/terms?curriculum=${curriculumId}`),
 				api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
 				api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),

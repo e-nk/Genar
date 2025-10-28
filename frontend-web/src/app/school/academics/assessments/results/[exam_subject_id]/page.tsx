@@ -140,7 +140,7 @@ export default function ResultsEntryPage() {
       <div>
         <Button
           variant="ghost"
-          onClick={() => router.push(`/school/academics/assessments/exams/${examSubject.exam.id}`)}
+          onClick={() => router.push(`/school/academics/assessments/exams/${examSubject?.exam.id}`)}
           className="mb-4"
         >
           <ArrowLeft className="w-4 h-4 mr-2" />

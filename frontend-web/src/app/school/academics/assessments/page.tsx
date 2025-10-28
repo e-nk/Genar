@@ -4,11 +4,14 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { 
   Plus, FileText, Award, TrendingUp, Calendar,
-  Filter, Search, Eye
+  Filter, Search, Eye, ClipboardCheck, BarChart3
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+
+type Tab = 'exams' | 'reports';
+
 
 interface Exam {
   id: number;
@@ -24,11 +27,19 @@ interface Exam {
 }
 
 export default function AssessmentsPage() {
+  const [activeTab, setActiveTab] = useState<Tab>('exams');
+
+	const tabs = [
+    { id: 'exams', label: 'Exams', icon: ClipboardCheck, path: '/school/academics/assessments' },
+    { id: 'reports', label: 'Reports', icon: BarChart3, path: '/school/academics/assessments/reports' },
+  ];
+
   const router = useRouter();
   const [exams, setExams] = useState<Exam[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
+
 
   useEffect(() => {
     fetchExams();
@@ -77,6 +88,37 @@ export default function AssessmentsPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+			{/* Navigation Tabs */}
+      <div className="bg-white rounded-xl border border-gray-200">
+        <div className="flex gap-2 p-2">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            
+            return (
+              <button
+                key={tab.id}
+                onClick={() => {
+                  setActiveTab(tab.id as Tab);
+                  if (tab.id === 'reports') {
+                    router.push(tab.path);
+                  }
+                }}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg transition-colors ${
+                  isActive
+                    ? 'bg-blue-50 text-blue-600 font-medium'
+                    : 'text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <Icon className="w-5 h-5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+			
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>

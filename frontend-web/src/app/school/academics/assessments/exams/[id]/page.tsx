@@ -64,6 +64,19 @@ export default function ExamDetailPage() {
       setLoading(false);
     }
   };
+	const handlePublish = async () => {
+		if (!confirm('Are you sure you want to publish this exam? Students and parents will be able to view results.')) {
+			return;
+		}
+
+		try {
+			const response = await api.post(`/api/school/assessments/exams/${examId}/publish`);
+			toast.success('Exam published successfully!');
+			fetchExam(); // Refresh data
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to publish exam');
+		}
+	};
 
   const getStatusColor = (status: string) => {
     const colors: { [key: string]: string } = {
@@ -127,6 +140,15 @@ export default function ExamDetailPage() {
             <span className={`px-3 py-1 rounded-full text-xs font-medium capitalize ${getStatusColor(exam.status)}`}>
               {exam.status}
             </span>
+						{exam.status === 'completed' && (
+								<Button
+									onClick={handlePublish}
+									className="bg-green-600 hover:bg-green-700"
+								>
+									<CheckCircle className="w-4 h-4 mr-2" />
+									Publish Exam
+								</Button>
+							)}
             <Button
               variant="outline"
               onClick={() => router.push(`/school/academics/assessments/exams/${examId}/edit`)}

@@ -416,3 +416,179 @@ class ExamSubjectResultsView(APIView):
             return Response({
                 'error': 'Exam subject not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+class ExamPublishView(APIView):
+    """Publish exam - generate summaries and change status."""
+    permission_classes = [IsAuthenticated]
+    
+    @transaction.atomic
+    def post(self, request, exam_id):
+        """Publish exam and generate student summaries."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can publish exams'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            exam = Exam.objects.select_related(
+                'classroom', 'grading_preset'
+            ).prefetch_related(
+                'exam_subjects__results'
+            ).get(
+                id=exam_id,
+                branch=request.active_branch
+            )
+            
+            # Check if all subjects have marks submitted
+            exam_subjects = exam.exam_subjects.all()
+            
+            if exam_subjects.count() == 0:
+                return Response({
+                    'error': 'Cannot publish exam with no subjects'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Check submission status
+            pending_subjects = []
+            for exam_subject in exam_subjects:
+                if not exam_subject.marks_submitted:
+                    pending_subjects.append(exam_subject.subject.name)
+            
+            if pending_subjects:
+                return Response({
+                    'error': f'Cannot publish. Marks not submitted for: {", ".join(pending_subjects)}',
+                    'pending_subjects': pending_subjects
+                }, status=status.HTTP_400_BAD_REQUEST)
+            
+            # Get all students in the classroom
+            students = Student.objects.filter(
+                current_class=exam.classroom,
+                status='active'
+            )
+            
+            # Generate summaries for each student
+            for student in students:
+                # Get all results for this student in this exam
+                results = StudentExamResult.objects.filter(
+                    exam=exam,
+                    student=student
+                ).exclude(is_absent=True)
+                
+                if results.count() == 0:
+                    continue
+                
+                # Calculate totals
+                total_marks_obtained = sum([float(r.marks_obtained) for r in results])
+                total_max_marks = sum([r.exam_subject.max_marks for r in results])
+                
+                # Calculate average percentage
+                average_percentage = (total_marks_obtained / total_max_marks * 100) if total_max_marks > 0 else 0
+                
+                # Calculate average grade points
+                total_points = sum([r.grade_points for r in results if r.grade_points])
+                subject_count = results.count()
+                average_points = (total_points / subject_count) if subject_count > 0 else 0
+                
+                # Determine average grade from average points
+                from apps.academics.models import Grade
+                average_grade_obj = Grade.objects.filter(
+                    curriculum=exam.curriculum,
+                    points__lte=average_points
+                ).order_by('-points').first()
+                
+                average_grade = average_grade_obj.name if average_grade_obj else 'E'
+                
+                # Get attendance data (you can expand this)
+                # For now, using placeholder values
+                days_present = 0
+                days_absent = 0
+                total_days = 0
+                attendance_percentage = 0
+                
+                # Create or update summary
+                StudentExamSummary.objects.update_or_create(
+                    exam=exam,
+                    student=student,
+                    defaults={
+                        'total_marks_obtained': total_marks_obtained,
+                        'total_max_marks': total_max_marks,
+                        'average_percentage': average_percentage,
+                        'average_grade': average_grade,
+                        'average_points': average_points,
+                        'days_present': days_present,
+                        'days_absent': days_absent,
+                        'total_days': total_days,
+                        'attendance_percentage': attendance_percentage,
+                    }
+                )
+            
+            # Calculate class ranks
+            summaries = StudentExamSummary.objects.filter(exam=exam).order_by('-average_percentage')
+            total_students = summaries.count()
+            
+            for rank, summary in enumerate(summaries, start=1):
+                summary.class_rank = rank
+                summary.total_students = total_students
+                summary.save(update_fields=['class_rank', 'total_students'])
+            
+            # Generate subject analytics
+            for exam_subject in exam_subjects:
+                results = StudentExamResult.objects.filter(exam_subject=exam_subject)
+                
+                students_count = results.count()
+                students_absent = results.filter(is_absent=True).count()
+                students_with_marks = results.exclude(is_absent=True)
+                
+                if students_with_marks.count() > 0:
+                    highest_marks = students_with_marks.aggregate(Max('marks_obtained'))['marks_obtained__max']
+                    lowest_marks = students_with_marks.aggregate(Min('marks_obtained'))['marks_obtained__min']
+                    average_marks = students_with_marks.aggregate(Avg('marks_obtained'))['marks_obtained__avg']
+                    
+                    pass_count = students_with_marks.filter(marks_obtained__gte=exam_subject.pass_mark).count()
+                    fail_count = students_with_marks.filter(marks_obtained__lt=exam_subject.pass_mark).count()
+                    pass_percentage = (pass_count / students_with_marks.count() * 100) if students_with_marks.count() > 0 else 0
+                    
+                    # Grade distribution
+                    grade_distribution = {}
+                    for result in students_with_marks:
+                        if result.grade:
+                            grade_distribution[result.grade] = grade_distribution.get(result.grade, 0) + 1
+                    
+                    # Create or update analytics
+                    SubjectPerformanceAnalytics.objects.update_or_create(
+                        exam=exam,
+                        exam_subject=exam_subject,
+                        defaults={
+                            'students_count': students_count,
+                            'students_absent': students_absent,
+                            'highest_marks': highest_marks or 0,
+                            'lowest_marks': lowest_marks or 0,
+                            'average_marks': average_marks or 0,
+                            'pass_count': pass_count,
+                            'fail_count': fail_count,
+                            'pass_percentage': pass_percentage,
+                            'grade_distribution': grade_distribution,
+                        }
+                    )
+            
+            # Update exam status
+            exam.status = 'published'
+            exam.published_at = timezone.now()
+            exam.save()
+            
+            # Invalidate caches
+            cache.delete(f'exam_detail_{exam_id}')
+            cache_pattern = f'exams_list_{request.active_branch.id}_*'
+            cache.delete_pattern(cache_pattern)
+            
+            logger.info(f"✅ Published exam: {exam.name}")
+            
+            return Response({
+                'success': True,
+                'message': 'Exam published successfully',
+                'exam': ExamSerializer(exam).data
+            })
+            
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)

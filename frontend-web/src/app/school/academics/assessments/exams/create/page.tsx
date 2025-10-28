@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, X } from 'lucide-react';
+import { ArrowLeft, Plus, X, Info } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -22,17 +22,27 @@ interface Curriculum {
   code: string;
 }
 
-interface Term {
-  id: number;
-  name: string;
-  academic_year_name: string;
-  term_number: number;
-}
-
 interface AssessmentType {
   id: number;
   name: string;
   abbreviation: string;
+}
+
+interface GradingPreset {
+  id: number;
+  name: string;
+  status: string;
+  best_pick_count: number;
+  subject_count: number;
+  preset_subjects: PresetSubject[];
+}
+
+interface PresetSubject {
+  id: number;
+  subject: number;
+  subject_name: string;
+  subject_code: string;
+  priority: number;
 }
 
 interface Subject {
@@ -62,25 +72,25 @@ export default function CreateExamPage() {
   // Form data
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [curricula, setCurricula] = useState<Curriculum[]>([]);
-  const [terms, setTerms] = useState<Term[]>([]);
   const [assessmentTypes, setAssessmentTypes] = useState<AssessmentType[]>([]);
+  const [gradingPresets, setGradingPresets] = useState<GradingPreset[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<Employee[]>([]);
 
   const [formData, setFormData] = useState({
     name: '',
     classroom: '',
-    term: '',
     assessment_type: '',
+    grading_preset: '',
     curriculum: '',
     description: '',
     start_date: '',
     end_date: '',
-    total_marks: 100,
-    pass_mark: 50,
   });
 
+  const [selectedPreset, setSelectedPreset] = useState<GradingPreset | null>(null);
   const [examSubjects, setExamSubjects] = useState<ExamSubject[]>([]);
+  const [useAllSubjects, setUseAllSubjects] = useState(true);
 
   useEffect(() => {
     fetchInitialData();
@@ -91,6 +101,24 @@ export default function CreateExamPage() {
       fetchCurriculumData(formData.curriculum);
     }
   }, [formData.curriculum]);
+
+  useEffect(() => {
+    if (formData.grading_preset) {
+      const preset = gradingPresets.find(p => p.id === parseInt(formData.grading_preset));
+      setSelectedPreset(preset || null);
+      
+      // Auto-populate subjects from preset if "use all subjects" is selected
+      if (preset && useAllSubjects) {
+        const subjectsFromPreset = preset.preset_subjects.map(ps => ({
+          subject_id: ps.subject,
+          teacher_id: 0,
+          max_marks: 100,
+          pass_mark: 40,
+        }));
+        setExamSubjects(subjectsFromPreset);
+      }
+    }
+  }, [formData.grading_preset, useAllSubjects, gradingPresets]);
 
   const fetchInitialData = async () => {
     try {
@@ -111,21 +139,20 @@ export default function CreateExamPage() {
   };
 
   const fetchCurriculumData = async (curriculumId: string) => {
-		try {
-			const [termsRes, assessmentTypesRes, subjectsRes] = await Promise.all([
-				// FIXED: Remove trailing slash from query parameter
-				api.get<{ terms: Term[] }>(`/api/school/academics/terms?curriculum=${curriculumId}`),
-				api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
-				api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
-			]);
+    try {
+      const [assessmentTypesRes, gradingPresetsRes, subjectsRes] = await Promise.all([
+        api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
+        api.get<{ grading_presets: GradingPreset[] }>(`/api/school/academics/curricula/${curriculumId}/grading-presets`),
+        api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
+      ]);
 
-			setTerms(termsRes.terms);
-			setAssessmentTypes(assessmentTypesRes.assessment_types);
-			setSubjects(subjectsRes.subjects);
-		} catch (error: any) {
-			toast.error(error.message || 'Failed to load curriculum data');
-		}
-	};
+      setAssessmentTypes(assessmentTypesRes.assessment_types);
+      setGradingPresets(gradingPresetsRes.grading_presets.filter(p => p.status === 'complete'));
+      setSubjects(subjectsRes.subjects);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load curriculum data');
+    }
+  };
 
   const handleClassroomChange = (classroomId: string) => {
     const classroom = classrooms.find(c => c.id === parseInt(classroomId));
@@ -135,6 +162,24 @@ export default function CreateExamPage() {
         classroom: classroomId,
         curriculum: classroom.curriculum.toString(),
       });
+    }
+  };
+
+  const handleUseAllSubjectsChange = (useAll: boolean) => {
+    setUseAllSubjects(useAll);
+    
+    if (useAll && selectedPreset) {
+      // Populate all subjects from preset
+      const subjectsFromPreset = selectedPreset.preset_subjects.map(ps => ({
+        subject_id: ps.subject,
+        teacher_id: 0,
+        max_marks: 100,
+        pass_mark: 40,
+      }));
+      setExamSubjects(subjectsFromPreset);
+    } else {
+      // Clear subjects for manual selection
+      setExamSubjects([]);
     }
   };
 
@@ -160,8 +205,22 @@ export default function CreateExamPage() {
     setExamSubjects(updated);
   };
 
+  const getSubjectName = (subjectId: number) => {
+    if (selectedPreset) {
+      const presetSubject = selectedPreset.preset_subjects.find(ps => ps.subject === subjectId);
+      if (presetSubject) return presetSubject.subject_name;
+    }
+    const subject = subjects.find(s => s.id === subjectId);
+    return subject ? subject.name : '';
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.grading_preset) {
+      toast.error('Please select a grading preset');
+      return;
+    }
 
     if (examSubjects.length === 0) {
       toast.error('Please add at least one subject');
@@ -231,7 +290,7 @@ export default function CreateExamPage() {
                 type="text"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g., Grade 5 End of Term 1 Exam 2025"
+                placeholder="e.g., Grade 6 End of Year Exam 2025"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 required
               />
@@ -263,24 +322,6 @@ export default function CreateExamPage() {
             {formData.curriculum && (
               <>
                 <div>
-                  <Label htmlFor="term">Academic Term *</Label>
-                  <select
-                    id="term"
-                    value={formData.term}
-                    onChange={(e) => setFormData({ ...formData, term: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    required
-                  >
-                    <option value="">Select term...</option>
-                    {terms.map((term) => (
-                      <option key={term.id} value={term.id}>
-                        {term.name} - {term.academic_year_name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
                   <Label htmlFor="assessment_type">Assessment Type *</Label>
                   <select
                     id="assessment_type"
@@ -296,6 +337,36 @@ export default function CreateExamPage() {
                       </option>
                     ))}
                   </select>
+                </div>
+
+                <div>
+                  <Label htmlFor="grading_preset">Grading Preset *</Label>
+                  <select
+                    id="grading_preset"
+                    value={formData.grading_preset}
+                    onChange={(e) => setFormData({ ...formData, grading_preset: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="">Select grading preset...</option>
+                    {gradingPresets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.name} ({preset.subject_count} subjects, Best {preset.best_pick_count})
+                      </option>
+                    ))}
+                  </select>
+                  {selectedPreset && (
+                    <div className="mt-2 p-3 bg-blue-50 rounded-lg">
+                      <div className="flex items-start gap-2">
+                        <Info className="w-4 h-4 text-blue-600 mt-0.5" />
+                        <div className="text-xs text-blue-700">
+                          <p className="font-medium mb-1">This preset includes:</p>
+                          <p>{selectedPreset.preset_subjects.map(ps => ps.subject_name).join(', ')}</p>
+                          <p className="mt-1">Best {selectedPreset.best_pick_count} subject{selectedPreset.best_pick_count > 1 ? 's' : ''} will be used for mean grade calculation.</p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </>
             )}
@@ -345,56 +416,52 @@ export default function CreateExamPage() {
           </div>
         </div>
 
-        {/* Grading Configuration */}
-        <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">Grading Configuration</h2>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="total_marks">Total Marks *</Label>
-              <input
-                id="total_marks"
-                type="number"
-                value={formData.total_marks}
-                onChange={(e) => setFormData({ ...formData, total_marks: parseInt(e.target.value) })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="pass_mark">Pass Mark *</Label>
-              <input
-                id="pass_mark"
-                type="number"
-                value={formData.pass_mark}
-                onChange={(e) => setFormData({ ...formData, pass_mark: parseInt(e.target.value) })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Subjects */}
-        {formData.curriculum && (
+        {/* Subject Selection */}
+        {formData.grading_preset && selectedPreset && (
           <div className="bg-white rounded-xl p-6 border border-gray-200">
             <div className="flex items-center justify-between mb-6">
               <h2 className="text-xl font-bold text-gray-900">Exam Subjects</h2>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={addSubject}
-                className="text-blue-600"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Subject
-              </Button>
+              
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={useAllSubjects}
+                    onChange={() => handleUseAllSubjectsChange(true)}
+                    className="w-4 h-4 text-blue-600"
+                  />
+                  <span className="text-sm text-gray-700">All Subjects</span>
+                </label>
+                
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    checked={!useAllSubjects}
+                    onChange={() => handleUseAllSubjectsChange(false)}
+                    className="w-4 h-4 text-blue-600"
+                  />
+                  <span className="text-sm text-gray-700">Select Specific</span>
+                </label>
+              </div>
             </div>
+
+            {!useAllSubjects && (
+              <div className="mb-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addSubject}
+                  className="text-blue-600"
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add Subject
+                </Button>
+              </div>
+            )}
 
             {examSubjects.length === 0 ? (
               <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-lg">
-                <p className="text-gray-600 mb-4">No subjects added yet</p>
+                <p className="text-gray-600 mb-4">No subjects selected</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -412,19 +479,25 @@ export default function CreateExamPage() {
                       <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
                           <Label>Subject *</Label>
-                          <select
-                            value={examSubject.subject_id}
-                            onChange={(e) => updateSubject(index, 'subject_id', parseInt(e.target.value))}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            required
-                          >
-                            <option value={0}>Select subject...</option>
-                            {subjects.map((subject) => (
-                              <option key={subject.id} value={subject.id}>
-                                {subject.name} ({subject.code})
-                              </option>
-                            ))}
-                          </select>
+                          {useAllSubjects ? (
+                            <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-gray-700">
+                              {getSubjectName(examSubject.subject_id)}
+                            </div>
+                          ) : (
+                            <select
+                              value={examSubject.subject_id}
+                              onChange={(e) => updateSubject(index, 'subject_id', parseInt(e.target.value))}
+                              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                              required
+                            >
+                              <option value={0}>Select subject...</option>
+                              {selectedPreset.preset_subjects.map((ps) => (
+                                <option key={ps.subject} value={ps.subject}>
+                                  {ps.subject_name} ({ps.subject_code})
+                                </option>
+                              ))}
+                            </select>
+                          )}
                         </div>
 
                         <div>
@@ -467,13 +540,15 @@ export default function CreateExamPage() {
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={() => removeSubject(index)}
-                        className="mt-7 p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
+                      {!useAllSubjects && (
+                        <button
+                          type="button"
+                          onClick={() => removeSubject(index)}
+                          className="mt-7 p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                        >
+                          <X className="w-5 h-5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -494,7 +569,7 @@ export default function CreateExamPage() {
           </Button>
           <Button
             type="submit"
-            disabled={saving || !formData.curriculum}
+            disabled={saving || !formData.grading_preset}
             className="bg-school-primary-blue hover:bg-school-primary-violet"
           >
             {saving ? 'Creating...' : 'Create Exam'}

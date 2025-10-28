@@ -139,20 +139,28 @@ export default function CreateExamPage() {
   };
 
   const fetchCurriculumData = async (curriculumId: string) => {
-    try {
-      const [assessmentTypesRes, gradingPresetsRes, subjectsRes] = await Promise.all([
-        api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
-        api.get<{ grading_presets: GradingPreset[] }>(`/api/school/academics/curricula/${curriculumId}/grading-presets`),
-        api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
-      ]);
+			try {
+				const [assessmentTypesRes, gradingPresetsRes, subjectsRes] = await Promise.all([
+					api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
+					api.get<{ grading_presets: GradingPreset[] }>(`/api/school/academics/curricula/${curriculumId}/grading-presets`),
+					api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
+				]);
 
-      setAssessmentTypes(assessmentTypesRes.assessment_types);
-      setGradingPresets(gradingPresetsRes.grading_presets.filter(p => p.status === 'complete'));
-      setSubjects(subjectsRes.subjects);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load curriculum data');
-    }
-  };
+				console.log('📊 Grading Presets Response:', gradingPresetsRes);
+				console.log('📊 Number of presets:', gradingPresetsRes.grading_presets?.length);
+				console.log('📊 Complete presets:', gradingPresetsRes.grading_presets?.filter(p => p.status === 'complete'));
+
+				setAssessmentTypes(assessmentTypesRes.assessment_types);
+				setGradingPresets(gradingPresetsRes.grading_presets.filter(p => p.status === 'complete'));
+				setSubjects(subjectsRes.subjects);
+				
+				// Log what we're actually showing
+				console.log('✅ Displaying', gradingPresetsRes.grading_presets.filter(p => p.status === 'complete').length, 'complete presets');
+			} catch (error: any) {
+				console.error('❌ Error fetching curriculum data:', error);
+				toast.error(error.message || 'Failed to load curriculum data');
+			}
+		};
 
   const handleClassroomChange = (classroomId: string) => {
     const classroom = classrooms.find(c => c.id === parseInt(classroomId));

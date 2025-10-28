@@ -599,7 +599,15 @@ class GradingPresetListView(APIView):
                 curriculum=curriculum
             ).prefetch_related('preset_subjects__subject')
             
+            logger.info(f"📊 Found {presets.count()} grading presets for curriculum {curriculum.name}")
+            
+            for preset in presets:
+                logger.info(f"  - {preset.name}: Status={preset.status}, Subjects={preset.preset_subjects.count()}")
+            
             serializer = GradingPresetSerializer(presets, many=True)
+            
+            logger.info(f"✅ Serialized data: {serializer.data}")
+            
             return Response({
                 'grading_presets': serializer.data
             })
@@ -822,6 +830,72 @@ class GradingPresetSubjectRemoveView(APIView):
         except GradingPresetSubject.DoesNotExist:
             return Response({
                 'error': 'Subject not found in this preset'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class GradingPresetCheckStatusView(APIView):
+    """Check and update grading preset status."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id, preset_id):
+        """Manually check and update preset status."""
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            # Get diagnostic info
+            preset_subjects = preset.preset_subjects.all()
+            total_subjects = preset_subjects.count()
+            
+            subjects_detail = []
+            subjects_with_grading = 0
+            
+            for ps in preset_subjects:
+                gradings = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                )
+                grading_count = gradings.count()
+                
+                if grading_count > 0:
+                    subjects_with_grading += 1
+                
+                subjects_detail.append({
+                    'subject_name': ps.subject.name,
+                    'subject_id': ps.subject.id,
+                    'has_grading': grading_count > 0,
+                    'grading_ranges_count': grading_count,
+                    'grading_ranges': [{
+                        'grade': g.grade,
+                        'min_score': float(g.min_score),
+                        'max_score': float(g.max_score),
+                        'remarks': g.remarks
+                    } for g in gradings]
+                })
+            
+            # Update status
+            if total_subjects > 0 and subjects_with_grading == total_subjects:
+                preset.status = 'complete'
+            else:
+                preset.status = 'incomplete'
+            
+            preset.save()
+            
+            return Response({
+                'preset_name': preset.name,
+                'old_status': preset.status,
+                'new_status': preset.status,
+                'total_subjects': total_subjects,
+                'subjects_with_grading': subjects_with_grading,
+                'subjects_detail': subjects_detail,
+                'is_complete': preset.status == 'complete'
+            })
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
             }, status=status.HTTP_404_NOT_FOUND)
         
 # ===== ASSESSMENT TYPES =====

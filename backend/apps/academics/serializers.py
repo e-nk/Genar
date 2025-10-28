@@ -109,17 +109,32 @@ class GradingPresetSerializer(serializers.ModelSerializer):
     """Serializer for grading presets."""
     preset_subjects = GradingPresetSubjectSerializer(many=True, read_only=True)
     subject_count = serializers.SerializerMethodField()
+    subjects_with_grading = serializers.SerializerMethodField()  # NEW
     
     class Meta:
         model = GradingPreset
         fields = [
             'id', 'curriculum', 'name', 'status', 'best_pick_count',
-            'subject_count', 'preset_subjects', 'created_at', 'updated_at'
+            'subject_count', 'subjects_with_grading', 'preset_subjects',  # Added subjects_with_grading
+            'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
     
     def get_subject_count(self, obj):
         return obj.preset_subjects.count()
+    
+    def get_subjects_with_grading(self, obj):
+        """Return count of subjects that have grading ranges defined."""
+        from apps.academics.models import SubjectGrading
+        count = 0
+        for ps in obj.preset_subjects.all():
+            has_grading = SubjectGrading.objects.filter(
+                grading_preset=obj,
+                subject=ps.subject
+            ).exists()
+            if has_grading:
+                count += 1
+        return count
 
 
 class AssessmentTypeSerializer(serializers.ModelSerializer):

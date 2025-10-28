@@ -509,21 +509,21 @@ export default function CreateExamPage() {
                         </div>
 
                         <div>
-                          <Label>Teacher *</Label>
-                          <select
-                            value={examSubject.teacher_id}
-                            onChange={(e) => updateSubject(index, 'teacher_id', parseInt(e.target.value))}
-                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            required
-                          >
-                            <option value={0}>Select teacher...</option>
-                            {teachers.map((teacher) => (
-                              <option key={teacher.id} value={teacher.id}>
-                                {teacher.full_name} ({teacher.employee_id})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
+													<Label>Teacher *</Label>
+													<select
+														value={examSubject.teacher_id}
+														onChange={(e) => updateSubject(index, 'teacher_id', parseInt(e.target.value))}
+														className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+														required
+													>
+														<option value={0}>Select teacher...</option>
+														{teachers.map((teacher) => (
+															<option key={teacher.id} value={teacher.id}>
+																{teacher.full_name} ({teacher.employee_id})
+															</option>
+														))}
+													</select>
+												</div>
 
                         <div>
                           <Label>Max Marks *</Label>

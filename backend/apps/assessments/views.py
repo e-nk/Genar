@@ -1,3 +1,4 @@
+from django.forms import CharField
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -5,7 +6,9 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.core.cache import cache
 from django.utils import timezone
-from django.db.models import Avg, Max, Min, Count, Q
+from django.db.models import Avg, Max, Min, Count, Q, F, Value
+from django.db.models.functions import Concat
+from django.db.models.functions import Coalesce
 import logging
 
 from .models import (
@@ -233,11 +236,20 @@ class ExamSubjectResultsView(APIView):
                 exam__branch=request.active_branch
             )
             
-            # Get all students in the classroom
+            # Get all students with full_name annotation
             students = Student.objects.filter(
                 current_class=exam_subject.exam.classroom,
                 status='active'
-            ).order_by('full_name')
+            ).annotate(
+                full_name_annotated=Concat(
+                    F('first_name'),
+                    Value(' '),
+                    Coalesce(F('middle_name'), Value('')),
+                    Value(' '),
+                    F('last_name'),
+                    output_field=CharField()
+                )
+            ).order_by('first_name', 'last_name')
             
             # Get existing results
             results_dict = {}
@@ -263,7 +275,7 @@ class ExamSubjectResultsView(APIView):
                 
                 results.append({
                     'id': student.id,
-                    'student_name': student.full_name,
+                    'student_name': student.full_name_annotated,
                     'admission_number': student.admission_number,
                     'marks_obtained': result_data['marks_obtained'],
                     'is_absent': result_data['is_absent'],

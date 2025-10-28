@@ -327,7 +327,7 @@ export default function ReportsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Average:</span>
-                        {/* FIX: Prevent 'toFixed is not a function' error */}
+                        {/* FIX 1: Prevent 'toFixed is not a function' error */}
                         <span className="font-medium text-gray-900">
                           {Number(subject.average_marks || 0).toFixed(1)}
                         </span>
@@ -342,7 +342,7 @@ export default function ReportsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Pass Rate:</span>
-                        {/* FIX: Prevent 'toFixed is not a function' error */}
+                        {/* FIX 2: Prevent 'toFixed is not a function' error */}
                         <span className="font-medium text-blue-600">
                           {Number(subject.pass_percentage || 0).toFixed(1)}%
                         </span>
@@ -414,7 +414,8 @@ export default function ReportsPage() {
                   <div className="p-3 bg-blue-50 rounded-lg">
                     <p className="text-xs text-gray-600 mb-1">Total Marks</p>
                     <p className="text-lg font-bold text-gray-900">
-                      {summary.total_marks_obtained.toFixed(0)} / {summary.total_max_marks}
+                      {/* NEW FIX: Prevent 'toFixed is not a function' error for total_marks_obtained */}
+                      {Number(summary.total_marks_obtained || 0).toFixed(0)} / {summary.total_max_marks}
                     </p>
                   </div>
 

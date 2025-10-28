@@ -187,13 +187,13 @@ export default function ReportsPage() {
     totalStudents: studentSummaries.length,
     averagePercentage: studentSummaries.length > 0
       ? (studentSummaries.reduce((sum, s) => sum + s.average_percentage, 0) / studentSummaries.length).toFixed(1)
-      : 0,
+      : '0.0', // Ensure string type for safety
     highestPercentage: studentSummaries.length > 0
       ? Math.max(...studentSummaries.map(s => s.average_percentage)).toFixed(1)
-      : 0,
+      : '0.0', // Ensure string type for safety
     lowestPercentage: studentSummaries.length > 0
       ? Math.min(...studentSummaries.map(s => s.average_percentage)).toFixed(1)
-      : 0,
+      : '0.0', // Ensure string type for safety
   };
 
   if (loading && !selectedExam) {
@@ -277,7 +277,8 @@ export default function ReportsPage() {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Class Average</p>
-                  <p className="text-2xl font-bold text-gray-900">{overallStats.averagePercentage}%</p>
+                  {/* SAFEGUARD: Overall stats are already strings from toFixed, but use Number() for robust display */}
+                  <p className="text-2xl font-bold text-gray-900">{Number(overallStats.averagePercentage).toFixed(1)}%</p>
                 </div>
               </div>
             </div>
@@ -289,7 +290,8 @@ export default function ReportsPage() {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Highest</p>
-                  <p className="text-2xl font-bold text-green-600">{overallStats.highestPercentage}%</p>
+                  {/* SAFEGUARD: Overall stats are already strings from toFixed, but use Number() for robust display */}
+                  <p className="text-2xl font-bold text-green-600">{Number(overallStats.highestPercentage).toFixed(1)}%</p>
                 </div>
               </div>
             </div>
@@ -301,7 +303,8 @@ export default function ReportsPage() {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Lowest</p>
-                  <p className="text-2xl font-bold text-red-600">{overallStats.lowestPercentage}%</p>
+                  {/* SAFEGUARD: Overall stats are already strings from toFixed, but use Number() for robust display */}
+                  <p className="text-2xl font-bold text-red-600">{Number(overallStats.lowestPercentage).toFixed(1)}%</p>
                 </div>
               </div>
             </div>
@@ -324,7 +327,10 @@ export default function ReportsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Average:</span>
-                        <span className="font-medium text-gray-900">{subject.average_marks.toFixed(1)}</span>
+                        {/* FIX: Prevent 'toFixed is not a function' error */}
+                        <span className="font-medium text-gray-900">
+                          {Number(subject.average_marks || 0).toFixed(1)}
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Highest:</span>
@@ -336,7 +342,10 @@ export default function ReportsPage() {
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Pass Rate:</span>
-                        <span className="font-medium text-blue-600">{subject.pass_percentage.toFixed(1)}%</span>
+                        {/* FIX: Prevent 'toFixed is not a function' error */}
+                        <span className="font-medium text-blue-600">
+                          {Number(subject.pass_percentage || 0).toFixed(1)}%
+                        </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-600">Passed:</span>
@@ -412,7 +421,8 @@ export default function ReportsPage() {
                   <div className="p-3 bg-purple-50 rounded-lg">
                     <p className="text-xs text-gray-600 mb-1">Average</p>
                     <p className="text-lg font-bold text-gray-900">
-                      {summary.average_percentage.toFixed(1)}%
+                      {/* SAFEGUARD: Ensure this value is a number */}
+                      {Number(summary.average_percentage || 0).toFixed(1)}%
                     </p>
                   </div>
 

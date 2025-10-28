@@ -601,12 +601,38 @@ class GradingPresetListView(APIView):
             
             logger.info(f"📊 Found {presets.count()} grading presets for curriculum {curriculum.name}")
             
+            # Auto-update statuses before returning
             for preset in presets:
-                logger.info(f"  - {preset.name}: Status={preset.status}, Subjects={preset.preset_subjects.count()}")
+                old_status = preset.status
+                
+                preset_subjects = preset.preset_subjects.all()
+                total_subjects = preset_subjects.count()
+                
+                if total_subjects == 0:
+                    preset.status = 'incomplete'
+                else:
+                    subjects_with_grading = 0
+                    for ps in preset_subjects:
+                        has_grading = SubjectGrading.objects.filter(
+                            grading_preset=preset,
+                            subject=ps.subject
+                        ).exists()
+                        if has_grading:
+                            subjects_with_grading += 1
+                    
+                    # Update status
+                    if subjects_with_grading == total_subjects:
+                        preset.status = 'complete'
+                    else:
+                        preset.status = 'incomplete'
+                
+                if old_status != preset.status:
+                    preset.save()
+                    logger.info(f"🔄 Updated {preset.name}: {old_status} → {preset.status}")
+                
+                logger.info(f"  - {preset.name}: Status={preset.status}, Subjects={total_subjects}")
             
             serializer = GradingPresetSerializer(presets, many=True)
-            
-            logger.info(f"✅ Serialized data: {serializer.data}")
             
             return Response({
                 'grading_presets': serializer.data
@@ -891,6 +917,69 @@ class GradingPresetCheckStatusView(APIView):
                 'subjects_with_grading': subjects_with_grading,
                 'subjects_detail': subjects_detail,
                 'is_complete': preset.status == 'complete'
+            })
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+class GradingPresetRefreshStatusView(APIView):
+    """Manually refresh grading preset status."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request, curriculum_id, preset_id):
+        """Manually check and update preset status."""
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+            
+            old_status = preset.status
+            
+            # Get all subjects in the preset
+            preset_subjects = preset.preset_subjects.all()
+            total_subjects = preset_subjects.count()
+            
+            if total_subjects == 0:
+                preset.status = 'incomplete'
+                preset.save()
+                return Response({
+                    'old_status': old_status,
+                    'new_status': 'incomplete',
+                    'message': 'No subjects in preset',
+                    'total_subjects': 0,
+                    'subjects_with_grading': 0
+                })
+            
+            # Check if all subjects have at least one grading range
+            subjects_with_grading = 0
+            for ps in preset_subjects:
+                has_grading = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                ).exists()
+                if has_grading:
+                    subjects_with_grading += 1
+            
+            # Update status
+            if subjects_with_grading == total_subjects:
+                preset.status = 'complete'
+                logger.info(f"✅ Preset {preset.name} marked as COMPLETE")
+            else:
+                preset.status = 'incomplete'
+                logger.info(f"⏳ Preset {preset.name} is INCOMPLETE: {subjects_with_grading}/{total_subjects} subjects have grading")
+            
+            preset.save()
+            
+            return Response({
+                'old_status': old_status,
+                'new_status': preset.status,
+                'message': f'Status updated from {old_status} to {preset.status}',
+                'total_subjects': total_subjects,
+                'subjects_with_grading': subjects_with_grading
             })
             
         except GradingPreset.DoesNotExist:

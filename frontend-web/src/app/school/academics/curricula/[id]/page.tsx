@@ -12,6 +12,7 @@ import {
   Plus,
   Edit,
   Trash2,
+	RefreshCw,
   Check,
   X,
 } from 'lucide-react';
@@ -1010,7 +1011,6 @@ function GradesTab({
     </div>
   );
 }
-
 // ===== GRADING PRESETS TAB =====
 function PresetsTab({
   curriculumId,
@@ -1034,6 +1034,9 @@ function PresetsTab({
   });
   const [loading, setLoading] = useState(false);
 
+  // NOTE: Renaming onRefresh to fetchPresets for clarity in this scope
+  const fetchPresets = onRefresh; 
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -1046,7 +1049,7 @@ function PresetsTab({
       toast.success('Grading preset created successfully');
       setFormData({ name: '', best_pick_count: 5 });
       setShowForm(false);
-      onRefresh();
+      fetchPresets(); // Use fetchPresets instead of onRefresh
     } catch (error: any) {
       toast.error(error.message || 'Failed to create grading preset');
     } finally {
@@ -1062,7 +1065,7 @@ function PresetsTab({
         `/api/school/academics/curricula/${curriculumId}/grading-presets/${preset.id}`
       );
       toast.success('Grading preset deleted successfully');
-      onRefresh();
+      fetchPresets(); // Use fetchPresets instead of onRefresh
     } catch (error) {
       toast.error('Failed to delete grading preset');
     }
@@ -1071,6 +1074,20 @@ function PresetsTab({
   const cancelForm = () => {
     setShowForm(false);
     setFormData({ name: '', best_pick_count: 5 });
+  };
+
+  // Add this function for status refresh
+  const refreshPresetStatus = async (presetId: number) => {
+    try {
+      const response = await api.post<{ new_status: string }>(
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/refresh-status`
+      );
+      toast.success(`Status updated: ${response.new_status}`);
+      // Refresh the page data
+      fetchPresets();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to refresh status');
+    }
   };
 
   return (
@@ -1139,75 +1156,62 @@ function PresetsTab({
         </form>
       )}
 
-      {/* Presets Table */}
+      {/* Presets List (Updated to a div-based list) */}
       {presets.length === 0 ? (
         <div className="text-center py-12 text-gray-500">
           No grading presets added yet. Click "Add Grading Preset" to create one.
         </div>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
-                  Name
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
-                  Subjects
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-semibold text-gray-600 uppercase">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-right text-xs font-semibold text-gray-600 uppercase">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {presets.map((preset) => (
-                <tr key={preset.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 text-sm font-medium text-gray-900">
-                    {preset.name}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-600">
-                    {preset.subject_count}
-                  </td>
-                  <td className="px-6 py-4 text-sm">
-                    <span
-                      className={`px-2 py-1 rounded text-xs font-medium ${
-                        preset.status === 'complete'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-yellow-100 text-yellow-700'
-                      }`}
-                    >
-                      {preset.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right text-sm">
-                    <div className="flex gap-2 justify-end">
-                      <Button
-                        onClick={() => router.push(
-                          `/school/academics/curricula/${curriculumId}/grading-presets/${preset.id}`
-                        )}
-                        variant="outline"
-                        size="sm"
-                      >
-                        View
-                      </Button>
-                      <Button
-                        onClick={() => handleDelete(preset)}
-                        variant="outline"
-                        size="sm"
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                      >
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-4">
+          {presets.map((preset) => (
+            <div
+              key={preset.id}
+              className="flex items-center justify-between p-4 bg-gray-50 rounded-lg border border-gray-200"
+            >
+              <div>
+                <h3 className="font-semibold text-gray-900">{preset.name}</h3>
+                <p className="text-sm text-gray-600">
+                  {preset.subject_count} subjects, Best **{preset.best_pick_count}**
+                </p>
+                <span
+                  className={`inline-block px-2 py-1 rounded text-xs font-medium mt-1 ${
+                    preset.status === 'complete' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                  }`}
+                >
+                  {preset.status}
+                </span>
+                {/* Note: The mock data doesn't include 'subjects_with_grading', 
+                so I'm omitting that from the displayed status for now to avoid errors. 
+                You can add it back once your API provides it. */}
+              </div>
+              <div className="flex gap-2">
+                <Button 
+                  size="sm" 
+                  variant="outline"
+                  onClick={() => refreshPresetStatus(preset.id)}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Refresh Status
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => router.push(
+                    `/school/academics/curricula/${curriculumId}/grading-presets/${preset.id}`
+                  )}
+                >
+                  View Details
+                </Button>
+                <Button
+                  onClick={() => handleDelete(preset)}
+                  variant="outline"
+                  size="sm"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>

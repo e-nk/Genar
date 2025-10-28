@@ -31,6 +31,7 @@ urlpatterns = [
     path('curricula/<int:curriculum_id>/grading-presets/create/', views.GradingPresetCreateView.as_view(), name='grading-preset-create'),
     path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/', views.GradingPresetDetailView.as_view(), name='grading-preset-detail'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/check-status/', views.GradingPresetCheckStatusView.as_view(), name='grading-preset-check-status'),
+		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/refresh-status/', views.GradingPresetRefreshStatusView.as_view(), name='grading-preset-refresh-status'),
 
     
     # Grading Preset Subjects

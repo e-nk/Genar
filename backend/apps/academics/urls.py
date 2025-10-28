@@ -52,5 +52,8 @@ urlpatterns = [
 		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
 		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
     path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),
+
+		# ===== TERMS  =====
+    path('terms/', views.TermListView.as_view(), name='term-list'),
 ]
 

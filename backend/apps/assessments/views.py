@@ -9,75 +9,19 @@ from django.db.models import Avg, Max, Min, Count, Q
 import logging
 
 from .models import (
-    ExamType, Exam, ExamSubject, StudentExamResult, 
+    Exam, ExamSubject, StudentExamResult, 
     StudentExamSummary, SubjectPerformanceAnalytics
 )
 from .serializers import (
-    ExamTypeSerializer, ExamSerializer, ExamDetailSerializer,
+    ExamSerializer, ExamDetailSerializer,
     ExamSubjectSerializer, StudentExamResultSerializer, BulkResultsSerializer,
     StudentExamSummarySerializer, SubjectPerformanceAnalyticsSerializer
 )
 from apps.students.models import Student
-from apps.academics.models import Term, Subject, Curriculum, AssessmentType
+from apps.academics.models import Subject, Curriculum, AssessmentType, GradingPreset, SubjectGrading
 from apps.employees.models import Employee
 
 logger = logging.getLogger(__name__)
-
-
-class ExamTypeListView(APIView):
-    """List all exam types."""
-    permission_classes = [IsAuthenticated]
-    
-    def get(self, request):
-        """Get all exam types for the active branch."""
-        branch = getattr(request, 'active_branch', None)
-        
-        if not branch:
-            return Response({
-                'error': 'No active branch found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        exam_types = ExamType.objects.filter(
-            branch=branch,
-            is_active=True
-        )
-        
-        serializer = ExamTypeSerializer(exam_types, many=True)
-        
-        return Response({
-            'exam_types': serializer.data,
-            'count': exam_types.count()
-        })
-    
-    def post(self, request):
-        """Create new exam type."""
-        if not request.user.is_staff:
-            return Response({
-                'error': 'Only staff can create exam types'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        branch = getattr(request, 'active_branch', None)
-        
-        if not branch:
-            return Response({
-                'error': 'No active branch found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        data = request.data.copy()
-        data['branch'] = branch.id
-        
-        serializer = ExamTypeSerializer(data=data)
-        
-        if serializer.is_valid():
-            exam_type = serializer.save()
-            
-            return Response({
-                'success': True,
-                'message': 'Exam type created successfully',
-                'exam_type': ExamTypeSerializer(exam_type).data
-            }, status=status.HTTP_201_CREATED)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ExamListView(APIView):
@@ -106,17 +50,13 @@ class ExamListView(APIView):
         logger.info("❌ Cache MISS for exams list")
         
         exams = Exam.objects.filter(branch=branch).select_related(
-            'classroom', 'term', 'assessment_type', 'curriculum', 'created_by'
+            'classroom', 'assessment_type', 'curriculum', 'grading_preset', 'created_by'
         )
         
         # Apply filters
         classroom_id = request.query_params.get('classroom')
         if classroom_id:
             exams = exams.filter(classroom_id=classroom_id)
-        
-        term_id = request.query_params.get('term')
-        if term_id:
-            exams = exams.filter(term_id=term_id)
         
         exam_status = request.query_params.get('status')
         if exam_status:
@@ -148,55 +88,72 @@ class ExamCreateView(APIView):
         """Create exam with subjects."""
         if not request.user.is_staff:
             return Response({
-                'error': 'Only staff can create exams'
+                'error': 'Only school admins can create exams'
             }, status=status.HTTP_403_FORBIDDEN)
         
         branch = getattr(request, 'active_branch', None)
-        
         if not branch:
             return Response({
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
         
-        data = request.data.copy()
-        data['branch'] = branch.id
-        
-        # Get employee
         try:
-            employee = Employee.objects.get(user=request.user, branch=branch)
-            data['created_by'] = employee.id
-        except Employee.DoesNotExist:
-            return Response({
-                'error': 'Employee profile not found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        serializer = ExamSerializer(data=data)
-        
-        if serializer.is_valid():
-            exam = serializer.save()
+            # Get employee
+            employee = Employee.objects.get(email=request.user.email, branch=branch)
             
-            # Create exam subjects from provided list
+            # Validate grading preset
+            grading_preset = GradingPreset.objects.get(
+                id=request.data.get('grading_preset'),
+                curriculum_id=request.data.get('curriculum'),
+                curriculum__branch=branch
+            )
+            
+            # Create exam
+            exam = Exam.objects.create(
+                branch=branch,
+                classroom_id=request.data.get('classroom'),
+                assessment_type_id=request.data.get('assessment_type'),
+                grading_preset=grading_preset,
+                curriculum_id=request.data.get('curriculum'),
+                name=request.data.get('name'),
+                description=request.data.get('description', ''),
+                start_date=request.data.get('start_date'),
+                end_date=request.data.get('end_date'),
+                created_by=employee,
+                status='draft'
+            )
+            
+            # Create exam subjects
             subjects_data = request.data.get('subjects', [])
             
             for subject_data in subjects_data:
                 ExamSubject.objects.create(
                     exam=exam,
-                    subject_id=subject_data.get('subject_id'),
-                    teacher_id=subject_data.get('teacher_id'),
-                    max_marks=subject_data.get('max_marks', 100),
-                    pass_mark=subject_data.get('pass_mark', 40)
+                    subject_id=subject_data['subject_id'],
+                    teacher_id=subject_data['teacher_id'],
+                    max_marks=subject_data['max_marks'],
+                    pass_mark=subject_data['pass_mark']
                 )
             
             # Invalidate cache
-            cache.delete(f'exams_list_{branch.id}_')
+            cache_pattern = f'exams_list_{branch.id}_*'
+            cache.delete_pattern(cache_pattern)
             
             return Response({
                 'success': True,
                 'message': 'Exam created successfully',
-                'exam': ExamDetailSerializer(exam).data
+                'exam': ExamSerializer(exam).data
             }, status=status.HTTP_201_CREATED)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error creating exam: {str(e)}")
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_400_BAD_REQUEST)
 
 
 class ExamDetailView(APIView):
@@ -205,18 +162,18 @@ class ExamDetailView(APIView):
     
     def get(self, request, exam_id):
         """Get exam details."""
-        branch = getattr(request, 'active_branch', None)
-        
         try:
             exam = Exam.objects.select_related(
-                'classroom', 'term', 'exam_type', 'curriculum', 'created_by'
-            ).prefetch_related('exam_subjects__subject', 'exam_subjects__teacher').get(
+                'classroom', 'assessment_type', 'curriculum', 'grading_preset', 'created_by'
+            ).prefetch_related(
+                'exam_subjects__subject',
+                'exam_subjects__teacher'
+            ).get(
                 id=exam_id,
-                branch=branch
+                branch=request.active_branch
             )
             
             serializer = ExamDetailSerializer(exam)
-            
             return Response(serializer.data)
             
         except Exam.DoesNotExist:
@@ -224,66 +181,36 @@ class ExamDetailView(APIView):
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
     
+    @transaction.atomic
     def patch(self, request, exam_id):
         """Update exam."""
         if not request.user.is_staff:
             return Response({
-                'error': 'Only staff can update exams'
+                'error': 'Only school admins can update exams'
             }, status=status.HTTP_403_FORBIDDEN)
         
-        branch = getattr(request, 'active_branch', None)
-        
         try:
-            exam = Exam.objects.get(id=exam_id, branch=branch)
+            exam = Exam.objects.get(
+                id=exam_id,
+                branch=request.active_branch
+            )
             
-            serializer = ExamSerializer(exam, data=request.data, partial=True)
+            # Update fields
+            allowed_fields = ['name', 'description', 'start_date', 'end_date', 'status']
+            for field in allowed_fields:
+                if field in request.data:
+                    setattr(exam, field, request.data[field])
             
-            if serializer.is_valid():
-                exam = serializer.save()
-                
-                # Invalidate cache
-                cache.delete(f'exams_list_{branch.id}_')
-                cache.delete(f'exam_detail_{exam_id}')
-                
-                return Response({
-                    'success': True,
-                    'message': 'Exam updated successfully',
-                    'exam': ExamDetailSerializer(exam).data
-                })
-            
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
-        except Exam.DoesNotExist:
-            return Response({
-                'error': 'Exam not found'
-            }, status=status.HTTP_404_NOT_FOUND)
-    
-    def delete(self, request, exam_id):
-        """Delete exam (soft delete by changing status)."""
-        if not request.user.is_staff:
-            return Response({
-                'error': 'Only staff can delete exams'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        branch = getattr(request, 'active_branch', None)
-        
-        try:
-            exam = Exam.objects.get(id=exam_id, branch=branch)
-            
-            # Only allow deletion if no results entered
-            if exam.student_results.exists():
-                return Response({
-                    'error': 'Cannot delete exam with entered results'
-                }, status=status.HTTP_400_BAD_REQUEST)
-            
-            exam.delete()
+            exam.save()
             
             # Invalidate cache
-            cache.delete(f'exams_list_{branch.id}_')
+            cache_pattern = f'exams_list_{request.active_branch.id}_*'
+            cache.delete_pattern(cache_pattern)
             
             return Response({
                 'success': True,
-                'message': 'Exam deleted successfully'
+                'message': 'Exam updated successfully',
+                'exam': ExamSerializer(exam).data
             })
             
         except Exam.DoesNotExist:
@@ -293,29 +220,59 @@ class ExamDetailView(APIView):
 
 
 class ExamSubjectResultsView(APIView):
-    """Get or enter results for a subject in an exam."""
+    """Get or submit results for an exam subject."""
     permission_classes = [IsAuthenticated]
     
     def get(self, request, exam_subject_id):
-        """Get all student results for this exam subject."""
-        branch = getattr(request, 'active_branch', None)
-        
+        """Get results for exam subject."""
         try:
             exam_subject = ExamSubject.objects.select_related(
                 'exam', 'subject', 'teacher'
-            ).get(id=exam_subject_id, exam__branch=branch)
+            ).get(
+                id=exam_subject_id,
+                exam__branch=request.active_branch
+            )
             
-            # Get all results
-            results = StudentExamResult.objects.filter(
+            # Get all students in the classroom
+            students = Student.objects.filter(
+                current_class=exam_subject.exam.classroom,
+                status='active'
+            ).order_by('full_name')
+            
+            # Get existing results
+            results_dict = {}
+            existing_results = StudentExamResult.objects.filter(
                 exam_subject=exam_subject
-            ).select_related('student').order_by('student__admission_number')
+            ).select_related('student')
             
-            serializer = StudentExamResultSerializer(results, many=True)
+            for result in existing_results:
+                results_dict[result.student_id] = {
+                    'marks_obtained': float(result.marks_obtained) if result.marks_obtained else None,
+                    'is_absent': result.is_absent,
+                    'teacher_comment': result.teacher_comment or '',
+                }
+            
+            # Build response
+            results = []
+            for student in students:
+                result_data = results_dict.get(student.id, {
+                    'marks_obtained': None,
+                    'is_absent': False,
+                    'teacher_comment': '',
+                })
+                
+                results.append({
+                    'id': student.id,
+                    'student_name': student.full_name,
+                    'admission_number': student.admission_number,
+                    'marks_obtained': result_data['marks_obtained'],
+                    'is_absent': result_data['is_absent'],
+                    'teacher_comment': result_data['teacher_comment'],
+                })
             
             return Response({
                 'exam_subject': ExamSubjectSerializer(exam_subject).data,
-                'results': serializer.data,
-                'count': results.count()
+                'results': results
             })
             
         except ExamSubject.DoesNotExist:
@@ -325,76 +282,84 @@ class ExamSubjectResultsView(APIView):
     
     @transaction.atomic
     def post(self, request, exam_subject_id):
-        """Bulk enter/update results for students."""
-        if not request.user.is_staff:
-            return Response({
-                'error': 'Only staff can enter results'
-            }, status=status.HTTP_403_FORBIDDEN)
-        
-        branch = getattr(request, 'active_branch', None)
-        
+        """Submit results for exam subject."""
         try:
-            exam_subject = ExamSubject.objects.get(
+            exam_subject = ExamSubject.objects.select_related(
+                'exam__grading_preset'
+            ).get(
                 id=exam_subject_id,
-                exam__branch=branch
+                exam__branch=request.active_branch
             )
             
-            # Get employee
-            employee = Employee.objects.get(user=request.user, branch=branch)
+            employee = Employee.objects.get(
+                email=request.user.email,
+                branch=request.active_branch
+            )
             
-            # Validate bulk data
-            bulk_serializer = BulkResultsSerializer(data=request.data.get('results', []), many=True)
+            results_data = request.data.get('results', [])
             
-            if not bulk_serializer.is_valid():
-                return Response(bulk_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
-            updated_count = 0
-            
-            for result_data in bulk_serializer.validated_data:
-                student_id = result_data.get('student_id')
+            for result_data in results_data:
+                student_id = result_data['student_id']
+                marks_obtained = result_data.get('marks_obtained')
+                is_absent = result_data.get('is_absent', False)
                 
-                try:
-                    student = Student.objects.get(id=student_id, branch=branch)
+                # Calculate grade if marks provided
+                grade = None
+                grade_points = None
+                remarks = None
+                
+                if marks_obtained is not None and not is_absent:
+                    # Get grading from preset
+                    grading = SubjectGrading.objects.filter(
+                        grading_preset=exam_subject.exam.grading_preset,
+                        subject=exam_subject.subject,
+                        min_score__lte=marks_obtained,
+                        max_score__gte=marks_obtained
+                    ).first()
                     
-                    # Update or create result
-                    result, created = StudentExamResult.objects.update_or_create(
-                        exam=exam_subject.exam,
-                        exam_subject=exam_subject,
-                        student=student,
-                        defaults={
-                            'marks_obtained': result_data.get('marks_obtained'),
-                            'is_absent': result_data.get('is_absent', False),
-                            'absence_reason': result_data.get('absence_reason', ''),
-                            'teacher_comment': result_data.get('teacher_comment', ''),
-                            'entered_by': employee,
-                            'updated_by': employee
-                        }
-                    )
-                    
-                    updated_count += 1
-                    
-                except Student.DoesNotExist:
-                    continue
+                    if grading:
+                        grade = grading.grade
+                        remarks = grading.remarks
+                        
+                        # Get grade points from curriculum grades
+                        from apps.academics.models import Grade
+                        grade_obj = Grade.objects.filter(
+                            curriculum=exam_subject.exam.curriculum,
+                            name=grade
+                        ).first()
+                        
+                        if grade_obj:
+                            grade_points = grade_obj.points
+                
+                # Create or update result
+                StudentExamResult.objects.update_or_create(
+                    exam=exam_subject.exam,
+                    exam_subject=exam_subject,
+                    student_id=student_id,
+                    defaults={
+                        'marks_obtained': marks_obtained if not is_absent else None,
+                        'grade': grade,
+                        'grade_points': grade_points,
+                        'remarks': remarks,
+                        'is_absent': is_absent,
+                        'absence_reason': result_data.get('absence_reason', ''),
+                        'teacher_comment': result_data.get('teacher_comment', ''),
+                        'entered_by': employee,
+                        'updated_by': employee,
+                    }
+                )
             
             # Mark as submitted
             exam_subject.marks_submitted = True
             exam_subject.marks_submitted_at = timezone.now()
             exam_subject.save()
             
-            # Invalidate caches
-            cache.delete(f'exam_detail_{exam_subject.exam.id}')
-            
             return Response({
                 'success': True,
-                'message': f'Results saved for {updated_count} students',
-                'updated_count': updated_count
+                'message': 'Results saved successfully'
             })
             
         except ExamSubject.DoesNotExist:
             return Response({
                 'error': 'Exam subject not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        except Employee.DoesNotExist:
-            return Response({
-                'error': 'Employee profile not found'
-            }, status=status.HTTP_400_BAD_REQUEST)

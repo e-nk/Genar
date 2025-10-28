@@ -7,11 +7,11 @@ from .models import (
 
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ['name', 'classroom', 'term', 'assessment_type', 'status', 'start_date', 'end_date', 'created_by']
-    list_filter = ['status', 'assessment_type', 'term', 'branch', 'created_at']
+    list_display = ['name', 'classroom', 'assessment_type', 'grading_preset', 'status', 'start_date', 'end_date', 'created_by']
+    list_filter = ['status', 'assessment_type', 'branch', 'created_at']
     search_fields = ['name', 'classroom__name']
     ordering = ['-start_date']
-    raw_id_fields = ['classroom', 'term', 'curriculum', 'created_by', 'assessment_type']
+    raw_id_fields = ['classroom', 'curriculum', 'grading_preset', 'created_by', 'assessment_type']
     date_hierarchy = 'start_date'
 
 

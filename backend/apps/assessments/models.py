@@ -59,17 +59,21 @@ class Exam(models.Model):
         on_delete=models.CASCADE,
         related_name='exams'
     )
-    term = models.ForeignKey(
-        Term,
-        on_delete=models.CASCADE,
-        related_name='exams'
-    )
-    assessment_type = models.ForeignKey(  # CHANGED from exam_type
+    
+    assessment_type = models.ForeignKey(
         AssessmentType,
         on_delete=models.PROTECT,
         related_name='exams',
         null=True,
-        blank=True
+				blank=True,
+    )
+    grading_preset = models.ForeignKey( 
+        'academics.GradingPreset',
+        on_delete=models.PROTECT,
+        related_name='exams',
+        null=True,
+				blank=True,
+        help_text='Grading preset to use for this exam'
         
     )
     
@@ -79,14 +83,12 @@ class Exam(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
     
-    # Grading configuration
+    # Grading configuration - now comes from preset
     curriculum = models.ForeignKey(
         Curriculum,
         on_delete=models.PROTECT,
         related_name='exams'
     )
-    total_marks = models.IntegerField(default=100)
-    pass_mark = models.IntegerField(default=50)
     
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
     
@@ -107,7 +109,7 @@ class Exam(models.Model):
         db_table = 'exams'
         ordering = ['-start_date']
         indexes = [
-            models.Index(fields=['branch', 'classroom', 'term']),
+            models.Index(fields=['branch', 'classroom']),
             models.Index(fields=['status', 'start_date']),
         ]
     

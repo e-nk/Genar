@@ -108,8 +108,7 @@ class StudentExamSummarySerializer(serializers.ModelSerializer):
             'id', 'exam', 'student', 'student_name', 'student_admission_number',
             'total_marks_obtained', 'total_max_marks', 'average_percentage',
             'average_grade', 'average_points', 'class_rank', 'total_students',
-            'class_teacher_comment', 'principal_comment', 'days_present',
-            'days_absent', 'total_days', 'attendance_percentage',
+            'class_teacher_comment', 'principal_comment',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']

@@ -74,15 +74,16 @@ export default function ReportsPage() {
   }, [selectedExam]);
 
   const fetchExams = async () => {
-    try {
-      const data = await api.get<{ exams: Exam[] }>('/api/school/assessments/exams?status=completed');
-      setExams(data.exams);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load exams');
-    } finally {
-      setLoading(false);
-    }
-  };
+		try {
+			// Fetch only published exams for reports
+			const data = await api.get<{ exams: Exam[] }>('/api/school/assessments/exams?status=published');
+			setExams(data.exams);
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to load exams');
+		} finally {
+			setLoading(false);
+		}
+	};
 
   const fetchReports = async () => {
     setLoading(true);

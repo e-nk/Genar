@@ -592,3 +592,136 @@ class ExamPublishView(APIView):
             return Response({
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ExamSummariesView(APIView):
+    """Get student summaries for an exam."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, exam_id):
+        """Get all student summaries for exam."""
+        try:
+            exam = Exam.objects.get(
+                id=exam_id,
+                branch=request.active_branch
+            )
+            
+            # Get summaries ordered by rank
+            summaries = StudentExamSummary.objects.filter(
+                exam=exam
+            ).select_related('student').order_by('class_rank')
+            
+            serializer = StudentExamSummarySerializer(summaries, many=True)
+            
+            return Response({
+                'summaries': serializer.data
+            })
+            
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ExamAnalyticsView(APIView):
+    """Get subject analytics for an exam."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, exam_id):
+        """Get subject performance analytics."""
+        try:
+            exam = Exam.objects.get(
+                id=exam_id,
+                branch=request.active_branch
+            )
+            
+            # Get analytics for all subjects
+            analytics = SubjectPerformanceAnalytics.objects.filter(
+                exam=exam
+            ).select_related('exam_subject__subject')
+            
+            serializer = SubjectPerformanceAnalyticsSerializer(analytics, many=True)
+            
+            return Response({
+                'analytics': serializer.data
+            })
+            
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentSummaryUpdateView(APIView):
+    """Update student summary comments."""
+    permission_classes = [IsAuthenticated]
+    
+    def patch(self, request, summary_id):
+        """Update teacher/principal comments."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only staff can update comments'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            summary = StudentExamSummary.objects.get(
+                id=summary_id,
+                exam__branch=request.active_branch
+            )
+            
+            # Update comments
+            if 'class_teacher_comment' in request.data:
+                summary.class_teacher_comment = request.data['class_teacher_comment']
+            
+            if 'principal_comment' in request.data:
+                summary.principal_comment = request.data['principal_comment']
+            
+            summary.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Comments updated successfully',
+                'summary': StudentExamSummarySerializer(summary).data
+            })
+            
+        except StudentExamSummary.DoesNotExist:
+            return Response({
+                'error': 'Summary not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ExamExportView(APIView):
+    """Export exam reports."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, exam_id):
+        """Export exam reports as PDF or Excel."""
+        export_format = request.query_params.get('format', 'pdf')
+        
+        try:
+            exam = Exam.objects.get(
+                id=exam_id,
+                branch=request.active_branch
+            )
+            
+            if export_format == 'pdf':
+                # TODO: Generate PDF report
+                return Response({
+                    'error': 'PDF export coming soon'
+                }, status=status.HTTP_501_NOT_IMPLEMENTED)
+            
+            elif export_format == 'excel':
+                # TODO: Generate Excel report
+                return Response({
+                    'error': 'Excel export coming soon'
+                }, status=status.HTTP_501_NOT_IMPLEMENTED)
+            
+            else:
+                return Response({
+                    'error': 'Invalid format. Use pdf or excel'
+                }, status=status.HTTP_400_BAD_REQUEST)
+                
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)

@@ -9,6 +9,14 @@ urlpatterns = [
     path('exams/create/', views.ExamCreateView.as_view(), name='exam-create'),
     path('exams/<int:exam_id>/', views.ExamDetailView.as_view(), name='exam-detail'),
 		path('exams/<int:exam_id>/publish/', views.ExamPublishView.as_view(), name='exam-publish'), 
+
+		# Reports & Analytics
+    path('exams/<int:exam_id>/summaries/', views.ExamSummariesView.as_view(), name='exam-summaries'),
+    path('exams/<int:exam_id>/analytics/', views.ExamAnalyticsView.as_view(), name='exam-analytics'),
+    path('exams/<int:exam_id>/export/', views.ExamExportView.as_view(), name='exam-export'),
+    
+    # Summary Updates
+    path('summaries/<int:summary_id>/', views.StudentSummaryUpdateView.as_view(), name='summary-update'),
     
     # Results Entry
     path('exam-subjects/<int:exam_subject_id>/results/', views.ExamSubjectResultsView.as_view(), name='exam-subject-results'),

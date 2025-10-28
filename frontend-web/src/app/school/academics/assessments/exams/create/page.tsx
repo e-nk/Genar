@@ -111,20 +111,21 @@ export default function CreateExamPage() {
   };
 
   const fetchCurriculumData = async (curriculumId: string) => {
-    try {
-      const [termsRes, assessmentTypesRes, subjectsRes] = await Promise.all([
-        api.get<{ terms: Term[] }>(`/api/school/academics/curricula/${curriculumId}/terms`),
-        api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
-        api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
-      ]);
+		try {
+			const [termsRes, assessmentTypesRes, subjectsRes] = await Promise.all([
+				// FIXED: Terms are fetched with curriculum filter
+				api.get<{ terms: Term[] }>(`/api/school/academics/terms?curriculum=${curriculumId}`),
+				api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
+				api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
+			]);
 
-      setTerms(termsRes.terms);
-      setAssessmentTypes(assessmentTypesRes.assessment_types);
-      setSubjects(subjectsRes.subjects);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to load curriculum data');
-    }
-  };
+			setTerms(termsRes.terms);
+			setAssessmentTypes(assessmentTypesRes.assessment_types);
+			setSubjects(subjectsRes.subjects);
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to load curriculum data');
+		}
+	};
 
   const handleClassroomChange = (classroomId: string) => {
     const classroom = classrooms.find(c => c.id === parseInt(classroomId));

@@ -6,7 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.core.cache import cache
 from django.utils import timezone
-from django.db.models import Avg, Max, Min, Count, Q, F, Value
+from django.db.models import Avg, Max, Min, Count, Q, F, Value, Prefetch
 from django.db.models.functions import Concat
 from django.db.models.functions import Coalesce
 import logging
@@ -164,20 +164,37 @@ class ExamDetailView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, exam_id):
-        """Get exam details."""
+        """Get exam details with caching."""
+        # Try cache first
+        cache_key = f'exam_detail_{exam_id}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            logger.info(f"✅ Cache HIT for exam {exam_id}")
+            return Response(cached_data)
+        
+        logger.info(f"❌ Cache MISS for exam {exam_id}")
+        
         try:
             exam = Exam.objects.select_related(
                 'classroom', 'assessment_type', 'curriculum', 'grading_preset', 'created_by'
             ).prefetch_related(
-                'exam_subjects__subject',
-                'exam_subjects__teacher'
+                Prefetch(
+                    'exam_subjects',
+                    queryset=ExamSubject.objects.select_related('subject', 'teacher')
+                )
             ).get(
                 id=exam_id,
                 branch=request.active_branch
             )
             
             serializer = ExamDetailSerializer(exam)
-            return Response(serializer.data)
+            response_data = serializer.data
+            
+            # Cache for 5 minutes
+            cache.set(cache_key, response_data, timeout=300)
+            
+            return Response(response_data)
             
         except Exam.DoesNotExist:
             return Response({
@@ -206,7 +223,8 @@ class ExamDetailView(APIView):
             
             exam.save()
             
-            # Invalidate cache
+            # Invalidate caches
+            cache.delete(f'exam_detail_{exam_id}')
             cache_pattern = f'exams_list_{request.active_branch.id}_*'
             cache.delete_pattern(cache_pattern)
             
@@ -227,35 +245,43 @@ class ExamSubjectResultsView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request, exam_subject_id):
-        """Get results for exam subject."""
+        """Get results for exam subject with caching."""
+        # Try cache first
+        cache_key = f'exam_subject_results_{exam_subject_id}'
+        cached_data = cache.get(cache_key)
+        
+        if cached_data:
+            logger.info(f"✅ Cache HIT for exam subject {exam_subject_id}")
+            return Response(cached_data)
+        
+        logger.info(f"❌ Cache MISS for exam subject {exam_subject_id}")
+        
         try:
             exam_subject = ExamSubject.objects.select_related(
-                'exam', 'subject', 'teacher'
+                'exam__classroom',
+                'exam__grading_preset',
+                'subject',
+                'teacher'
             ).get(
                 id=exam_subject_id,
                 exam__branch=request.active_branch
             )
             
-            # Get all students with full_name annotation
+            # Get all students - optimized query
             students = Student.objects.filter(
                 current_class=exam_subject.exam.classroom,
                 status='active'
-            ).annotate(
-                full_name_annotated=Concat(
-                    F('first_name'),
-                    Value(' '),
-                    Coalesce(F('middle_name'), Value('')),
-                    Value(' '),
-                    F('last_name'),
-                    output_field=CharField()
-                )
+            ).only(
+                'id', 'first_name', 'middle_name', 'last_name', 'admission_number'
             ).order_by('first_name', 'last_name')
             
-            # Get existing results
+            # Get existing results in one query
             results_dict = {}
             existing_results = StudentExamResult.objects.filter(
                 exam_subject=exam_subject
-            ).select_related('student')
+            ).select_related('student').only(
+                'student_id', 'marks_obtained', 'is_absent', 'teacher_comment'
+            )
             
             for result in existing_results:
                 results_dict[result.student_id] = {
@@ -273,19 +299,31 @@ class ExamSubjectResultsView(APIView):
                     'teacher_comment': '',
                 })
                 
+                # Build full name
+                name_parts = [student.first_name]
+                if student.middle_name:
+                    name_parts.append(student.middle_name)
+                name_parts.append(student.last_name)
+                full_name = ' '.join(name_parts)
+                
                 results.append({
                     'id': student.id,
-                    'student_name': student.full_name_annotated,
+                    'student_name': full_name,
                     'admission_number': student.admission_number,
                     'marks_obtained': result_data['marks_obtained'],
                     'is_absent': result_data['is_absent'],
                     'teacher_comment': result_data['teacher_comment'],
                 })
             
-            return Response({
+            response_data = {
                 'exam_subject': ExamSubjectSerializer(exam_subject).data,
                 'results': results
-            })
+            }
+            
+            # Cache for 2 minutes
+            cache.set(cache_key, response_data, timeout=120)
+            
+            return Response(response_data)
             
         except ExamSubject.DoesNotExist:
             return Response({
@@ -365,6 +403,9 @@ class ExamSubjectResultsView(APIView):
             exam_subject.marks_submitted = True
             exam_subject.marks_submitted_at = timezone.now()
             exam_subject.save()
+            # Invalidate caches
+            cache.delete(f'exam_subject_results_{exam_subject_id}')            
+            cache.delete(f'exam_detail_{exam_subject.exam.id}')
             
             return Response({
                 'success': True,

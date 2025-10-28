@@ -17,6 +17,7 @@ class EmployeeListSerializer(serializers.ModelSerializer):
         model = Employee
         fields = [
             'id', 'employee_id', 'first_name', 'middle_name', 'last_name',
+            'full_name',
             'email', 'phone', 'job_title', 'department', 'branch', 'branch_name',
             'employment_type', 'employment_status', 'date_of_joining',
             'is_active', 'has_user_account', 'classroom_count', 'photo'

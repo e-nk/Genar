@@ -514,10 +514,10 @@ class ExamPublishView(APIView):
                         'average_percentage': average_percentage,
                         'average_grade': average_grade,
                         'average_points': average_points,
-                        'days_present': days_present,
-                        'days_absent': days_absent,
-                        'total_days': total_days,
-                        'attendance_percentage': attendance_percentage,
+                        # 'days_present': days_present,
+                        # 'days_absent': days_absent,
+                        # 'total_days': total_days,
+                        # 'attendance_percentage': attendance_percentage,
                     }
                 )
             

@@ -59,6 +59,12 @@ export const navigationConfig: NavItem[] = [
         icon: Calendar,
         permissions: ['view_attendance', 'take_attendance'],
       },
+			{
+				name: 'Assessments',
+				href: '/school/academics/assessments',
+				icon: ClipboardCheck,
+				permissions: ['view_assessment'],
+			}
     ],
   },
   {

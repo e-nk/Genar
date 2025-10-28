@@ -14,6 +14,7 @@ const config: Config = {
           // Primary colors
           primary: {
             blue: '#0F1932',       // Primary Blue
+						purple: '#623CA7',    // Primary Purple
 						violet: '#24326B',			//main color even on logo
             white: '#EFF6FF',      //  Background White
             black: '#000000',      // Black

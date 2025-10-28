@@ -1,25 +1,17 @@
 from django.contrib import admin
 from .models import (
-    ExamType, Exam, ExamSubject,
+    Exam, ExamSubject,
     StudentExamResult, StudentExamSummary, SubjectPerformanceAnalytics
 )
 
 
-@admin.register(ExamType)
-class ExamTypeAdmin(admin.ModelAdmin):
-    list_display = ['name', 'code', 'branch', 'weight', 'is_active', 'created_at']
-    list_filter = ['is_active', 'branch', 'created_at']
-    search_fields = ['name', 'code']
-    ordering = ['branch', 'name']
-
-
 @admin.register(Exam)
 class ExamAdmin(admin.ModelAdmin):
-    list_display = ['name', 'classroom', 'term', 'exam_type', 'status', 'start_date', 'end_date', 'created_by']
-    list_filter = ['status', 'exam_type', 'term', 'branch', 'created_at']
+    list_display = ['name', 'classroom', 'term', 'assessment_type', 'status', 'start_date', 'end_date', 'created_by']
+    list_filter = ['status', 'assessment_type', 'term', 'branch', 'created_at']
     search_fields = ['name', 'classroom__name']
     ordering = ['-start_date']
-    raw_id_fields = ['classroom', 'term', 'curriculum', 'created_by']
+    raw_id_fields = ['classroom', 'term', 'curriculum', 'created_by', 'assessment_type']
     date_hierarchy = 'start_date'
 
 

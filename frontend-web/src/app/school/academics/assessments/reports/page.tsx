@@ -422,16 +422,6 @@ export default function ReportsPage() {
                       {summary.average_grade} ({summary.average_points} pts)
                     </p>
                   </div>
-
-                  <div className="p-3 bg-yellow-50 rounded-lg">
-                    <p className="text-xs text-gray-600 mb-1">Attendance</p>
-                    <p className="text-lg font-bold text-gray-900">
-                      {summary.attendance_percentage.toFixed(0)}%
-                    </p>
-                    <p className="text-xs text-gray-500">
-                      {summary.days_present}/{summary.total_days} days
-                    </p>
-                  </div>
                 </div>
 
                 {/* Comments */}

@@ -75,20 +75,21 @@ class ExamDetailSerializer(ExamSerializer):
         fields = ExamSerializer.Meta.fields + ['exam_subjects']
 
 
-class StudentExamResultSerializer(serializers.ModelSerializer):
-    """Serializer for student exam results."""
+class StudentExamSummarySerializer(serializers.ModelSerializer):
+    """Serializer for student exam summary."""
     student_name = serializers.CharField(source='student.full_name', read_only=True)
-    subject_name = serializers.CharField(source='exam_subject.subject.name', read_only=True)
+    student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
     
     class Meta:
-        model = StudentExamResult
+        model = StudentExamSummary
         fields = [
-            'id', 'exam', 'exam_subject', 'student', 'student_name', 'subject_name',
-            'marks_obtained', 'grade', 'grade_points', 'remarks', 'is_absent',
-            'absence_reason', 'teacher_comment', 'entered_by', 'updated_by',
+            'id', 'exam', 'student', 'student_name', 'student_admission_number',
+            'total_marks_obtained', 'total_max_marks', 'average_percentage',
+            'average_grade', 'average_points', 'class_rank', 'total_students',
+            'class_teacher_comment', 'principal_comment',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'grade', 'grade_points', 'remarks', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 class BulkResultsSerializer(serializers.Serializer):

@@ -18,7 +18,7 @@ from .serializers import (
     StudentExamSummarySerializer, SubjectPerformanceAnalyticsSerializer
 )
 from apps.students.models import Student
-from apps.academics.models import Term, Subject
+from apps.academics.models import Term, Subject, Curriculum, AssessmentType
 from apps.employees.models import Employee
 
 logger = logging.getLogger(__name__)
@@ -106,7 +106,7 @@ class ExamListView(APIView):
         logger.info("❌ Cache MISS for exams list")
         
         exams = Exam.objects.filter(branch=branch).select_related(
-            'classroom', 'term', 'exam_type', 'curriculum', 'created_by'
+            'classroom', 'term', 'assessment_type', 'curriculum', 'created_by'
         )
         
         # Apply filters
@@ -122,9 +122,9 @@ class ExamListView(APIView):
         if exam_status:
             exams = exams.filter(status=exam_status)
         
-        exam_type_id = request.query_params.get('exam_type')
-        if exam_type_id:
-            exams = exams.filter(exam_type_id=exam_type_id)
+        assessment_type_id = request.query_params.get('assessment_type')
+        if assessment_type_id:
+            exams = exams.filter(assessment_type_id=assessment_type_id)
         
         serializer = ExamSerializer(exams, many=True)
         

@@ -2,7 +2,7 @@ from django.db import models
 from django.contrib.auth import get_user_model
 from apps.branches.models import Branch
 from apps.students.models import Student
-from apps.academics.models import Class, Subject, Curriculum, AcademicYear, Term
+from apps.academics.models import Class, Subject, Curriculum, AcademicYear, Term, AssessmentType
 from apps.employees.models import Employee
 import logging
 
@@ -46,7 +46,7 @@ class Exam(models.Model):
         ('scheduled', 'Scheduled'),
         ('ongoing', 'Ongoing'),
         ('completed', 'Completed'),
-        ('published', 'Published'),  # Results published to students/parents
+        ('published', 'Published'),
     ]
     
     branch = models.ForeignKey(
@@ -64,19 +64,22 @@ class Exam(models.Model):
         on_delete=models.CASCADE,
         related_name='exams'
     )
-    exam_type = models.ForeignKey(
-        ExamType,
+    assessment_type = models.ForeignKey(  # CHANGED from exam_type
+        AssessmentType,
         on_delete=models.PROTECT,
-        related_name='exams'
+        related_name='exams',
+        null=True,
+        blank=True
+        
     )
     
-    name = models.CharField(max_length=200)  # e.g., "Grade 5 End of Term 1 Exam 2025"
+    name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     
     start_date = models.DateField()
     end_date = models.DateField()
     
-    # Grading configuration - uses curriculum's grading system
+    # Grading configuration
     curriculum = models.ForeignKey(
         Curriculum,
         on_delete=models.PROTECT,
@@ -114,7 +117,11 @@ class Exam(models.Model):
 
 class ExamSubject(models.Model):
     """Subjects included in an exam."""
-    
+    exam = models.ForeignKey(
+        Exam,
+        on_delete=models.CASCADE,
+        related_name='exam_subjects'
+    )
     exam = models.ForeignKey(
         Exam,
         on_delete=models.CASCADE,

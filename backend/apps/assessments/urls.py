@@ -4,9 +4,6 @@ from . import views
 app_name = 'assessments'
 
 urlpatterns = [
-    # Exam Types
-    path('exam-types/', views.ExamTypeListView.as_view(), name='exam-type-list'),
-    
     # Exams
     path('exams/', views.ExamListView.as_view(), name='exam-list'),
     path('exams/create/', views.ExamCreateView.as_view(), name='exam-create'),

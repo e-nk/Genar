@@ -7,13 +7,13 @@ from django.db import transaction
 from .models import (
     Class, Curriculum, CurriculumLevel, Subject, Grade,
     GradingPreset, GradingPresetSubject, AssessmentType,
-    SubjectGrading
+    SubjectGrading, Term
 )
 from .serializers import (
     CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer,
-    AssessmentTypeSerializer, ClassroomSerializer
+    AssessmentTypeSerializer, ClassroomSerializer, TermSerializer
 )
 
 import logging
@@ -1289,3 +1289,35 @@ class ClassroomDetailView(APIView):
             return Response({
                 'error': 'Classroom not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+
+class TermListView(APIView):
+    """List all terms, optionally filtered by curriculum."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Get all terms for branch, optionally filtered by curriculum."""
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        # Get all terms for academic years in this branch
+        terms = Term.objects.filter(
+            academic_year__branch=branch,
+            is_active=True
+        ).select_related('academic_year', 'curriculum')
+        
+        # Filter by curriculum if provided
+        curriculum_id = request.query_params.get('curriculum')
+        if curriculum_id:
+            terms = terms.filter(curriculum_id=curriculum_id)
+        
+        serializer = TermSerializer(terms, many=True)
+        
+        return Response({
+            'terms': serializer.data,
+            'count': terms.count()
+        })

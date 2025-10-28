@@ -52,7 +52,7 @@ class ExamSerializer(serializers.ModelSerializer):
     classroom_name = serializers.CharField(source='classroom.name', read_only=True)
     classroom_code = serializers.CharField(source='classroom.code', read_only=True)
     term_name = serializers.CharField(source='term.name', read_only=True)
-    exam_type_name = serializers.CharField(source='exam_type.name', read_only=True)
+    exam_type_name = serializers.CharField(source='assessment_type.name', read_only=True)  # CHANGED
     curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
     created_by_name = serializers.CharField(source='created_by.full_name', read_only=True)
     subjects_count = serializers.SerializerMethodField()
@@ -62,7 +62,7 @@ class ExamSerializer(serializers.ModelSerializer):
         model = Exam
         fields = [
             'id', 'branch', 'branch_name', 'classroom', 'classroom_name', 'classroom_code',
-            'term', 'term_name', 'exam_type', 'exam_type_name', 'name', 'description',
+            'term', 'term_name', 'assessment_type', 'exam_type_name', 'name', 'description',
             'start_date', 'end_date', 'curriculum', 'curriculum_name', 'total_marks', 
             'pass_mark', 'status', 'created_by', 'created_by_name', 'published_at',
             'subjects_count', 'students_count', 'created_at', 'updated_at'

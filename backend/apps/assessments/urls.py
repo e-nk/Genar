@@ -11,4 +11,7 @@ urlpatterns = [
     
     # Results Entry
     path('exam-subjects/<int:exam_subject_id>/results/', views.ExamSubjectResultsView.as_view(), name='exam-subject-results'),
+
+		# ===== TERMS (filtered by curriculum) =====
+		path('terms/', views.TermListView.as_view(), name='term-list'),
 ]

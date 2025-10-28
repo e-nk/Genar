@@ -12,19 +12,27 @@ interface Classroom {
   id: number;
   name: string;
   code: string;
+  curriculum: number;
   curriculum_name: string;
+}
+
+interface Curriculum {
+  id: number;
+  name: string;
+  code: string;
 }
 
 interface Term {
   id: number;
   name: string;
-  academic_year: string;
+  academic_year_name: string;
+  term_number: number;
 }
 
-interface ExamType {
+interface AssessmentType {
   id: number;
   name: string;
-  code: string;
+  abbreviation: string;
 }
 
 interface Subject {
@@ -53,8 +61,9 @@ export default function CreateExamPage() {
 
   // Form data
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
+  const [curricula, setCurricula] = useState<Curriculum[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
-  const [examTypes, setExamTypes] = useState<ExamType[]>([]);
+  const [assessmentTypes, setAssessmentTypes] = useState<AssessmentType[]>([]);
   const [subjects, setSubjects] = useState<Subject[]>([]);
   const [teachers, setTeachers] = useState<Employee[]>([]);
 
@@ -62,7 +71,7 @@ export default function CreateExamPage() {
     name: '',
     classroom: '',
     term: '',
-    exam_type: '',
+    assessment_type: '',
     curriculum: '',
     description: '',
     start_date: '',
@@ -74,23 +83,25 @@ export default function CreateExamPage() {
   const [examSubjects, setExamSubjects] = useState<ExamSubject[]>([]);
 
   useEffect(() => {
-    fetchData();
+    fetchInitialData();
   }, []);
 
-  const fetchData = async () => {
+  useEffect(() => {
+    if (formData.curriculum) {
+      fetchCurriculumData(formData.curriculum);
+    }
+  }, [formData.curriculum]);
+
+  const fetchInitialData = async () => {
     try {
-      const [classroomsRes, termsRes, examTypesRes, subjectsRes, teachersRes] = await Promise.all([
+      const [classroomsRes, curriculaRes, teachersRes] = await Promise.all([
         api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms'),
-        api.get<{ terms: Term[] }>('/api/school/academics/terms'),
-        api.get<{ exam_types: ExamType[] }>('/api/school/assessments/exam-types'),
-        api.get<{ subjects: Subject[] }>('/api/school/academics/subjects'),
+        api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula'),
         api.get<{ employees: Employee[] }>('/api/school/employees'),
       ]);
 
       setClassrooms(classroomsRes.classrooms);
-      setTerms(termsRes.terms);
-      setExamTypes(examTypesRes.exam_types);
-      setSubjects(subjectsRes.subjects);
+      setCurricula(curriculaRes.curricula);
       setTeachers(teachersRes.employees);
     } catch (error: any) {
       toast.error(error.message || 'Failed to load data');
@@ -99,13 +110,31 @@ export default function CreateExamPage() {
     }
   };
 
+  const fetchCurriculumData = async (curriculumId: string) => {
+    try {
+      const [termsRes, assessmentTypesRes, subjectsRes] = await Promise.all([
+        api.get<{ terms: Term[] }>(`/api/school/academics/curricula/${curriculumId}/terms`),
+        api.get<{ assessment_types: AssessmentType[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types`),
+        api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects`),
+      ]);
+
+      setTerms(termsRes.terms);
+      setAssessmentTypes(assessmentTypesRes.assessment_types);
+      setSubjects(subjectsRes.subjects);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load curriculum data');
+    }
+  };
+
   const handleClassroomChange = (classroomId: string) => {
     const classroom = classrooms.find(c => c.id === parseInt(classroomId));
-    setFormData({
-      ...formData,
-      classroom: classroomId,
-      curriculum: classroom?.curriculum_name || '',
-    });
+    if (classroom) {
+      setFormData({
+        ...formData,
+        classroom: classroomId,
+        curriculum: classroom.curriculum.toString(),
+      });
+    }
   };
 
   const addSubject = () => {
@@ -207,61 +236,68 @@ export default function CreateExamPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="classroom">Classroom *</Label>
-                <select
-                  id="classroom"
-                  value={formData.classroom}
-                  onChange={(e) => handleClassroomChange(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">Select classroom...</option>
-                  {classrooms.map((classroom) => (
-                    <option key={classroom.id} value={classroom.id}>
-                      {classroom.name} ({classroom.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="term">Academic Term *</Label>
-                <select
-                  id="term"
-                  value={formData.term}
-                  onChange={(e) => setFormData({ ...formData, term: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  required
-                >
-                  <option value="">Select term...</option>
-                  {terms.map((term) => (
-                    <option key={term.id} value={term.id}>
-                      {term.name} - {term.academic_year}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
             <div>
-              <Label htmlFor="exam_type">Exam Type *</Label>
+              <Label htmlFor="classroom">Classroom *</Label>
               <select
-                id="exam_type"
-                value={formData.exam_type}
-                onChange={(e) => setFormData({ ...formData, exam_type: e.target.value })}
+                id="classroom"
+                value={formData.classroom}
+                onChange={(e) => handleClassroomChange(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 required
               >
-                <option value="">Select exam type...</option>
-                {examTypes.map((type) => (
-                  <option key={type.id} value={type.id}>
-                    {type.name}
+                <option value="">Select classroom...</option>
+                {classrooms.map((classroom) => (
+                  <option key={classroom.id} value={classroom.id}>
+                    {classroom.name} ({classroom.code})
                   </option>
                 ))}
               </select>
+              {formData.classroom && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Curriculum: {classrooms.find(c => c.id === parseInt(formData.classroom))?.curriculum_name}
+                </p>
+              )}
             </div>
+
+            {formData.curriculum && (
+              <>
+                <div>
+                  <Label htmlFor="term">Academic Term *</Label>
+                  <select
+                    id="term"
+                    value={formData.term}
+                    onChange={(e) => setFormData({ ...formData, term: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="">Select term...</option>
+                    {terms.map((term) => (
+                      <option key={term.id} value={term.id}>
+                        {term.name} - {term.academic_year_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <Label htmlFor="assessment_type">Assessment Type *</Label>
+                  <select
+                    id="assessment_type"
+                    value={formData.assessment_type}
+                    onChange={(e) => setFormData({ ...formData, assessment_type: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    required
+                  >
+                    <option value="">Select assessment type...</option>
+                    {assessmentTypes.map((type) => (
+                      <option key={type.id} value={type.id}>
+                        {type.name} ({type.abbreviation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            )}
 
             <div>
               <Label htmlFor="description">Description (Optional)</Label>
@@ -340,108 +376,110 @@ export default function CreateExamPage() {
         </div>
 
         {/* Subjects */}
-        <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-xl font-bold text-gray-900">Exam Subjects</h2>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={addSubject}
-              className="text-blue-600"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Subject
-            </Button>
-          </div>
-
-          {examSubjects.length === 0 ? (
-            <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-lg">
-              <p className="text-gray-600 mb-4">No subjects added yet</p>
+        {formData.curriculum && (
+          <div className="bg-white rounded-xl p-6 border border-gray-200">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold text-gray-900">Exam Subjects</h2>
               <Button
                 type="button"
                 variant="outline"
                 onClick={addSubject}
+                className="text-blue-600"
               >
                 <Plus className="w-4 h-4 mr-2" />
-                Add First Subject
+                Add Subject
               </Button>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {examSubjects.map((examSubject, index) => (
-                <div key={index} className="p-4 border border-gray-200 rounded-lg">
-                  <div className="flex items-start gap-4">
-                    <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div>
-                        <Label>Subject *</Label>
-                        <select
-                          value={examSubject.subject_id}
-                          onChange={(e) => updateSubject(index, 'subject_id', parseInt(e.target.value))}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          required
-                        >
-                          <option value={0}>Select subject...</option>
-                          {subjects.map((subject) => (
-                            <option key={subject.id} value={subject.id}>
-                              {subject.name} ({subject.code})
-                            </option>
-                          ))}
-                        </select>
+
+            {examSubjects.length === 0 ? (
+              <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-lg">
+                <p className="text-gray-600 mb-4">No subjects added yet</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addSubject}
+                >
+                  <Plus className="w-4 h-4 mr-2" />
+                  Add First Subject
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {examSubjects.map((examSubject, index) => (
+                  <div key={index} className="p-4 border border-gray-200 rounded-lg">
+                    <div className="flex items-start gap-4">
+                      <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                          <Label>Subject *</Label>
+                          <select
+                            value={examSubject.subject_id}
+                            onChange={(e) => updateSubject(index, 'subject_id', parseInt(e.target.value))}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            required
+                          >
+                            <option value={0}>Select subject...</option>
+                            {subjects.map((subject) => (
+                              <option key={subject.id} value={subject.id}>
+                                {subject.name} ({subject.code})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <Label>Teacher *</Label>
+                          <select
+                            value={examSubject.teacher_id}
+                            onChange={(e) => updateSubject(index, 'teacher_id', parseInt(e.target.value))}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            required
+                          >
+                            <option value={0}>Select teacher...</option>
+                            {teachers.map((teacher) => (
+                              <option key={teacher.id} value={teacher.id}>
+                                {teacher.full_name} ({teacher.employee_id})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <Label>Max Marks *</Label>
+                          <input
+                            type="number"
+                            value={examSubject.max_marks}
+                            onChange={(e) => updateSubject(index, 'max_marks', parseInt(e.target.value))}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            required
+                          />
+                        </div>
+
+                        <div>
+                          <Label>Pass Mark *</Label>
+                          <input
+                            type="number"
+                            value={examSubject.pass_mark}
+                            onChange={(e) => updateSubject(index, 'pass_mark', parseInt(e.target.value))}
+                            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            required
+                          />
+                        </div>
                       </div>
 
-                      <div>
-                        <Label>Teacher *</Label>
-                        <select
-                          value={examSubject.teacher_id}
-                          onChange={(e) => updateSubject(index, 'teacher_id', parseInt(e.target.value))}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          required
-                        >
-                          <option value={0}>Select teacher...</option>
-                          {teachers.map((teacher) => (
-                            <option key={teacher.id} value={teacher.id}>
-                              {teacher.full_name} ({teacher.employee_id})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <Label>Max Marks *</Label>
-                        <input
-                          type="number"
-                          value={examSubject.max_marks}
-                          onChange={(e) => updateSubject(index, 'max_marks', parseInt(e.target.value))}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          required
-                        />
-                      </div>
-
-                      <div>
-                        <Label>Pass Mark *</Label>
-                        <input
-                          type="number"
-                          value={examSubject.pass_mark}
-                          onChange={(e) => updateSubject(index, 'pass_mark', parseInt(e.target.value))}
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          required
-                        />
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeSubject(index)}
+                        className="mt-7 p-2 text-red-600 hover:bg-red-50 rounded-lg"
+                      >
+                        <X className="w-5 h-5" />
+                      </button>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={() => removeSubject(index)}
-                      className="mt-7 p-2 text-red-600 hover:bg-red-50 rounded-lg"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex justify-end gap-4">
@@ -455,7 +493,7 @@ export default function CreateExamPage() {
           </Button>
           <Button
             type="submit"
-            disabled={saving}
+            disabled={saving || !formData.curriculum}
             className="bg-school-primary-blue hover:bg-school-primary-violet"
           >
             {saving ? 'Creating...' : 'Create Exam'}

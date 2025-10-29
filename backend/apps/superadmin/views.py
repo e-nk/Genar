@@ -280,108 +280,108 @@ class VerifyOTPView(APIView):
         return response
 
 
-@method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
-class VerifyOTPView(APIView):
-    """
-    Step 2: Verify OTP code.
-    Creates session and sets HTTP-only cookie.
-    """
-    permission_classes = [AllowAny]
+# @method_decorator(ratelimit(key='ip', rate='5/m', method='POST', block=True), name='dispatch')
+# class VerifyOTPView(APIView):
+#     """
+#     Step 2: Verify OTP code.
+#     Creates session and sets HTTP-only cookie.
+#     """
+#     permission_classes = [AllowAny]
 
-    def post(self, request):
-        temp_token = request.data.get('temp_token')
-        otp_code = request.data.get('code')
+#     def post(self, request):
+#         temp_token = request.data.get('temp_token')
+#         otp_code = request.data.get('code')
 
-        if not temp_token or not otp_code:
-            return Response({
-                'error': 'Temporary token and OTP code required'
-            }, status=status.HTTP_400_BAD_REQUEST)
+#         if not temp_token or not otp_code:
+#             return Response({
+#                 'error': 'Temporary token and OTP code required'
+#             }, status=status.HTTP_400_BAD_REQUEST)
 
-        # Verify temp token
-        user_id = cache.get(temp_token)
-        if not user_id:
-            return Response({
-                'error': 'Session expired. Please login again.'
-            }, status=status.HTTP_401_UNAUTHORIZED)
+#         # Verify temp token
+#         user_id = cache.get(temp_token)
+#         if not user_id:
+#             return Response({
+#                 'error': 'Session expired. Please login again.'
+#             }, status=status.HTTP_401_UNAUTHORIZED)
 
-        try:
-            user = User.objects.get(id=user_id)
-            admin_user = user.superadminuser
-        except (User.DoesNotExist, SuperAdminUser.DoesNotExist):
-            return Response({
-                'error': 'Invalid session'
-            }, status=status.HTTP_401_UNAUTHORIZED)
+#         try:
+#             user = User.objects.get(id=user_id)
+#             admin_user = user.superadminuser
+#         except (User.DoesNotExist, SuperAdminUser.DoesNotExist):
+#             return Response({
+#                 'error': 'Invalid session'
+#             }, status=status.HTTP_401_UNAUTHORIZED)
 
-        # Verify OTP
-        otp_valid = False
+#         # Verify OTP
+#         otp_valid = False
 
-        if admin_user.use_authenticator and admin_user.otp_enabled:
-            # Verify authenticator code
-            otp_valid = admin_user.verify_otp(otp_code)
-        else:
-            # Verify email OTP
-            try:
-                otp = OTPCode.objects.get(
-                    user=user,
-                    code=otp_code,
-                    used=False,
-                    expires_at__gt=timezone.now()
-                )
-                otp.used = True
-                otp.save()
-                otp_valid = True
-            except OTPCode.DoesNotExist:
-                otp_valid = False
+#         if admin_user.use_authenticator and admin_user.otp_enabled:
+#             # Verify authenticator code
+#             otp_valid = admin_user.verify_otp(otp_code)
+#         else:
+#             # Verify email OTP
+#             try:
+#                 otp = OTPCode.objects.get(
+#                     user=user,
+#                     code=otp_code,
+#                     used=False,
+#                     expires_at__gt=timezone.now()
+#                 )
+#                 otp.used = True
+#                 otp.save()
+#                 otp_valid = True
+#             except OTPCode.DoesNotExist:
+#                 otp_valid = False
 
-        if not otp_valid:
-            # Increment failed attempts
-            admin_user.failed_login_attempts += 1
+#         if not otp_valid:
+#             # Increment failed attempts
+#             admin_user.failed_login_attempts += 1
 
-            # Lock account after 5 failed attempts
-            if admin_user.failed_login_attempts >= 5:
-                admin_user.locked_until = timezone.now() + timedelta(minutes=15)
+#             # Lock account after 5 failed attempts
+#             if admin_user.failed_login_attempts >= 5:
+#                 admin_user.locked_until = timezone.now() + timedelta(minutes=15)
 
-            admin_user.save()
+#             admin_user.save()
 
-            return Response({
-                'error': 'Invalid OTP code'
-            }, status=status.HTTP_401_UNAUTHORIZED)
+#             return Response({
+#                 'error': 'Invalid OTP code'
+#             }, status=status.HTTP_401_UNAUTHORIZED)
 
-        # Reset failed attempts
-        admin_user.failed_login_attempts = 0
-        admin_user.last_login = timezone.now()
-        admin_user.save()
+#         # Reset failed attempts
+#         admin_user.failed_login_attempts = 0
+#         admin_user.last_login = timezone.now()
+#         admin_user.save()
 
-        # Delete temp token
-        cache.delete(temp_token)
+#         # Delete temp token
+#         cache.delete(temp_token)
 
-        # Create or get auth token
-        token, _ = Token.objects.get_or_create(user=user)
+#         # Create or get auth token
+#         token, _ = Token.objects.get_or_create(user=user)
 
-        # Prepare response with token in body (for cross-domain)
-        response_data = {
-            'success': True,
-            'token': token.key,
-            'user': {
-                'email': user.email,
-                'first_name': user.first_name,
-                'last_name': user.last_name,
-            }
-        }
+#         # Prepare response with token in body (for cross-domain)
+#         response_data = {
+#             'success': True,
+#             'token': token.key,
+#             'user': {
+#                 'email': user.email,
+#                 'first_name': user.first_name,
+#                 'last_name': user.last_name,
+#             }
+#         }
 
-        response = Response(response_data)
+#         response = Response(response_data)
 
-        # Set HTTP-only cookie (still works for same-domain scenarios)
-        response.set_cookie(
-            key='auth_token',
-            value=token.key,
-            httponly=True,
-            secure=not settings.DEBUG,
-            samesite='Lax',
-            max_age=3600 * 24 * 7  # 7 days
-        )
+#         # Set HTTP-only cookie (still works for same-domain scenarios)
+#         response.set_cookie(
+#             key='auth_token',
+#             value=token.key,
+#             httponly=True,
+#             secure=not settings.DEBUG,
+#             samesite='Lax',
+#             max_age=3600 * 24 * 7  # 7 days
+#         )
 
-        return response
+#         return response
 
 
 class LogoutView(APIView):

@@ -5,401 +5,344 @@
     <title>{{ exam.name }} - Class Report</title>
     <style>
         @page {
-            /* Keep A4 landscape and tight margins for max data display */
             size: A4 landscape;
             margin: 0.8cm;
         }
-        
+
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
             font-family: 'Helvetica', 'Arial', sans-serif;
             font-size: 9px;
             color: #1f2937;
             line-height: 1.4;
         }
-        
-        /* --- 1. Header Section Refinements --- */
+
+        /* Header Section */
         .header {
-            /* Darker, more prominent border */
-            border-bottom: 3px solid #374151; 
-            padding-bottom: 10px;
-            margin-bottom: 10px;
+            border-bottom: 3px solid #1f2937;
+            padding-bottom: 12px;
+            margin-bottom: 12px;
         }
-        
+
         .header-content {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
         }
-        
+
         .school-branding {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 12px;
         }
-        
+
         .school-logo {
-            /* Reduced size for better vertical fit */
-            width: 60px;
-            height: 60px;
+            width: 70px;
+            height: 70px;
             object-fit: contain;
         }
-        
+
         .school-info h1 {
-            font-size: 18px;
+            font-size: 20px;
             font-weight: bold;
             text-transform: uppercase;
             color: #1f2937;
-            margin-bottom: 2px;
+            margin-bottom: 4px;
         }
-        
-        .school-motto {
-            font-style: italic;
-            font-size: 9px;
-            color: #6b7280;
-        }
-        
-        .school-contact {
-            text-align: right;
-            font-size: 8px;
-            color: #4b5563;
-            line-height: 1.4;
-        }
-        
-        /* Report Title */
-        .report-title {
-            text-align: center;
-            margin: 10px 0;
-            padding: 6px;
-            background: #eef2ff; /* Light blue background for emphasis */
-            border-radius: 4px;
-            border: 1px solid #c7d2fe;
-        }
-        
-        .report-title h2 {
-            font-size: 15px;
-            font-weight: bold;
-            color: #1f2937;
-            margin-bottom: 2px;
-        }
-        
-        .report-title .subtitle {
+
+        .school-info p {
             font-size: 10px;
-            color: #4f46e5;
+            color: #4b5563;
         }
-        
-        .report-title .dates {
-            font-size: 7px;
-            color: #9ca3af;
-            margin-top: 2px;
+
+        .report-title h2 {
+            font-size: 14px;
+            font-weight: 600;
+            text-align: right;
+            margin-bottom: 4px;
+            color: #1f2937;
         }
-        
-        /* --- 2. Statistics - Compact Inline (Addressing user request) --- */
-        .statistics {
+
+        .report-metadata {
+            text-align: right;
+            font-size: 9px;
+            color: #4b5563;
+        }
+
+        .report-metadata span {
+            display: block;
+        }
+
+        /* Summary Stats */
+        .summary-stats {
             display: flex;
             justify-content: space-around;
-            /* Reduced vertical padding */
-            padding: 5px 8px; 
-            margin: 8px 0;
-            background: #f3f4f6;
-            border-radius: 4px;
+            background-color: #f3f4f6;
+            padding: 8px;
+            border-radius: 6px;
+            margin-bottom: 15px;
             border: 1px solid #e5e7eb;
         }
-        
+
         .stat-item {
             text-align: center;
-            flex: 1;
+            padding: 0 10px;
         }
-        
+
         .stat-label {
-            /* Smaller label font */
-            font-size: 7px; 
-            color: #6b7280;
+            font-weight: 500;
+            color: #4b5563;
+            font-size: 8px;
+            margin-bottom: 2px;
             text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 1px;
-            line-height: 1;
         }
-        
+
         .stat-value {
-            /* Smaller value font */
-            font-size: 12px; 
+            font-size: 14px;
             font-weight: bold;
             color: #1f2937;
-            line-height: 1.2;
         }
-        
-        .stat-value.highlight {
-            color: #059669;
-        }
-        
-        /* --- 3. Results Table Refinements --- */
+
+        /* Table Styling */
         table {
             width: 100%;
             border-collapse: collapse;
-            margin: 8px 0;
-            font-size: 8px;
-        }
-        
-        th {
-            background: #374151;
-            color: white;
-            font-weight: bold;
-            /* Reduced padding for compactness */
-            padding: 4px 2px; 
-            text-align: center;
-            border: 1px solid #1f2937;
-            font-size: 8px;
-            line-height: 1.1;
-        }
-        
-        th.text-left {
-            text-align: left;
-            padding-left: 6px;
-        }
-        
-        td {
-            /* Aggressively reduced padding for vertical compactness */
-            padding: 3px 2px; 
-            text-align: center;
-            border: 1px solid #d1d5db;
-            font-size: 8px;
-            line-height: 1;
-        }
-        
-        td.text-left {
-            text-align: left;
-            padding-left: 6px;
-        }
-        
-        tbody tr:nth-child(even) {
-            background-color: #f9fafb;
-        }
-        
-        /* Compact Subject Score Display */
-        .marks-and-grade-container {
-            line-height: 1.1; /* Tighter line height for the stacked elements */
-            margin: 0;
-            padding: 0;
+            table-layout: auto; /* Use auto layout for better column distribution */
         }
 
-        .marks-and-grade-container .marks {
-            font-size: 9px;
-            font-weight: 700;
-            margin: 0;
+        th, td {
+            border: 1px solid #e5e7eb;
+            padding: 6px 4px; /* Increased padding */
+            text-align: center;
+            vertical-align: middle;
+            font-size: 8.5px;
+            line-height: 1.2;
         }
-        
-        .marks-and-grade-container [class^="grade-"] {
-            font-size: 7px; /* Smaller grade font */
-            font-weight: 600;
-            line-height: 1;
-            margin: 0;
-        }
-        
-        .rank-cell {
-            font-weight: bold;
+
+        th {
+            background-color: #f9fafb;
             color: #1f2937;
-            background: #fef3c7;
-        }
-        
-        .student-name {
-            font-weight: 600;
-            color: #1f2937;
-        }
-        
-        .absent {
-            color: #dc2626;
             font-weight: bold;
-            font-size: 7px;
+            text-transform: uppercase;
         }
-        
+
+        /* Specific Column Styles */
+        .rank-adm-name, .student-name {
+            text-align: left;
+            padding-left: 8px;
+            min-width: 130px; /* Ensure sufficient width for student names */
+            max-width: 150px;
+        }
+
+        .rank, .adm-no {
+            width: 40px;
+        }
+
         .subject-header {
-            font-size: 8px;
-            line-height: 1.1;
+            width: 55px; /* Fixed width for subject column */
         }
-        
-        .max-marks {
+
+        .subject-header .max-marks {
             font-size: 7px;
             font-weight: normal;
-            color: #d1d5db; /* Lighter color for max marks */
+            display: block;
+            color: #6b7280;
         }
-        
-        /* Grade Colors (Keep existing) */
-        .grade-A { color: #059669; font-weight: bold; }
-        .grade-B { color: #2563eb; font-weight: bold; }
-        .grade-C { color: #d97706; font-weight: bold; }
-        .grade-D { color: #dc2626; font-weight: bold; }
-        .grade-E { color: #991b1b; font-weight: bold; }
-        
+
+        .total-marks {
+            width: 70px;
+        }
+
+        .marks {
+            font-weight: 600;
+        }
+
+        /* Grade Box Styling */
+        .score-cell {
+            padding: 4px 2px;
+        }
+        .score-cell .marks {
+            font-weight: 600;
+            display: block;
+            margin-bottom: 2px;
+        }
+        .score-cell .grade-box {
+            display: inline-block;
+            padding: 1px 3px;
+            border-radius: 3px;
+            font-weight: bold;
+            font-size: 8px;
+            min-width: 20px;
+            text-align: center;
+        }
+
+        /* Grade Colors */
+        .grade-A, .grade-B { background-color: #dcfce7; color: #047857; }
+        .grade-C { background-color: #fef9c3; color: #854d0e; }
+        .grade-D { background-color: #fee2e2; color: #b91c1c; }
+        .grade-E { background-color: #e5e7eb; color: #4b5563; }
+
+        /* Combined Grade Points Cell */
+        .points-grade-cell {
+            white-space: nowrap; /* Prevent points and grade from splitting */
+        }
+        .points-grade-cell .points {
+            display: block;
+            font-weight: 600;
+            color: #1f2937;
+        }
+        .points-grade-cell .grade-box {
+            margin-top: 2px;
+            font-size: 9px; /* Slightly larger for the final grade */
+        }
+
         /* Footer */
         .footer {
-            margin-top: 20px;
-            padding-top: 10px;
-            border-top: 1px dashed #9ca3af; /* Dashed line for a softer separation */
             display: flex;
             justify-content: space-between;
             align-items: flex-end;
-            font-size: 8px;
+            margin-top: 30px;
         }
-        
+
         .signature-section {
+            width: 30%;
             text-align: center;
         }
-        
+
         .signature-label {
-            font-weight: bold;
-            margin-bottom: 25px; /* Slightly reduced margin */
+            font-size: 9px;
+            font-weight: 600;
             color: #4b5563;
         }
-        
+
         .signature-line {
-            padding-top: 3px;
-            border-top: 1px solid #374151;
-            width: 140px; /* Slightly narrower line */
-            color: #1f2937;
-            font-weight: 600;
+            border-bottom: 1px dashed #6b7280;
+            height: 1px;
+            margin-top: 20px;
         }
-        
+
         .generation-info {
             text-align: center;
+            font-size: 8px;
             color: #9ca3af;
-            font-size: 7px;
         }
-        
-        /* Top Performers Highlight (Keep existing) */
-        tbody tr:nth-child(1) .rank-cell { background: #fef3c7; color: #92400e; }
-        tbody tr:nth-child(2) .rank-cell { background: #e0e7ff; color: #3730a3; }
-        tbody tr:nth-child(3) .rank-cell { background: #dbeafe; color: #1e40af; }
     </style>
 </head>
 <body>
-    <!-- School Header -->
+
+    <!-- Header Section -->
     <div class="header">
         <div class="header-content">
             <div class="school-branding">
-                {% if school.logo_url %}
-                <img src="{{ school.logo_url }}" class="school-logo" alt="School Logo">
-                {% endif %}
+                <!-- Replace with actual logo URL and fallback -->
+                <img src="{{ school.logo_url|default:'https://placehold.co/70x70/ffffff/9ca3af?text=LOGO' }}"
+                     onerror="this.onerror=null;this.src='https://placehold.co/70x70/ffffff/9ca3af?text=LOGO';"
+                     alt="School Logo" class="school-logo">
                 <div class="school-info">
-                    <h1>{{ school.name }}</h1>
-                    {% if school.motto %}
-                    <p class="school-motto">"{{ school.motto }}"</p>
-                    {% endif %}
+                    <h1>{{ school.name|default:"School Name" }}</h1>
+                    <p>{{ school.address|default:"P.O. BOX 000-000, City" }} | Tel: {{ school.phone|default:"(000) 000-0000" }} | Email: {{ school.email|default:"info@school.edu" }}</p>
                 </div>
             </div>
-            <div class="school-contact">
-                {% if school.address %}<p><strong>Address:</strong> {{ school.address }}</p>{% endif %}
-                {% if school.phone %}<p><strong>Tel:</strong> {{ school.phone }}</p>{% endif %}
-                {% if school.email %}<p><strong>Email:</strong> {{ school.email }}</p>{% endif %}
+            <div class="report-title">
+                <h2>CLASS REPORT</h2>
+                <div class="report-metadata">
+                    <span><strong>Class:</strong> {{ class_report.class_name|default:"N/A" }}</span>
+                    <span><strong>Curriculum:</strong> {{ class_report.curriculum|default:"N/A" }}</span>
+                    <span><strong>Exam Period:</strong> {{ exam.period|default:"N/A" }}</span>
+                </div>
             </div>
         </div>
     </div>
-    
-    <!-- Report Title -->
-    <div class="report-title">
-        <h2>{{ exam.name }} - Class Report</h2>
-        <div class="subtitle">
-            <strong>Class: {{ exam.classroom.name }}</strong> • Curriculum: {{ exam.curriculum.name }}
-        </div>
-        <div class="dates">
-            Exam Period: {{ exam.start_date|date:"d M Y" }} - {{ exam.end_date|date:"d M Y" }}
-        </div>
-    </div>
-    
-    <!-- Statistics - Compact -->
-    <div class="statistics">
+
+    <!-- Summary Stats -->
+    <div class="summary-stats">
         <div class="stat-item">
             <div class="stat-label">Total Students</div>
-            <div class="stat-value">{{ total_students }}</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-label">Class Average</div>
-            <div class="stat-value highlight">{{ average_percentage|floatformat:1 }}%</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-label">Highest Score</div>
-            <div class="stat-value">{{ highest_percentage|floatformat:1 }}%</div>
-        </div>
-        <div class="stat-item">
-            <div class="stat-label">Lowest Score</div>
-            <div class="stat-value">{{ lowest_percentage|floatformat:1 }}%</div>
+            <div class="stat-value">{{ class_report.total_students|default:"0" }}</div>
         </div>
         <div class="stat-item">
             <div class="stat-label">Total Max Marks</div>
-            <div class="stat-value">{{ total_max_marks }}</div>
+            <div class="stat-value">{{ class_report.total_max_marks|floatformat:0|default:"0" }}</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">Class Average</div>
+            <div class="stat-value" style="color: #2563eb;">{{ class_report.class_average_percentage|floatformat:1|default:"0.0" }}%</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">Highest Score</div>
+            <div class="stat-value">{{ class_report.highest_percentage|floatformat:1|default:"0.0" }}%</div>
+        </div>
+        <div class="stat-item">
+            <div class="stat-label">Lowest Score</div>
+            <div class="stat-value">{{ class_report.lowest_percentage|floatformat:1|default:"0.0" }}%</div>
         </div>
     </div>
-    
-    <!-- Results Table -->
+
+    <!-- Main Table -->
     <table>
         <thead>
             <tr>
-                <th style="width: 35px;">Rank</th>
-                <th style="width: 60px;">Adm No.</th>
-                <th class="text-left" style="width: 150px;">Student Name</th>
-                {% for subject in subjects %}
-                <th style="width: 45px;">
-                    <div class="subject-header">
-                        {{ subject.subject.code }}<br>
-                        <span class="max-marks">/{{ subject.max_marks }}</span>
-                    </div>
-                </th>
+                <th class="rank">Rank</th>
+                <th class="adm-no">Adm No.</th>
+                <th class="rank-adm-name">Student Name</th>
+                {% for subject in class_report.subjects %}
+                <th class="subject-header">{{ subject.code }}<div class="max-marks">/{{ subject.max_marks|floatformat:0 }}</div></th>
                 {% endfor %}
-                <th style="width: 60px;">Total Marks</th>
-                <th style="width: 50px;">Avg %</th>
-                <th style="width: 40px;">Grade</th>
-                <th style="width: 45px;">Points</th>
+                <th class="total-marks">Total Marks</th>
+                <th>Avg%</th>
+                <th style="width: 70px;">Grade Points</th> <!-- Combined Grade and Points Header -->
             </tr>
         </thead>
         <tbody>
-            {% for student in students %}
+            {% for student in class_report.students %}
             <tr>
-                <td class="rank-cell">{{ student.rank }}</td>
-                <td>{{ student.admission_number }}</td>
-                <td class="text-left student-name">{{ student.student_name }}</td>
+                <td class="rank marks">{{ forloop.counter }}</td>
+                <td class="adm-no">{{ student.adm_no }}</td>
+                <td class="student-name">{{ student.student_name }}</td>
                 {% for score in student.subject_scores %}
-                <td>
-                    {% if score.is_absent %}
-                        <span class="absent">ABS</span>
+                <td class="score-cell">
+                    {% if score.marks_obtained is None and score.grade is None %}
+                        <span style="color: #d1d5db;">-</span>
                     {% elif score.marks_obtained is not None %}
-                        <!-- New container for compact vertical stacking -->
-                        <div class="marks-and-grade-container"> 
-                            <div class="marks">{{ score.marks_obtained|floatformat:0 }}</div>
-                            <div class="grade-{{ score.grade|slice:':1' }}">{{ score.grade }}</div>
-                        </div>
+                        <div class="marks">{{ score.marks_obtained|floatformat:0 }}</div>
+                        <div class="grade-box grade-{{ score.grade|slice:':1' }}">{{ score.grade }}</div>
                     {% else %}
                         <span style="color: #d1d5db;">-</span>
                     {% endif %}
                 </td>
                 {% endfor %}
-                <td class="marks">{{ student.total_marks|floatformat:0 }} / {{ student.max_marks|floatformat:0 }}</td>
+                <td class="marks">{{ student.total_marks|floatformat:0 }}/{{ student.max_marks|floatformat:0 }}</td>
                 <td class="marks" style="color: #2563eb;">{{ student.average_percentage|floatformat:1 }}%</td>
-                <td class="grade-{{ student.average_grade|slice:':1' }}">{{ student.average_grade }}</td>
-                <td>{{ student.average_points|floatformat:2|default:"-" }}</td>
+                <!-- Combined Grade Points Data Cell -->
+                <td class="points-grade-cell">
+                    <span class="points">{{ student.average_points|floatformat:2|default:"-" }}</span>
+                    <span class="grade-box grade-{{ student.average_grade|slice:':1' }}" style="margin-left: 2px;">{{ student.average_grade }}</span>
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
-    
+
     <!-- Footer with Signatures -->
     <div class="footer">
         <div class="signature-section">
-            <div class="signature-label">Class Teacher Signature</div>
+            <div class="signature-label">Class Teacher</div>
             <div class="signature-line"></div>
         </div>
         <div class="generation-info">
-            <p><strong>Report generated via Assessment System</strong></p>
-            <p>Date: {{ "now"|date:"d/m/Y" }} | Time: {{ "now"|date:"H:i" }}</p>
+            <p><strong>Report generated on:</strong></p>
+            <p>{{ "now"|date:"d/m/Y" }} at {{ "now"|date:"H:i" }}</p>
         </div>
         <div class="signature-section">
-            <div class="signature-label">Principal Signature</div>
+            <div class="signature-label">Principal</div>
             <div class="signature-line"></div>
         </div>
     </div>
+
 </body>
 </html>

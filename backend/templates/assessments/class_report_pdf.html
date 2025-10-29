@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>{{ exam.name }} - Class Report</title>
+    <style>
+        @page {
+            size: A4 landscape;
+            margin: 1cm;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            font-size: 10px;
+            color: #000;
+        }
+        
+        .header {
+            border-bottom: 2px solid #000;
+            padding-bottom: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .school-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        
+        .school-logo {
+            width: 60px;
+            height: 60px;
+        }
+        
+        .school-name {
+            font-size: 18px;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        
+        .school-motto {
+            font-style: italic;
+            font-size: 9px;
+            margin-top: 3px;
+        }
+        
+        .school-contact {
+            text-align: right;
+            font-size: 9px;
+        }
+        
+        .report-title {
+            text-align: center;
+            margin: 15px 0;
+        }
+        
+        .report-title h2 {
+            font-size: 16px;
+            margin: 5px 0;
+        }
+        
+        .statistics {
+            display: flex;
+            justify-content: space-around;
+            margin: 15px 0;
+            padding: 10px;
+            background: #f3f4f6;
+        }
+        
+        .stat-box {
+            text-align: center;
+        }
+        
+        .stat-label {
+            font-size: 9px;
+            color: #666;
+        }
+        
+        .stat-value {
+            font-size: 16px;
+            font-weight: bold;
+            margin-top: 3px;
+        }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        
+        th, td {
+            border: 1px solid #ddd;
+            padding: 6px 4px;
+            text-align: center;
+        }
+        
+        th {
+            background-color: #f3f4f6;
+            font-weight: bold;
+            font-size: 9px;
+        }
+        
+        td {
+            font-size: 9px;
+        }
+        
+        .text-left {
+            text-align: left;
+        }
+        
+        .grade-A { color: #059669; font-weight: bold; }
+        .grade-B { color: #2563eb; font-weight: bold; }
+        .grade-C { color: #d97706; font-weight: bold; }
+        .grade-D { color: #dc2626; font-weight: bold; }
+        .grade-E { color: #991b1b; font-weight: bold; }
+        
+        .footer {
+            margin-top: 30px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            display: flex;
+            justify-content: space-between;
+            font-size: 9px;
+        }
+        
+        .signature-line {
+            margin-top: 30px;
+            padding-top: 5px;
+            border-top: 1px solid #000;
+            width: 150px;
+        }
+    </style>
+</head>
+<body>
+    <!-- School Header -->
+    <div class="header">
+        <div class="school-info">
+            <div>
+                {% if school.logo_url %}
+                <img src="{{ school.logo_url }}" class="school-logo" alt="School Logo">
+                {% endif %}
+                <div class="school-name">{{ school.name }}</div>
+                {% if school.motto %}
+                <div class="school-motto">"{{ school.motto }}"</div>
+                {% endif %}
+            </div>
+            <div class="school-contact">
+                {% if school.address %}<div>{{ school.address }}</div>{% endif %}
+                {% if school.phone %}<div>Tel: {{ school.phone }}</div>{% endif %}
+                {% if school.email %}<div>Email: {{ school.email }}</div>{% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <!-- Report Title -->
+    <div class="report-title">
+        <h2>{{ exam.name }}</h2>
+        <div>{{ exam.classroom.name }}</div>
+        <div>{{ exam.curriculum.name }}</div>
+        <div>{{ exam.start_date }} to {{ exam.end_date }}</div>
+    </div>
+    
+    <!-- Statistics -->
+    <div class="statistics">
+        <div class="stat-box">
+            <div class="stat-label">Total Students</div>
+            <div class="stat-value">{{ total_students }}</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Class Average</div>
+            <div class="stat-value">{{ average_percentage|floatformat:1 }}%</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Highest Score</div>
+            <div class="stat-value">{{ highest_percentage|floatformat:1 }}%</div>
+        </div>
+        <div class="stat-box">
+            <div class="stat-label">Lowest Score</div>
+            <div class="stat-value">{{ lowest_percentage|floatformat:1 }}%</div>
+        </div>
+    </div>
+    
+    <!-- Results Table -->
+    <table>
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Adm No.</th>
+                <th class="text-left">Student Name</th>
+                {% for subject in subjects %}
+                <th>
+                    {{ subject.subject.code }}<br>
+                    <span style="font-weight: normal;">/{{ subject.max_marks }}</span>
+                </th>
+                {% endfor %}
+                <th>Total</th>
+                <th>Avg %</th>
+                <th>Grade</th>
+                <th>Points</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for student in students %}
+            <tr>
+                <td><strong>{{ student.rank }}</strong></td>
+                <td>{{ student.admission_number }}</td>
+                <td class="text-left"><strong>{{ student.student_name }}</strong></td>
+                {% for score in student.subject_scores %}
+                <td>
+                    {% if score.is_absent %}
+                        <span style="color: #dc2626;">ABS</span>
+                    {% elif score.marks_obtained is not None %}
+                        {{ score.marks_obtained|floatformat:0 }}<br>
+                        <span class="grade-{{ score.grade|slice:':1' }}">{{ score.grade }}</span>
+                    {% else %}
+                        -
+                    {% endif %}
+                </td>
+                {% endfor %}
+                <td><strong>{{ student.total_marks|floatformat:0 }}/{{ student.max_marks }}</strong></td>
+                <td><strong>{{ student.average_percentage|floatformat:1 }}%</strong></td>
+                <td class="grade-{{ student.average_grade|slice:':1' }}"><strong>{{ student.average_grade }}</strong></td>
+                <td>{{ student.average_points|floatformat:2|default:"-" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    
+    <!-- Footer -->
+    <div class="footer">
+        <div>
+            <div style="font-weight: bold;">Signature:</div>
+            <div class="signature-line">Class Teacher</div>
+        </div>
+        <div style="text-align: center;">
+            <div>Report generated on {{ "now"|date:"Y-m-d H:i" }}</div>
+        </div>
+        <div>
+            <div style="font-weight: bold;">Signature:</div>
+            <div class="signature-line">Principal</div>
+        </div>
+    </div>
+</body>
+</html>

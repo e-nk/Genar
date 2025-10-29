@@ -26,4 +26,7 @@ urlpatterns = [
 		# Branches
 		path('branches/', views.SchoolBranchesView.as_view(), name='branches'),
 		path('branches/switch/', views.SwitchBranchView.as_view(), name='switch-branch'),
+
+		# School Info
+    path('school-info/', views.SchoolInfoView.as_view(), name='school-info'),
 ]

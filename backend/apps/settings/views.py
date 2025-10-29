@@ -616,3 +616,47 @@ class SwitchBranchView(APIView):
             return Response({
                 'error': 'Branch not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+class SchoolInfoView(APIView):
+    """Get school information for reports and headers."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Get school settings."""
+        from apps.tenants.models import School
+        from django.db import connection
+        
+        # Get current school from schema
+        schema_name = connection.schema_name
+        
+        try:
+            school = School.objects.get(schema_name=schema_name)
+            
+            # Get school settings if exists
+            try:
+                school_settings = SchoolSettings.objects.first()
+                
+                return Response({
+                    'name': school.name,
+                    'logo': school_settings.logo.url if school_settings and school_settings.logo else None,
+                    'email': school_settings.email if school_settings else '',
+                    'phone': school_settings.phone if school_settings else '',
+                    'address': school_settings.address if school_settings else '',
+                    'website': school_settings.website if school_settings else '',
+                    'motto': school_settings.motto if school_settings else '',
+                })
+            except SchoolSettings.DoesNotExist:
+                return Response({
+                    'name': school.name,
+                    'logo': None,
+                    'email': '',
+                    'phone': '',
+                    'address': '',
+                    'website': '',
+                    'motto': '',
+                })
+                
+        except School.DoesNotExist:
+            return Response({
+                'error': 'School not found'
+            }, status=status.HTTP_404_NOT_FOUND)

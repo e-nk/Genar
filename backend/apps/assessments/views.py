@@ -1,6 +1,10 @@
 from django.forms import CharField
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from django.template.loader import render_to_string
+from django.http import HttpResponse
+from weasyprint import HTML
+import tempfile
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
@@ -825,6 +829,116 @@ class ExamClassReportView(APIView):
                     'lowest_percentage': round(lowest_percentage, 2),
                 },
             })
+            
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        
+
+class ExamExportPDFView(APIView):
+    """Export exam class report as PDF."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, exam_id):
+        """Generate and return PDF."""
+        try:
+            # Get the same data as class report
+            exam = Exam.objects.select_related(
+                'classroom', 'curriculum', 'assessment_type', 'grading_preset'
+            ).get(id=exam_id)
+            
+            summaries = StudentExamSummary.objects.filter(exam=exam).select_related(
+                'student'
+            ).order_by('class_rank')
+            
+            exam_subjects = ExamSubject.objects.filter(exam=exam).select_related(
+                'subject', 'teacher'
+            ).order_by('subject__name')
+            
+            students_data = []
+            
+            for summary in summaries:
+                subject_results = StudentExamResult.objects.filter(
+                    exam=exam,
+                    student=summary.student
+                ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
+                
+                scores = []
+                for result in subject_results:
+                    scores.append({
+                        'subject_name': result.exam_subject.subject.name,
+                        'subject_code': result.exam_subject.subject.code,
+                        'max_marks': result.exam_subject.max_marks,
+                        'marks_obtained': float(result.marks_obtained) if result.marks_obtained else None,
+                        'grade': result.grade,
+                        'is_absent': result.is_absent,
+                    })
+                
+                students_data.append({
+                    'rank': summary.class_rank,
+                    'admission_number': summary.student.admission_number,
+                    'student_name': summary.student.full_name,
+                    'total_marks': float(summary.total_marks_obtained),
+                    'max_marks': float(summary.total_max_marks),
+                    'average_percentage': float(summary.average_percentage),
+                    'average_grade': summary.average_grade,
+                    'average_points': float(summary.average_points) if summary.average_points else None,
+                    'subject_scores': scores,
+                })
+            
+            # Get school info
+            from apps.tenants.models import School
+            from apps.settings.models import SchoolSettings
+            from django.db import connection
+            
+            schema_name = connection.schema_name
+            school = School.objects.get(schema_name=schema_name)
+            
+            try:
+                school_settings = SchoolSettings.objects.first()
+                school_info = {
+                    'name': school.name,
+                    'logo_url': school_settings.logo.url if school_settings and school_settings.logo else None,
+                    'email': school_settings.email if school_settings else '',
+                    'phone': school_settings.phone if school_settings else '',
+                    'address': school_settings.address if school_settings else '',
+                    'motto': school_settings.motto if school_settings else '',
+                }
+            except:
+                school_info = {
+                    'name': school.name,
+                    'logo_url': None,
+                    'email': '',
+                    'phone': '',
+                    'address': '',
+                    'motto': '',
+                }
+            
+            # Context for template
+            context = {
+                'exam': exam,
+                'subjects': exam_subjects,
+                'students': students_data,
+                'school': school_info,
+                'total_students': len(students_data),
+                'average_percentage': sum([s['average_percentage'] for s in students_data]) / len(students_data) if students_data else 0,
+                'highest_percentage': max([s['average_percentage'] for s in students_data]) if students_data else 0,
+                'lowest_percentage': min([s['average_percentage'] for s in students_data]) if students_data else 0,
+            }
+            
+            # Render HTML
+            html_string = render_to_string('assessments/class_report_pdf.html', context)
+            
+            # Generate PDF
+            html = HTML(string=html_string)
+            pdf_file = html.write_pdf()
+            
+            # Return PDF response
+            response = HttpResponse(pdf_file, content_type='application/pdf')
+            response['Content-Disposition'] = f'attachment; filename="{exam.name}_Class_Report.pdf"'
+            
+            return response
             
         except Exam.DoesNotExist:
             return Response({

@@ -109,36 +109,50 @@ export default function ClassReportPage() {
   };
 
   const handleExportPDF = async () => {
-    try {
-      toast.info('Generating PDF...');
-      
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/api/school/assessments/exams/${examId}/export-pdf/`,
-        {
-          method: 'GET',
-          headers: {
-            'Authorization': `Token ${document.cookie.split('auth_token=')[1]?.split(';')[0]}`,
-          },
-        }
-      );
+		try {
+			toast.info('Generating PDF...');
+			
+			// Get the token from cookies
+			const getCookie = (name: string) => {
+				const value = `; ${document.cookie}`;
+				const parts = value.split(`; ${name}=`);
+				if (parts.length === 2) return parts.pop()?.split(';').shift();
+				return '';
+			};
+			
+			const token = getCookie('auth_token');
+			
+			const response = await fetch(
+				`${process.env.NEXT_PUBLIC_API_URL}/api/school/assessments/exams/${examId}/export-pdf/`,
+				{
+					method: 'GET',
+					headers: {
+						'Authorization': `Token ${token}`,
+					},
+				}
+			);
 
-      if (!response.ok) throw new Error('PDF export failed');
+			if (!response.ok) {
+				const errorData = await response.json().catch(() => ({ error: 'PDF export failed' }));
+				throw new Error(errorData.error || 'PDF export failed');
+			}
 
-      const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${report?.exam.name.replace(/\s+/g, '_')}_Class_Report.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
+			const blob = await response.blob();
+			const url = window.URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `${report?.exam.name.replace(/\s+/g, '_')}_Class_Report.pdf`;
+			document.body.appendChild(a);
+			a.click();
+			window.URL.revokeObjectURL(url);
+			document.body.removeChild(a);
 
-      toast.success('PDF exported successfully');
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to export PDF');
-    }
-  };
+			toast.success('PDF exported successfully');
+		} catch (error: any) {
+			console.error('PDF Export Error:', error);
+			toast.error(error.message || 'Failed to export PDF');
+		}
+	};
 
   if (loading) {
     return (

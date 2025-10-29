@@ -114,11 +114,12 @@ export default function ClassReportPage() {
 			
 			const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
 			
-			// Get token from localStorage (this is how your app stores it)
-			const token = localStorage.getItem('token');
+			// Get token from sessionStorage (not localStorage!)
+			const token = sessionStorage.getItem('auth_token');
 			
 			if (!token) {
 				toast.error('Authentication required. Please login again.');
+				router.push('/school/portal');
 				return;
 			}
 			
@@ -130,6 +131,7 @@ export default function ClassReportPage() {
 						'Authorization': `Token ${token}`,
 						'Content-Type': 'application/json',
 					},
+					credentials: 'include',
 				}
 			);
 
@@ -155,7 +157,7 @@ export default function ClassReportPage() {
 			toast.error(error.message || 'Failed to export PDF');
 		}
 	};
-
+	
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">

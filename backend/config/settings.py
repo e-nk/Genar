@@ -33,7 +33,6 @@ SHARED_APPS = [
     'drf_spectacular',
     'storages',
     'rest_framework.authtoken',
-    'weasyprint',
     
     # Our platform apps (stored in master database)
     'apps.superadmin',

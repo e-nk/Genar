@@ -112,13 +112,15 @@ export default function ClassReportPage() {
 		try {
 			toast.info('Generating PDF...');
 			
-			// Use fetch with absolute URL
 			const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
-			const token = document.cookie.split('auth_token=')[1]?.split(';')[0] || '';
 			
-			console.log('API URL:', apiUrl); // Debug log
-			console.log('Exam ID:', examId); // Debug log
-			console.log('Full URL:', `${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`); // Debug log
+			// Get token from localStorage (this is how your app stores it)
+			const token = localStorage.getItem('token');
+			
+			if (!token) {
+				toast.error('Authentication required. Please login again.');
+				return;
+			}
 			
 			const response = await fetch(
 				`${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`,
@@ -126,8 +128,8 @@ export default function ClassReportPage() {
 					method: 'GET',
 					headers: {
 						'Authorization': `Token ${token}`,
+						'Content-Type': 'application/json',
 					},
-					credentials: 'include',
 				}
 			);
 

@@ -112,7 +112,7 @@ export default function ClassReportPage() {
 		try {
 			toast.info('Generating PDF...');
 			
-			// Get the token from cookies
+			// Get auth token from cookie
 			const getCookie = (name: string) => {
 				const value = `; ${document.cookie}`;
 				const parts = value.split(`; ${name}=`);
@@ -132,10 +132,7 @@ export default function ClassReportPage() {
 				}
 			);
 
-			if (!response.ok) {
-				const errorData = await response.json().catch(() => ({ error: 'PDF export failed' }));
-				throw new Error(errorData.error || 'PDF export failed');
-			}
+			if (!response.ok) throw new Error('PDF export failed');
 
 			const blob = await response.blob();
 			const url = window.URL.createObjectURL(blob);

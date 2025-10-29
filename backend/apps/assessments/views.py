@@ -894,21 +894,26 @@ class ExamExportPDFView(APIView):
             from apps.tenants.models import School
             from apps.settings.models import SchoolSettings
             from django.db import connection
+            import os
             
             schema_name = connection.schema_name
             school = School.objects.get(schema_name=schema_name)
             
             try:
                 school_settings = SchoolSettings.objects.first()
+                logo_url = None
+                if school_settings and school_settings.school_logo:
+                    logo_url = request.build_absolute_uri(school_settings.school_logo.url)
                 school_info = {
                     'name': school.name,
-                    'logo_url': school_settings.logo.url if school_settings and school_settings.logo else None,
+                    'logo_url': logo_url,
                     'email': school_settings.email if school_settings else '',
                     'phone': school_settings.phone if school_settings else '',
                     'address': school_settings.address if school_settings else '',
                     'motto': school_settings.motto if school_settings else '',
                 }
-            except:
+            except Exception as e:
+                logger.error(f"Error getting school settings: {e}")
                 school_info = {
                     'name': school.name,
                     'logo_url': None,

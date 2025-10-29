@@ -1,5 +1,14 @@
 [phases.setup]
-nixPkgs = ['python312', 'postgresql']
+# WeasyPrint requires several system dependencies from the GTK/GObject stack.
+# We add them here to ensure they are available in the runtime environment.
+nixPkgs = [
+    'python313', # Set to 3.13 to match the environment shown in the traceback
+    'postgresql',
+    'glib',      # Provides libgobject-2.0
+    'pango',     # Essential for text layout in WeasyPrint
+    'cairo',     # Essential for drawing/rendering in WeasyPrint
+    'gdk-pixbuf' # Often necessary for image handling
+]
 
 [phases.install]
 cmds = ['pip install -r requirements.txt']

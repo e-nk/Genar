@@ -3,7 +3,10 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.template.loader import render_to_string
 from django.http import HttpResponse
-from weasyprint import HTML
+from xhtml2pdf import pisa
+from django.template.loader import render_to_string
+from django.http import HttpResponse
+from io import BytesIO
 import tempfile
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -931,11 +934,16 @@ class ExamExportPDFView(APIView):
             html_string = render_to_string('assessments/class_report_pdf.html', context)
             
             # Generate PDF
-            html = HTML(string=html_string)
-            pdf_file = html.write_pdf()
+            result = BytesIO()
+            pdf = pisa.pisaDocument(BytesIO(html_string.encode("UTF-8")), result)
+            
+            if pdf.err:
+                return Response({
+                    'error': 'Error generating PDF'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
             
             # Return PDF response
-            response = HttpResponse(pdf_file, content_type='application/pdf')
+            response = HttpResponse(result.getvalue(), content_type='application/pdf')
             response['Content-Disposition'] = f'attachment; filename="{exam.name}_Class_Report.pdf"'
             
             return response

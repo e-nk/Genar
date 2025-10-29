@@ -629,23 +629,36 @@ class SchoolInfoView(APIView):
         # Get current school from schema
         schema_name = connection.schema_name
         
+        # Get active branch from request
+        branch = getattr(request, 'active_branch', None)
+        
         try:
             school = School.objects.get(schema_name=schema_name)
             
-            # Get school settings if exists
-            try:
+            # Get school settings for the active branch
+            school_settings = None
+            if branch:
+                try:
+                    school_settings = SchoolSettings.objects.get(branch=branch)
+                except SchoolSettings.DoesNotExist:
+                    pass
+            
+            # If no settings found, try to get any settings (fallback)
+            if not school_settings:
                 school_settings = SchoolSettings.objects.first()
-                
+            
+            if school_settings:
                 return Response({
                     'name': school.name,
-                    'logo': school_settings.logo.url if school_settings and school_settings.logo else None,
-                    'email': school_settings.email if school_settings else '',
-                    'phone': school_settings.phone if school_settings else '',
-                    'address': school_settings.address if school_settings else '',
-                    'website': school_settings.website if school_settings else '',
-                    'motto': school_settings.motto if school_settings else '',
+                    'logo': school_settings.school_logo.url if school_settings.school_logo else None,
+                    'email': school_settings.school_email or '',
+                    'phone': school_settings.school_phone or '',
+                    'address': school_settings.school_address or '',
+                    'website': school_settings.school_website or '',
+                    'motto': school_settings.school_motto or '',
                 })
-            except SchoolSettings.DoesNotExist:
+            else:
+                # No settings found at all, return defaults
                 return Response({
                     'name': school.name,
                     'logo': None,
@@ -660,3 +673,14 @@ class SchoolInfoView(APIView):
             return Response({
                 'error': 'School not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            # Catch any other errors and return safe defaults
+            return Response({
+                'name': 'School',
+                'logo': None,
+                'email': '',
+                'phone': '',
+                'address': '',
+                'website': '',
+                'motto': '',
+            })

@@ -1,16 +1,18 @@
 [phases.setup]
 # WeasyPrint requires the following GTK/GObject libraries to run.
-# We are including a comprehensive list to ensure all dependencies for rendering
-# and image handling (like HarfBuzz and fontconfig) are present.
+# We are making the list even more comprehensive and explicitly pinning the Python version
+# to ensure all shared object files (like libgobject-2.0-0) are available at runtime.
 nixPkgs = [
-    'python313',
+    'python313', 
     'postgresql',
-    'glib',          # Provides libgobject-2.0
-    'pango',         # Essential for text layout
-    'cairo',         # Essential for drawing/rendering
-    'gdk-pixbuf',    # Image loading
-    'harfbuzz',      # Text shaping (mentioned in docs, crucial for Pango)
-    'fontconfig'     # Font discovery (also essential for Pango)
+    'glib',
+    'pango',
+    'cairo',
+    'gdk-pixbuf',
+    'harfbuzz',
+    'fontconfig',
+    'gtk3', # Including the full GTK3 stack for maximum compatibility with Weasyprint dependencies
+    'libffi' # Often a silent dependency issue with Python C extensions
 ]
 
 [phases.install]

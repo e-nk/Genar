@@ -22,6 +22,6 @@ urlpatterns = [
     path('exam-subjects/<int:exam_subject_id>/results/', views.ExamSubjectResultsView.as_view(), name='exam-subject-results'),
 
 		# Class Report
-    path('exams/<int:exam_id>/class-report', views.ExamClassReportView.as_view(), name='exam-class-report'),
+    path('exams/<int:exam_id>/class-report/', views.ExamClassReportView.as_view(), name='exam-class-report'),
 
 ]

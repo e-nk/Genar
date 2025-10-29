@@ -3,8 +3,7 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.template.loader import render_to_string
 from django.http import HttpResponse
-import pdfkit
-import tempfile
+from xhtml2pdf import pisa
 from django.template.loader import render_to_string
 from django.http import HttpResponse
 from io import BytesIO
@@ -852,33 +851,42 @@ class ExamClassReportView(APIView):
         
 
 class ExamExportPDFView(APIView):
-    """Export exam class report as PDF using pdfkit."""
+    """Export exam class report as PDF."""
     permission_classes = [IsAuthenticated]
-
+    
     def get(self, request, exam_id):
         """Generate and return PDF."""
+        
+        # Check if PDF library is available
+        if pisa is None:
+             return Response({
+                'error': 'PDF generation library (xhtml2pdf) is not configured.'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
         try:
             # Get the same data as class report
             exam = Exam.objects.select_related(
                 'classroom', 'curriculum', 'assessment_type', 'grading_preset'
             ).get(id=exam_id)
-
+            
+            # --- START DATA GATHERING ---
+            
             summaries = StudentExamSummary.objects.filter(exam=exam).select_related(
                 'student'
             ).order_by('class_rank')
-
+            
             exam_subjects = ExamSubject.objects.filter(exam=exam).select_related(
                 'subject', 'teacher'
             ).order_by('subject__name')
-
+            
             students_data = []
-
+            
             for summary in summaries:
                 subject_results = StudentExamResult.objects.filter(
                     exam=exam,
                     student=summary.student
                 ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
-
+                
                 scores = []
                 for result in subject_results:
                     scores.append({
@@ -889,7 +897,7 @@ class ExamExportPDFView(APIView):
                         'grade': result.grade,
                         'is_absent': result.is_absent,
                     })
-
+                
                 students_data.append({
                     'rank': summary.class_rank,
                     'admission_number': summary.student.admission_number,
@@ -901,54 +909,56 @@ class ExamExportPDFView(APIView):
                     'average_points': float(summary.average_points) if summary.average_points else None,
                     'subject_scores': scores,
                 })
-
-            # --- START: School Info Fix ---
-
-            # Get school info (tenant-level)
+            
+            # --- SCHOOL/SETTINGS INFO FIX ---
+            
+            # 1. Get the current tenant School object
             schema_name = connection.schema_name
-            # Assume School always exists in the tenant context
+            # The name is used for the main title, so we still fetch the School/Tenant object
             school = School.objects.get(schema_name=schema_name) 
             
-            # Get active branch
-            branch = getattr(request, 'active_branch', None)
+            # 2. Get the SchoolSettings object via the exam's classroom/branch relationship.
+            # Assuming Exam -> Classroom -> Branch, or Exam is directly linked to a Branch.
+            # Based on standard multi-tenancy, the Exam must belong to a Branch.
+            # Assuming Exam -> Classroom -> Branch relationship for context.
+            # If Exam is directly linked to Branch, use exam.branch.settings
+            branch = exam.classroom.branch if hasattr(exam.classroom, 'branch') else None
 
-            school_settings = None
-            
-            # 1. Attempt to get branch-specific settings first.
             if branch:
-                school_settings = SchoolSettings.objects.filter(branch=branch).first()
-
-            # 2. If branch-specific not found, fall back to the first available settings.
-            if not school_settings:
-                school_settings = SchoolSettings.objects.first()
+                try:
+                    # Access settings via the OneToOneField related name 'settings'
+                    school_settings = branch.settings 
+                    
+                    logo_url = None
+                    if school_settings.school_logo:
+                        # Ensure we get the absolute URL for external resources in the PDF
+                        logo_url = request.build_absolute_uri(school_settings.school_logo.url)
+                        
+                    # Map the correct field names from your SchoolSettings model
+                    school_info = {
+                        'name': school.name,
+                        'logo_url': logo_url,
+                        # Corrected field names: school_email, school_phone, school_address, school_motto
+                        'email': school_settings.school_email,
+                        'phone': school_settings.school_phone,
+                        'address': school_settings.school_address,
+                        'motto': school_settings.school_motto,
+                        'primary_color': school_settings.primary_color,
+                    }
+                    
+                except SchoolSettings.DoesNotExist:
+                    # This happens if a Branch exists but has no SchoolSettings object yet
+                    school_info = self._default_school_info(school.name)
+                except Exception as e:
+                    # Catch other potential errors
+                    logger.error(f"Error getting school settings for branch {branch.name}: {e}")
+                    school_info = self._default_school_info(school.name)
+            else:
+                # Fallback if branch cannot be determined
+                school_info = self._default_school_info(school.name)
             
-            # 3. Create a safe settings dictionary to prevent AttributeError on missing object
-            school_settings_safe = {
-                'school_logo': school_settings.school_logo if school_settings else None,
-                'school_email': school_settings.school_email if school_settings else '',
-                'school_phone': school_settings.school_phone if school_settings else '',
-                'school_address': school_settings.school_address if school_settings else '',
-                'school_motto': school_settings.school_motto if school_settings else '',
-            }
+            # --- END SCHOOL/SETTINGS INFO FIX ---
 
-            # Get absolute URL for logo
-            logo_url = None
-            if school_settings_safe['school_logo']:
-                # The .url attribute exists on the FileField/ImageField instance
-                logo_url = request.build_absolute_uri(school_settings_safe['school_logo'].url)
-
-            # Final context structure for school info
-            school_info = {
-                'name': school.name,
-                'logo_url': logo_url,
-                'email': school_settings_safe['school_email'],
-                'phone': school_settings_safe['school_phone'],
-                'address': school_settings_safe['school_address'],
-                'motto': school_settings_safe['school_motto'],
-            }
-            
-            # --- END: School Info Fix ---
-            
             # Context for template
             context = {
                 'exam': exam,
@@ -960,39 +970,44 @@ class ExamExportPDFView(APIView):
                 'highest_percentage': max([s['average_percentage'] for s in students_data]) if students_data else 0,
                 'lowest_percentage': min([s['average_percentage'] for s in students_data]) if students_data else 0,
             }
-
+            
             # Render HTML
             html_string = render_to_string('assessments/class_report_pdf.html', context)
-
-            # Configure pdfkit options
-            options = {
-                'page-size': 'A4',
-                'orientation': 'Landscape',
-                'margin-top': '0.5cm',
-                'margin-right': '0.5cm',
-                'margin-bottom': '0.5cm',
-                'margin-left': '0.5cm',
-                'encoding': 'UTF-8',
-                'no-outline': None,
-                'enable-local-file-access': None,
-                'print-media-type': None,
-            }
-
+            
             # Generate PDF
-            pdf = pdfkit.from_string(html_string, False, options=options)
-
+            result = BytesIO()
+            # Use the existing pisa logic
+            pdf = pisa.pisaDocument(BytesIO(html_string.encode("UTF-8")), result)
+            
+            if pdf.err:
+                return Response({
+                    'error': 'Error generating PDF'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
             # Return PDF response
-            response = HttpResponse(pdf, content_type='application/pdf')
-            response['Content-Disposition'] = f'attachment; filename="{exam.name.replace(" ", "_")}_Class_Report.pdf"'
-
+            response = HttpResponse(result.getvalue(), content_type='application/pdf')
+            response['Content-Disposition'] = f'attachment; filename="{exam.name}_Class_Report.pdf"'
+            
             return response
-
+            
         except Exam.DoesNotExist:
             return Response({
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        except Exception as e:
-            logger.error(f"PDF generation error: {str(e)}")
+        
+        except School.DoesNotExist:
             return Response({
-                'error': f'Failed to generate PDF: {str(e)}'
+                'error': 'Tenant school not found'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
+    def _default_school_info(self, school_name):
+        """Helper to return default info on error."""
+        return {
+            'name': school_name,
+            'logo_url': None,
+            'email': '',
+            'phone': '',
+            'address': '',
+            'motto': '',
+            'primary_color': '#0F1932',
+        }

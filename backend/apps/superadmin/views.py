@@ -59,6 +59,7 @@ class LoginView(APIView):
     Returns available 2FA methods for the user.
     """
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         email = request.data.get('email')
@@ -119,6 +120,7 @@ class RequestOTPView(APIView):
     Authenticator doesn't need to send anything.
     """
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         temp_token = request.data.get('temp_token')
@@ -176,6 +178,7 @@ class VerifyOTPView(APIView):
     Creates session and sets HTTP-only cookie.
     """
     permission_classes = [AllowAny]
+    authentication_classes = []
 
     def post(self, request):
         temp_token = request.data.get('temp_token')

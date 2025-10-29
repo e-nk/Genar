@@ -31,6 +31,17 @@ from apps.students.models import Student
 from apps.academics.models import Subject, Curriculum, AssessmentType, GradingPreset, SubjectGrading
 from apps.employees.models import Employee
 
+from django.db import connection
+from apps.tenants.models import School # Assuming School is a tenant model
+from apps.settings.models import SchoolSettings # The model you shared
+from apps.assessments.models import Exam, StudentExamSummary, ExamSubject, StudentExamResult
+
+try:
+    from xhtml2pdf import pisa
+except ImportError:
+    pisa = None
+    logging.warning("xhtml2pdf (pisa) is not installed. PDF generation will fail.")
+
 logger = logging.getLogger(__name__)
 
 
@@ -845,11 +856,20 @@ class ExamExportPDFView(APIView):
     
     def get(self, request, exam_id):
         """Generate and return PDF."""
+        
+        # Check if PDF library is available
+        if pisa is None:
+             return Response({
+                'error': 'PDF generation library (xhtml2pdf) is not configured.'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
         try:
             # Get the same data as class report
             exam = Exam.objects.select_related(
                 'classroom', 'curriculum', 'assessment_type', 'grading_preset'
             ).get(id=exam_id)
+            
+            # --- START DATA GATHERING ---
             
             summaries = StudentExamSummary.objects.filter(exam=exam).select_related(
                 'student'
@@ -890,39 +910,55 @@ class ExamExportPDFView(APIView):
                     'subject_scores': scores,
                 })
             
-            # Get school info
-            from apps.tenants.models import School
-            from apps.settings.models import SchoolSettings
-            from django.db import connection
-            import os
+            # --- SCHOOL/SETTINGS INFO FIX ---
             
+            # 1. Get the current tenant School object
             schema_name = connection.schema_name
-            school = School.objects.get(schema_name=schema_name)
+            # The name is used for the main title, so we still fetch the School/Tenant object
+            school = School.objects.get(schema_name=schema_name) 
             
-            try:
-                school_settings = SchoolSettings.objects.first()
-                logo_url = None
-                if school_settings and school_settings.school_logo:
-                    logo_url = request.build_absolute_uri(school_settings.school_logo.url)
-                school_info = {
-                    'name': school.name,
-                    'logo_url': logo_url,
-                    'email': school_settings.email if school_settings else '',
-                    'phone': school_settings.phone if school_settings else '',
-                    'address': school_settings.address if school_settings else '',
-                    'motto': school_settings.motto if school_settings else '',
-                }
-            except Exception as e:
-                logger.error(f"Error getting school settings: {e}")
-                school_info = {
-                    'name': school.name,
-                    'logo_url': None,
-                    'email': '',
-                    'phone': '',
-                    'address': '',
-                    'motto': '',
-                }
+            # 2. Get the SchoolSettings object via the exam's classroom/branch relationship.
+            # Assuming Exam -> Classroom -> Branch, or Exam is directly linked to a Branch.
+            # Based on standard multi-tenancy, the Exam must belong to a Branch.
+            # Assuming Exam -> Classroom -> Branch relationship for context.
+            # If Exam is directly linked to Branch, use exam.branch.settings
+            branch = exam.classroom.branch if hasattr(exam.classroom, 'branch') else None
+
+            if branch:
+                try:
+                    # Access settings via the OneToOneField related name 'settings'
+                    school_settings = branch.settings 
+                    
+                    logo_url = None
+                    if school_settings.school_logo:
+                        # Ensure we get the absolute URL for external resources in the PDF
+                        logo_url = request.build_absolute_uri(school_settings.school_logo.url)
+                        
+                    # Map the correct field names from your SchoolSettings model
+                    school_info = {
+                        'name': school.name,
+                        'logo_url': logo_url,
+                        # Corrected field names: school_email, school_phone, school_address, school_motto
+                        'email': school_settings.school_email,
+                        'phone': school_settings.school_phone,
+                        'address': school_settings.school_address,
+                        'motto': school_settings.school_motto,
+                        'primary_color': school_settings.primary_color,
+                    }
+                    
+                except SchoolSettings.DoesNotExist:
+                    # This happens if a Branch exists but has no SchoolSettings object yet
+                    school_info = self._default_school_info(school.name)
+                except Exception as e:
+                    # Catch other potential errors
+                    logger.error(f"Error getting school settings for branch {branch.name}: {e}")
+                    school_info = self._default_school_info(school.name)
+            else:
+                # Fallback if branch cannot be determined
+                school_info = self._default_school_info(school.name)
             
+            # --- END SCHOOL/SETTINGS INFO FIX ---
+
             # Context for template
             context = {
                 'exam': exam,
@@ -940,6 +976,7 @@ class ExamExportPDFView(APIView):
             
             # Generate PDF
             result = BytesIO()
+            # Use the existing pisa logic
             pdf = pisa.pisaDocument(BytesIO(html_string.encode("UTF-8")), result)
             
             if pdf.err:
@@ -957,3 +994,20 @@ class ExamExportPDFView(APIView):
             return Response({
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+        except School.DoesNotExist:
+            return Response({
+                'error': 'Tenant school not found'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            
+    def _default_school_info(self, school_name):
+        """Helper to return default info on error."""
+        return {
+            'name': school_name,
+            'logo_url': None,
+            'email': '',
+            'phone': '',
+            'address': '',
+            'motto': '',
+            'primary_color': '#0F1932',
+        }

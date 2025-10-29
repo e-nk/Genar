@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <title>{{ exam.name }} - Class Report</title>
     <style>
+        /* Define the primary color dynamically from the context */
+        :root {
+            --primary-color: {{ school.primary_color|default:"#0F1932" }};
+            --accent-light: #f3f4f6;
+        }
+        
         @page {
             size: A4 landscape;
             margin: 0.8cm;
@@ -22,11 +28,11 @@
             line-height: 1.4;
         }
         
-        /* Header Section */
+        /* Header Section - Enhanced with dynamic primary color */
         .header {
-            border-bottom: 3px solid #1f2937;
+            border-bottom: 3px solid var(--primary-color); /* Uses school's primary color */
             padding-bottom: 12px;
-            margin-bottom: 12px;
+            margin-bottom: 15px;
         }
         
         .header-content {
@@ -38,27 +44,30 @@
         .school-branding {
             display: flex;
             align-items: center;
-            gap: 12px;
+            gap: 15px;
         }
         
         .school-logo {
-            width: 70px;
-            height: 70px;
+            width: 65px; /* Slightly reduced size */
+            height: 65px;
             object-fit: contain;
+            border: 1px solid #e5e7eb;
+            padding: 3px;
+            border-radius: 4px;
         }
         
         .school-info h1 {
-            font-size: 20px;
+            font-size: 22px; /* Larger main title */
             font-weight: bold;
             text-transform: uppercase;
-            color: #1f2937;
-            margin-bottom: 4px;
+            color: var(--primary-color);
+            margin-bottom: 2px;
         }
         
         .school-motto {
             font-style: italic;
             font-size: 10px;
-            color: #6b7280;
+            color: #4b5563; /* Darker motto */
         }
         
         .school-contact {
@@ -76,13 +85,13 @@
         .report-title {
             text-align: center;
             margin: 12px 0;
-            padding: 8px;
-            background: #f9fafb;
+            padding: 10px;
+            background: var(--accent-light);
             border-radius: 4px;
         }
         
         .report-title h2 {
-            font-size: 16px;
+            font-size: 18px;
             font-weight: bold;
             color: #1f2937;
             margin-bottom: 4px;
@@ -90,7 +99,7 @@
         
         .report-title .subtitle {
             font-size: 11px;
-            color: #6b7280;
+            color: #4b5563;
         }
         
         .report-title .dates {
@@ -99,38 +108,45 @@
             margin-top: 4px;
         }
         
-        /* Statistics - Compact Inline */
+        /* Statistics - NEW, Cleaner Design */
         .statistics {
             display: flex;
-            justify-content: space-around;
-            margin: 10px 0;
-            padding: 8px;
-            background: #f3f4f6;
-            border-radius: 4px;
-            border: 1px solid #e5e7eb;
+            justify-content: space-between;
+            margin: 15px 0 15px 0;
+            gap: 10px;
         }
         
         .stat-item {
             text-align: center;
             flex: 1;
+            padding: 10px 0;
+            border-radius: 6px;
+            background: #ffffff;
+            border: 1px solid #d1d5db;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
         }
         
+        .stat-item:nth-child(2) {
+            border: 1px solid var(--primary-color); /* Highlight class average */
+            box-shadow: 0 1px 5px rgba(0,0,0,0.1);
+        }
+
         .stat-label {
             font-size: 8px;
             color: #6b7280;
             text-transform: uppercase;
             letter-spacing: 0.5px;
-            margin-bottom: 2px;
+            margin-bottom: 3px;
         }
         
         .stat-value {
-            font-size: 14px;
+            font-size: 16px;
             font-weight: bold;
             color: #1f2937;
         }
         
         .stat-value.highlight {
-            color: #059669;
+            color: var(--primary-color); /* Use school's primary color */
         }
         
         /* Results Table */
@@ -142,7 +158,7 @@
         }
         
         th {
-            background: #374151;
+            background: var(--primary-color); /* Use school's primary color */
             color: white;
             font-weight: bold;
             padding: 6px 3px;
@@ -172,10 +188,6 @@
             background-color: #f9fafb;
         }
         
-        tbody tr:hover {
-            background-color: #f3f4f6;
-        }
-        
         .rank-cell {
             font-weight: bold;
             color: #1f2937;
@@ -191,31 +203,12 @@
             font-weight: 600;
         }
         
-        /* Grade Colors */
-        .grade-A { 
-            color: #059669; 
-            font-weight: bold;
-        }
-        
-        .grade-B { 
-            color: #2563eb; 
-            font-weight: bold;
-        }
-        
-        .grade-C { 
-            color: #d97706; 
-            font-weight: bold;
-        }
-        
-        .grade-D { 
-            color: #dc2626; 
-            font-weight: bold;
-        }
-        
-        .grade-E { 
-            color: #991b1b; 
-            font-weight: bold;
-        }
+        /* Grade Colors - Maintained */
+        .grade-A { color: #059669; font-weight: bold; }
+        .grade-B { color: #2563eb; font-weight: bold; }
+        .grade-C { color: #d97706; font-weight: bold; }
+        .grade-D { color: #dc2626; font-weight: bold; }
+        .grade-E { color: #991b1b; font-weight: bold; }
         
         .absent {
             color: #dc2626;
@@ -231,16 +224,16 @@
         .max-marks {
             font-size: 7px;
             font-weight: normal;
-            color: #9ca3af;
+            color: #fef3c7; /* Light color for max marks on dark header */
         }
         
         /* Footer */
         .footer {
-            margin-top: 20px;
+            margin-top: 25px;
             padding-top: 10px;
             border-top: 1px solid #d1d5db;
             display: flex;
-            justify-content: space-between;
+            justify-content: space-around;
             align-items: flex-end;
             font-size: 8px;
         }
@@ -267,22 +260,7 @@
             text-align: center;
             color: #9ca3af;
             font-size: 7px;
-        }
-        
-        /* Top Performers Highlight */
-        tbody tr:nth-child(1) .rank-cell {
-            background: #fef3c7;
-            color: #92400e;
-        }
-        
-        tbody tr:nth-child(2) .rank-cell {
-            background: #e0e7ff;
-            color: #3730a3;
-        }
-        
-        tbody tr:nth-child(3) .rank-cell {
-            background: #dbeafe;
-            color: #1e40af;
+            flex-grow: 1;
         }
     </style>
 </head>
@@ -292,6 +270,7 @@
         <div class="header-content">
             <div class="school-branding">
                 {% if school.logo_url %}
+                <!-- Note: Ensure the logo URL is absolutely accessible by the PDF renderer -->
                 <img src="{{ school.logo_url }}" class="school-logo" alt="School Logo">
                 {% endif %}
                 <div class="school-info">
@@ -311,7 +290,7 @@
     
     <!-- Report Title -->
     <div class="report-title">
-        <h2>{{ exam.name }}</h2>
+        <h2>{{ exam.name }} - Class Report</h2>
         <div class="subtitle">
             <strong>{{ exam.classroom.name }}</strong> • {{ exam.curriculum.name }}
         </div>
@@ -320,7 +299,7 @@
         </div>
     </div>
     
-    <!-- Statistics - Compact -->
+    <!-- Statistics - NEW Clean Design -->
     <div class="statistics">
         <div class="stat-item">
             <div class="stat-label">Total Students</div>
@@ -331,11 +310,11 @@
             <div class="stat-value highlight">{{ average_percentage|floatformat:1 }}%</div>
         </div>
         <div class="stat-item">
-            <div class="stat-label">Highest</div>
+            <div class="stat-label">Highest Score</div>
             <div class="stat-value">{{ highest_percentage|floatformat:1 }}%</div>
         </div>
         <div class="stat-item">
-            <div class="stat-label">Lowest</div>
+            <div class="stat-label">Lowest Score</div>
             <div class="stat-value">{{ lowest_percentage|floatformat:1 }}%</div>
         </div>
     </div>

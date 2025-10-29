@@ -1,5 +1,10 @@
+from django.forms import CharField
 from rest_framework.views import APIView
 from rest_framework.response import Response
+from django.template.loader import render_to_string
+from django.http import HttpResponse
+import pdfkit
+import tempfile
 from django.template.loader import render_to_string
 from django.http import HttpResponse
 from io import BytesIO
@@ -14,14 +19,6 @@ from django.db.models.functions import Concat
 from django.db.models.functions import Coalesce
 import logging
 
-# New PDF library import
-try:
-    import pdfkit
-except ImportError:
-    pdfkit = None
-    logging.warning("pdfkit is not installed. PDF generation might fail.")
-
-
 from .models import (
     Exam, ExamSubject, StudentExamResult, 
     StudentExamSummary, SubjectPerformanceAnalytics
@@ -32,12 +29,19 @@ from .serializers import (
     StudentExamSummarySerializer, SubjectPerformanceAnalyticsSerializer
 )
 from apps.students.models import Student
-from apps.academics.models import Subject, Curriculum, AssessmentType, GradingPreset, SubjectGrading, Grade
+from apps.academics.models import Subject, Curriculum, AssessmentType, GradingPreset, SubjectGrading
 from apps.employees.models import Employee
 
+from django.db import connection
 from apps.tenants.models import School # Assuming School is a tenant model
 from apps.settings.models import SchoolSettings # The model you shared
 from apps.assessments.models import Exam, StudentExamSummary, ExamSubject, StudentExamResult
+
+try:
+    from xhtml2pdf import pisa
+except ImportError:
+    pisa = None
+    logging.warning("xhtml2pdf (pisa) is not installed. PDF generation will fail.")
 
 logger = logging.getLogger(__name__)
 
@@ -847,54 +851,47 @@ class ExamClassReportView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
         
 
-class ExamClassReportView(APIView):
-    """Get comprehensive class report for an exam."""
+class ExamExportPDFView(APIView):
+    """Export exam class report as PDF using pdfkit."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request, exam_id):
-        """Get full class report with all students and subject breakdowns."""
+        """Generate and return PDF."""
         try:
+            # Get the same data as class report
             exam = Exam.objects.select_related(
                 'classroom', 'curriculum', 'assessment_type', 'grading_preset'
-            ).get(id=exam_id, branch=request.active_branch) # Added branch filter for security
-            
-            # Get all students with their summaries
+            ).get(id=exam_id)
+
             summaries = StudentExamSummary.objects.filter(exam=exam).select_related(
                 'student'
             ).order_by('class_rank')
-            
-            # Get all exam subjects
+
             exam_subjects = ExamSubject.objects.filter(exam=exam).select_related(
                 'subject', 'teacher'
             ).order_by('subject__name')
-            
+
             students_data = []
-            
+
             for summary in summaries:
-                # Get all subject results for this student
                 subject_results = StudentExamResult.objects.filter(
                     exam=exam,
                     student=summary.student
                 ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
-                
-                # Build subject scores
+
                 scores = []
                 for result in subject_results:
                     scores.append({
-                        'subject_id': result.exam_subject.subject.id,
                         'subject_name': result.exam_subject.subject.name,
                         'subject_code': result.exam_subject.subject.code,
                         'max_marks': result.exam_subject.max_marks,
                         'marks_obtained': float(result.marks_obtained) if result.marks_obtained else None,
                         'grade': result.grade,
-                        'grade_points': float(result.grade_points) if result.grade_points else None,
-                        'remarks': result.remarks,
                         'is_absent': result.is_absent,
                     })
-                
+
                 students_data.append({
                     'rank': summary.class_rank,
-                    'student_id': summary.student.id,
                     'admission_number': summary.student.admission_number,
                     'student_name': summary.student.full_name,
                     'total_marks': float(summary.total_marks_obtained),
@@ -902,46 +899,100 @@ class ExamClassReportView(APIView):
                     'average_percentage': float(summary.average_percentage),
                     'average_grade': summary.average_grade,
                     'average_points': float(summary.average_points) if summary.average_points else None,
-                    'scores': scores,
-                    'class_teacher_comment': summary.class_teacher_comment,
-                    'principal_comment': summary.principal_comment,
-                    'total_students': summary.total_students,
+                    'subject_scores': scores,
                 })
+
+            # --- START: School Info Fix ---
+
+            # Get school info (tenant-level)
+            schema_name = connection.schema_name
+            # Assume School always exists in the tenant context
+            school = School.objects.get(schema_name=schema_name) 
             
-            # Get analytics for class summary
-            analytics = SubjectPerformanceAnalytics.objects.filter(
-                exam=exam
-            ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
+            # Get active branch
+            branch = getattr(request, 'active_branch', None)
+
+            school_settings = None
             
-            class_analytics = SubjectPerformanceAnalyticsSerializer(analytics, many=True).data
+            # 1. Attempt to get branch-specific settings first.
+            if branch:
+                school_settings = SchoolSettings.objects.filter(branch=branch).first()
+
+            # 2. If branch-specific not found, fall back to the first available settings.
+            if not school_settings:
+                school_settings = SchoolSettings.objects.first()
             
-            # Calculate class averages (simple placeholder if not stored on Exam model)
-            class_avg_agg = StudentExamSummary.objects.filter(exam=exam).aggregate(
-                avg_percentage=Avg('average_percentage'),
-                max_percentage=Max('average_percentage'),
-                min_percentage=Min('average_percentage')
-            )
-            
-            report_stats = {
-                'total_students': summaries.count(),
-                'class_average': class_avg_agg['avg_percentage'] if class_avg_agg['avg_percentage'] is not None else 0,
-                'highest_score': class_avg_agg['max_percentage'] if class_avg_agg['max_percentage'] is not None else 0,
-                'lowest_score': class_avg_agg['min_percentage'] if class_avg_agg['min_percentage'] is not None else 0,
-                'total_max_marks': sum([es.max_marks for es in exam_subjects]),
+            # 3. Create a safe settings dictionary to prevent AttributeError on missing object
+            school_settings_safe = {
+                'school_logo': school_settings.school_logo if school_settings else None,
+                'school_email': school_settings.school_email if school_settings else '',
+                'school_phone': school_settings.school_phone if school_settings else '',
+                'school_address': school_settings.school_address if school_settings else '',
+                'school_motto': school_settings.school_motto if school_settings else '',
             }
 
-            
-            response_data = {
-                'exam': ExamDetailSerializer(exam).data,
-                'students_data': students_data,
-                'exam_subjects': ExamSubjectSerializer(exam_subjects, many=True).data,
-                'class_analytics': class_analytics,
-                'report_stats': report_stats,
+            # Get absolute URL for logo
+            logo_url = None
+            if school_settings_safe['school_logo']:
+                # The .url attribute exists on the FileField/ImageField instance
+                logo_url = request.build_absolute_uri(school_settings_safe['school_logo'].url)
+
+            # Final context structure for school info
+            school_info = {
+                'name': school.name,
+                'logo_url': logo_url,
+                'email': school_settings_safe['school_email'],
+                'phone': school_settings_safe['school_phone'],
+                'address': school_settings_safe['school_address'],
+                'motto': school_settings_safe['school_motto'],
             }
             
-            return Response(response_data)
+            # --- END: School Info Fix ---
             
+            # Context for template
+            context = {
+                'exam': exam,
+                'subjects': exam_subjects,
+                'students': students_data,
+                'school': school_info,
+                'total_students': len(students_data),
+                'average_percentage': sum([s['average_percentage'] for s in students_data]) / len(students_data) if students_data else 0,
+                'highest_percentage': max([s['average_percentage'] for s in students_data]) if students_data else 0,
+                'lowest_percentage': min([s['average_percentage'] for s in students_data]) if students_data else 0,
+            }
+
+            # Render HTML
+            html_string = render_to_string('assessments/class_report_pdf.html', context)
+
+            # Configure pdfkit options
+            options = {
+                'page-size': 'A4',
+                'orientation': 'Landscape',
+                'margin-top': '0.5cm',
+                'margin-right': '0.5cm',
+                'margin-bottom': '0.5cm',
+                'margin-left': '0.5cm',
+                'encoding': 'UTF-8',
+                'no-outline': None,
+                'enable-local-file-access': None,
+                'print-media-type': None,
+            }
+
+            # Generate PDF
+            pdf = pdfkit.from_string(html_string, False, options=options)
+
+            # Return PDF response
+            response = HttpResponse(pdf, content_type='application/pdf')
+            response['Content-Disposition'] = f'attachment; filename="{exam.name.replace(" ", "_")}_Class_Report.pdf"'
+
+            return response
+
         except Exam.DoesNotExist:
             return Response({
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"PDF generation error: {str(e)}")
+            return Response({
+                'error': f'Failed to generate PDF: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

@@ -108,14 +108,27 @@ export default function ClassReportPage() {
     window.print();
   };
 
-  const handleExportPDF = async () => {
+ const handleExportPDF = async () => {
 		try {
 			toast.info('Generating PDF...');
 			
+			// Use the SAME method as the api helper
+			const token = sessionStorage.getItem('auth_token');
 			const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
 			
-			// Get token from sessionStorage (not localStorage!)
-			const token = sessionStorage.getItem('auth_token');
+			// Get tenant (subdomain)
+			const getTenant = () => {
+				const hostname = window.location.hostname;
+				if (hostname.includes('.eskolhub.com') && 
+						hostname !== 'eskolhub.com' && 
+						hostname !== 'www.eskolhub.com' &&
+						hostname !== 'api.eskolhub.com') {
+					return hostname.split('.')[0];
+				}
+				return null;
+			};
+			
+			const tenant = getTenant();
 			
 			if (!token) {
 				toast.error('Authentication required. Please login again.');
@@ -123,15 +136,20 @@ export default function ClassReportPage() {
 				return;
 			}
 			
+			const headers: Record<string, string> = {
+				'Authorization': `Token ${token}`, // NOT Bearer!
+			};
+			
+			if (tenant) {
+				headers['X-Tenant'] = tenant;
+			}
+			
 			const response = await fetch(
 				`${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`,
 				{
 					method: 'GET',
-					headers: {
-						'Authorization': `Token ${token}`,
-						'Content-Type': 'application/json',
-					},
 					credentials: 'include',
+					headers,
 				}
 			);
 
@@ -157,7 +175,8 @@ export default function ClassReportPage() {
 			toast.error(error.message || 'Failed to export PDF');
 		}
 	};
-	
+
+
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">

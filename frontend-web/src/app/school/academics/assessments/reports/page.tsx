@@ -225,20 +225,6 @@ export default function ReportsPage() {
 							<FileText className="w-4 h-4 mr-2" />
 							View Class Report
 						</Button>
-						<Button
-							variant="outline"
-							onClick={() => handleExportReports('excel')}
-						>
-							<Download className="w-4 h-4 mr-2" />
-							Export Excel
-						</Button>
-						<Button
-							variant="outline"
-							onClick={() => handleExportReports('pdf')}
-						>
-							<Download className="w-4 h-4 mr-2" />
-							Export PDF
-						</Button>
 					</div>
 				)}
       </div>

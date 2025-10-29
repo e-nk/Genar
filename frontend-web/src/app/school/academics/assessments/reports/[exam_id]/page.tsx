@@ -112,27 +112,30 @@ export default function ClassReportPage() {
 		try {
 			toast.info('Generating PDF...');
 			
-			// Get auth token from cookie
-			const getCookie = (name: string) => {
-				const value = `; ${document.cookie}`;
-				const parts = value.split(`; ${name}=`);
-				if (parts.length === 2) return parts.pop()?.split(';').shift();
-				return '';
-			};
+			// Use fetch with absolute URL
+			const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
+			const token = document.cookie.split('auth_token=')[1]?.split(';')[0] || '';
 			
-			const token = getCookie('auth_token');
+			console.log('API URL:', apiUrl); // Debug log
+			console.log('Exam ID:', examId); // Debug log
+			console.log('Full URL:', `${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`); // Debug log
 			
 			const response = await fetch(
-				`${process.env.NEXT_PUBLIC_API_URL}/api/school/assessments/exams/${examId}/export-pdf/`,
+				`${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`,
 				{
 					method: 'GET',
 					headers: {
 						'Authorization': `Token ${token}`,
 					},
+					credentials: 'include',
 				}
 			);
 
-			if (!response.ok) throw new Error('PDF export failed');
+			if (!response.ok) {
+				const errorText = await response.text();
+				console.error('PDF Error Response:', errorText);
+				throw new Error('PDF export failed');
+			}
 
 			const blob = await response.blob();
 			const url = window.URL.createObjectURL(blob);

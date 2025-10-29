@@ -234,6 +234,24 @@
     -webkit-print-color-adjust: exact;
   }
   
+  /* Hide sidebar and navigation when printing */
+  nav,
+  aside,
+  header,
+  .sidebar,
+  [role="navigation"],
+  [role="banner"] {
+    display: none !important;
+  }
+  
+  /* Make main content full width */
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  
   .print\:hidden {
     display: none !important;
   }
@@ -257,5 +275,14 @@
   
   thead {
     display: table-header-group;
+  }
+  
+  /* Remove shadows and borders for print */
+  .print\:shadow-none {
+    box-shadow: none !important;
+  }
+  
+  .print\:border-none {
+    border: none !important;
   }
 }

@@ -25,6 +25,6 @@ urlpatterns = [
     path('exams/<int:exam_id>/class-report/', views.ExamClassReportView.as_view(), name='exam-class-report'),
 
 		# PDF Export
-    path('exams/<int:exam_id>/export-pdf/', views.ExamExportView.as_view(), name='exam-export-pdf'),
+		path('exams/<int:exam_id>/export-pdf/', views.ExamExportPDFView.as_view(), name='exam-export-pdf'),
 
 ]

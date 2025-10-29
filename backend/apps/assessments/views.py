@@ -725,3 +725,108 @@ class ExamExportView(APIView):
             return Response({
                 'error': 'Exam not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+
+class ExamClassReportView(APIView):
+    """Get comprehensive class report for an exam."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, exam_id):
+        """Get full class report with all students and subject breakdowns."""
+        try:
+            exam = Exam.objects.select_related(
+                'classroom', 'curriculum', 'assessment_type', 'grading_preset'
+            ).get(id=exam_id)
+            
+            # Get all students with their summaries
+            summaries = StudentExamSummary.objects.filter(exam=exam).select_related(
+                'student'
+            ).order_by('class_rank')
+            
+            # Get all exam subjects
+            exam_subjects = ExamSubject.objects.filter(exam=exam).select_related(
+                'subject', 'teacher'
+            ).order_by('subject__name')
+            
+            students_data = []
+            
+            for summary in summaries:
+                # Get all subject results for this student
+                subject_results = StudentExamResult.objects.filter(
+                    exam=exam,
+                    student=summary.student
+                ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
+                
+                # Build subject scores
+                scores = []
+                for result in subject_results:
+                    scores.append({
+                        'subject_id': result.exam_subject.subject.id,
+                        'subject_name': result.exam_subject.subject.name,
+                        'subject_code': result.exam_subject.subject.code,
+                        'max_marks': result.exam_subject.max_marks,
+                        'marks_obtained': float(result.marks_obtained) if result.marks_obtained else None,
+                        'grade': result.grade,
+                        'grade_points': float(result.grade_points) if result.grade_points else None,
+                        'remarks': result.remarks,
+                        'is_absent': result.is_absent,
+                    })
+                
+                students_data.append({
+                    'rank': summary.class_rank,
+                    'student_id': summary.student.id,
+                    'admission_number': summary.student.admission_number,
+                    'student_name': summary.student.full_name,
+                    'total_marks': float(summary.total_marks_obtained),
+                    'max_marks': float(summary.total_max_marks),
+                    'average_percentage': float(summary.average_percentage),
+                    'average_grade': summary.average_grade,
+                    'average_points': float(summary.average_points) if summary.average_points else None,
+                    'subject_scores': scores,
+                    'class_teacher_comment': summary.class_teacher_comment,
+                    'principal_comment': summary.principal_comment,
+                })
+            
+            # Class statistics
+            total_students = summaries.count()
+            if total_students > 0:
+                avg_percentage = sum([s.average_percentage for s in summaries]) / total_students
+                highest_percentage = max([s.average_percentage for s in summaries])
+                lowest_percentage = min([s.average_percentage for s in summaries])
+            else:
+                avg_percentage = 0
+                highest_percentage = 0
+                lowest_percentage = 0
+            
+            return Response({
+                'exam': {
+                    'id': exam.id,
+                    'name': exam.name,
+                    'classroom': exam.classroom.name,
+                    'curriculum': exam.curriculum.name,
+                    'assessment_type': exam.assessment_type.name if exam.assessment_type else None,
+                    'start_date': exam.start_date,
+                    'end_date': exam.end_date,
+                },
+                'subjects': [
+                    {
+                        'id': es.subject.id,
+                        'name': es.subject.name,
+                        'code': es.subject.code,
+                        'max_marks': es.max_marks,
+                    }
+                    for es in exam_subjects
+                ],
+                'students': students_data,
+                'statistics': {
+                    'total_students': total_students,
+                    'average_percentage': round(avg_percentage, 2),
+                    'highest_percentage': round(highest_percentage, 2),
+                    'lowest_percentage': round(lowest_percentage, 2),
+                },
+            })
+            
+        except Exam.DoesNotExist:
+            return Response({
+                'error': 'Exam not found'
+            }, status=status.HTTP_404_NOT_FOUND)

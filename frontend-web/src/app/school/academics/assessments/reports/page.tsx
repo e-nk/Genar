@@ -217,23 +217,30 @@ export default function ReportsPage() {
         </div>
 
         {selectedExam && (
-          <div className="flex gap-3">
-            <Button
-              variant="outline"
-              onClick={() => handleExportReports('excel')}
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export Excel
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => handleExportReports('pdf')}
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export PDF
-            </Button>
-          </div>
-        )}
+					<div className="flex gap-3">
+						<Button
+							onClick={() => router.push(`/school/academics/assessments/reports/${selectedExam}`)}
+							className="bg-school-primary-blue hover:bg-school-primary-violet"
+						>
+							<FileText className="w-4 h-4 mr-2" />
+							View Class Report
+						</Button>
+						<Button
+							variant="outline"
+							onClick={() => handleExportReports('excel')}
+						>
+							<Download className="w-4 h-4 mr-2" />
+							Export Excel
+						</Button>
+						<Button
+							variant="outline"
+							onClick={() => handleExportReports('pdf')}
+						>
+							<Download className="w-4 h-4 mr-2" />
+							Export PDF
+						</Button>
+					</div>
+				)}
       </div>
 
       {/* Exam Selection */}

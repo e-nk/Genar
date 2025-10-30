@@ -2,6 +2,7 @@ from django.core.management.base import BaseCommand
 from django_tenants.utils import schema_context
 from apps.tenants.models import School
 from apps.finance.models import Currency
+from django.db import connection
 
 
 class Command(BaseCommand):
@@ -21,11 +22,29 @@ class Command(BaseCommand):
             {'code': 'EGP', 'name': 'Egyptian Pound', 'symbol': 'E£'},
         ]
         
-        # Get all schools
         schools = School.objects.exclude(schema_name='public')
         
         for school in schools:
             with schema_context(school.schema_name):
+                # Check if finance_currency table exists
+                with connection.cursor() as cursor:
+                    cursor.execute("""
+                        SELECT EXISTS (
+                            SELECT FROM information_schema.tables 
+                            WHERE table_schema = current_schema()
+                            AND table_name = 'finance_currency'
+                        );
+                    """)
+                    table_exists = cursor.fetchone()[0]
+                
+                if not table_exists:
+                    self.stdout.write(
+                        self.style.WARNING(
+                            f'⚠️  {school.name}: finance_currency table does not exist. Run migrations first!'
+                        )
+                    )
+                    continue
+                
                 self.stdout.write(f'Seeding currencies for {school.name}...')
                 
                 for curr_data in currencies_data:

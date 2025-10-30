@@ -195,7 +195,7 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
     
     serializer_class = BranchFinanceSettingsSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ['get', 'put', 'patch']  # No create or delete
+    http_method_names = ['get', 'put', 'patch']
     
     def get_queryset(self):
         """Get settings for current branch."""
@@ -205,9 +205,8 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
             ).select_related('currency', 'branch', 'default_receivable_account', 'default_cash_account')
         return BranchFinanceSettings.objects.none()
     
-    @action(detail=False, methods=['get'])
-    def current(self, request):
-        """Get current branch finance settings."""
+    def list(self, request, *args, **kwargs):
+        """Override list to return current branch settings instead of a list."""
         try:
             settings = BranchFinanceSettings.objects.get(
                 branch=request.active_branch

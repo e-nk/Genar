@@ -1,3 +1,221 @@
-from django.shortcuts import render
+from rest_framework import viewsets, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.permissions import IsAuthenticated
+from django.db.models import Q, Count
+from .models import (
+    Currency,
+    PaymentMethod,
+    AccountCategory,
+    Account,
+    BranchFinanceSettings
+)
+from .serializers import (
+    CurrencySerializer,
+    PaymentMethodSerializer,
+    AccountCategorySerializer,
+    AccountSerializer,
+    BranchFinanceSettingsSerializer
+)
 
-# Create your views here.
+
+class CurrencyViewSet(viewsets.ModelViewSet):
+    """ViewSet for Currency operations."""
+    
+    serializer_class = CurrencySerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get all currencies."""
+        return Currency.objects.all()
+    
+    @action(detail=False, methods=['get'])
+    def active(self, request):
+        """Get only active currencies."""
+        currencies = Currency.objects.filter(is_active=True)
+        serializer = self.get_serializer(currencies, many=True)
+        return Response(serializer.data)
+
+
+class PaymentMethodViewSet(viewsets.ModelViewSet):
+    """ViewSet for Payment Method operations."""
+    
+    serializer_class = PaymentMethodSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get payment methods for current branch."""
+        if hasattr(self.request, 'active_branch'):
+            return PaymentMethod.objects.filter(
+                branch=self.request.active_branch
+            ).order_by('name')
+        return PaymentMethod.objects.none()
+    
+    def perform_create(self, serializer):
+        """Set branch when creating payment method."""
+        serializer.save(branch=self.request.active_branch)
+    
+    @action(detail=False, methods=['get'])
+    def active(self, request):
+        """Get only active payment methods."""
+        methods = self.get_queryset().filter(is_active=True)
+        serializer = self.get_serializer(methods, many=True)
+        return Response(serializer.data)
+    
+    def destroy(self, request, *args, **kwargs):
+        """Prevent deletion of system payment methods."""
+        instance = self.get_object()
+        if instance.is_system:
+            return Response(
+                {'error': 'Cannot delete system payment methods.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class AccountCategoryViewSet(viewsets.ModelViewSet):
+    """ViewSet for Account Category operations."""
+    
+    serializer_class = AccountCategorySerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get categories for current branch."""
+        if hasattr(self.request, 'active_branch'):
+            return AccountCategory.objects.filter(
+                branch=self.request.active_branch
+            ).annotate(
+                accounts_count=Count('accounts')
+            ).order_by('name')
+        return AccountCategory.objects.none()
+    
+    def perform_create(self, serializer):
+        """Set branch when creating category."""
+        serializer.save(branch=self.request.active_branch)
+
+
+class AccountViewSet(viewsets.ModelViewSet):
+    """ViewSet for Account (Chart of Accounts) operations."""
+    
+    serializer_class = AccountSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get accounts for current branch with filters."""
+        if not hasattr(self.request, 'active_branch'):
+            return Account.objects.none()
+        
+        queryset = Account.objects.filter(
+            branch=self.request.active_branch
+        ).select_related(
+            'category', 'branch', 'created_by'
+        ).order_by('code')
+        
+        # Filter by account type
+        account_type = self.request.query_params.get('account_type')
+        if account_type:
+            queryset = queryset.filter(account_type=account_type)
+        
+        # Filter by category
+        category_id = self.request.query_params.get('category')
+        if category_id:
+            queryset = queryset.filter(category_id=category_id)
+        
+        # Filter by status
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        
+        # Search
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(code__icontains=search) |
+                Q(name__icontains=search) |
+                Q(description__icontains=search)
+            )
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Set branch and creator when creating account."""
+        serializer.save(
+            branch=self.request.active_branch,
+            created_by=self.request.user
+        )
+    
+    @action(detail=False, methods=['get'])
+    def by_type(self, request):
+        """Get accounts grouped by type."""
+        accounts = self.get_queryset()
+        
+        grouped = {
+            'assets': AccountSerializer(
+                accounts.filter(account_type='asset'), 
+                many=True, 
+                context={'request': request}
+            ).data,
+            'liabilities': AccountSerializer(
+                accounts.filter(account_type='liability'), 
+                many=True, 
+                context={'request': request}
+            ).data,
+            'equity': AccountSerializer(
+                accounts.filter(account_type='equity'), 
+                many=True, 
+                context={'request': request}
+            ).data,
+            'income': AccountSerializer(
+                accounts.filter(account_type='income'), 
+                many=True, 
+                context={'request': request}
+            ).data,
+            'expenses': AccountSerializer(
+                accounts.filter(account_type='expense'), 
+                many=True, 
+                context={'request': request}
+            ).data,
+        }
+        
+        return Response(grouped)
+    
+    def destroy(self, request, *args, **kwargs):
+        """Prevent deletion of system accounts."""
+        instance = self.get_object()
+        if instance.is_system:
+            return Response(
+                {'error': 'Cannot delete system accounts.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
+    """ViewSet for Branch Finance Settings."""
+    
+    serializer_class = BranchFinanceSettingsSerializer
+    permission_classes = [IsAuthenticated]
+    http_method_names = ['get', 'put', 'patch']  # No create or delete
+    
+    def get_queryset(self):
+        """Get settings for current branch."""
+        if hasattr(self.request, 'active_branch'):
+            return BranchFinanceSettings.objects.filter(
+                branch=self.request.active_branch
+            ).select_related('currency', 'branch', 'default_receivable_account', 'default_cash_account')
+        return BranchFinanceSettings.objects.none()
+    
+    @action(detail=False, methods=['get'])
+    def current(self, request):
+        """Get current branch finance settings."""
+        try:
+            settings = BranchFinanceSettings.objects.get(
+                branch=request.active_branch
+            )
+            serializer = self.get_serializer(settings)
+            return Response(serializer.data)
+        except BranchFinanceSettings.DoesNotExist:
+            return Response(
+                {'error': 'Finance settings not configured for this branch.'},
+                status=status.HTTP_404_NOT_FOUND
+            )

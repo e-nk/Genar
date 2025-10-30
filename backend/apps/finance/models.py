@@ -1,209 +1,197 @@
 from django.db import models
+from django.contrib.auth.models import User
 from decimal import Decimal
+from apps.branches.models import Branch
 
 
-class FeeStructure(models.Model):
-    """Fee structure for different grades - branch-aware."""
-    
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='fee_structures')
-    grade = models.ForeignKey('academics.Grade', on_delete=models.PROTECT, related_name='fee_structures')
-    academic_year = models.ForeignKey(
-				'academics.AcademicYear',
-				on_delete=models.CASCADE,
-				related_name='fee_structures'
-		)
-    
-    name = models.CharField(max_length=200)  # e.g., "Grade 5 Annual Fees"
-    description = models.TextField(blank=True)
-    
-    # Total amount
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    
+class Currency(models.Model):
+    """
+    Currencies available for the school.
+    Each tenant can have multiple currencies, but each branch uses one.
+    """
+    code = models.CharField(max_length=3)  # KES, USD, EUR
+    name = models.CharField(max_length=50)
+    symbol = models.CharField(max_length=5)  # KSh, $, €
     is_active = models.BooleanField(default=True)
-    
     created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'fee_structures'
-        ordering = ['-created_at']
-        unique_together = ['branch', 'grade', 'academic_year', 'name']
+        verbose_name_plural = "Currencies"
+        ordering = ['code']
+        unique_together = ['code']  # One KES per tenant
     
     def __str__(self):
-        return f"{self.name} - {self.grade.name}"
+        return f"{self.code} - {self.name}"
 
 
-class FeeItem(models.Model):
-    """Individual fee items (tuition, transport, meals, etc.)."""
+class PaymentMethod(models.Model):
+    """Payment methods available per branch (Cash, M-Pesa, Bank, etc.)."""
     
-    fee_structure = models.ForeignKey(FeeStructure, on_delete=models.CASCADE, related_name='fee_items')
+    METHOD_TYPES = [
+        ('cash', 'Cash'),
+        ('mobile_money', 'Mobile Money'),
+        ('bank', 'Bank Transfer'),
+        ('cheque', 'Cheque'),
+        ('eft', 'EFT'),
+        ('in_kind', 'In-Kind'),
+    ]
     
-    name = models.CharField(max_length=200)  # Tuition, Transport, Lunch, etc.
-    description = models.TextField(blank=True)
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    name = models.CharField(max_length=50)
+    method_type = models.CharField(max_length=20, choices=METHOD_TYPES)
+    is_active = models.BooleanField(default=True)
+    requires_reference = models.BooleanField(default=False)
+    is_system = models.BooleanField(default=False)
     
-    is_mandatory = models.BooleanField(default=True)
+    # For future integrations
+    api_key = models.CharField(max_length=255, blank=True, null=True)
+    api_secret = models.CharField(max_length=255, blank=True, null=True)
     
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='payment_methods')
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:
-        db_table = 'fee_items'
         ordering = ['name']
     
     def __str__(self):
-        return f"{self.name} - KES {self.amount}"
+        return f"{self.name} ({self.get_method_type_display()})"
 
 
-class Invoice(models.Model):
-    """Student fee invoice - branch-aware."""
+class AccountCategory(models.Model):
+    """Categories to group accounts (e.g., Banks, Operating Expenses)."""
+    name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='account_categories')
+    created_at = models.DateTimeField(auto_now_add=True)
     
-    STATUS_CHOICES = [
-        ('pending', 'Pending'),
-        ('partially_paid', 'Partially Paid'),
-        ('paid', 'Paid'),
-        ('overdue', 'Overdue'),
-        ('cancelled', 'Cancelled'),
+    class Meta:
+        verbose_name_plural = "Account Categories"
+        ordering = ['name']
+    
+    def __str__(self):
+        return self.name
+
+
+class Account(models.Model):
+    """Chart of Accounts - tracks all financial accounts."""
+    
+    ACCOUNT_TYPES = [
+        ('asset', 'Asset'),
+        ('liability', 'Liability'),
+        ('equity', 'Equity'),
+        ('income', 'Income'),
+        ('expense', 'Expense'),
     ]
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='invoices')
-    student = models.ForeignKey('students.Student', on_delete=models.PROTECT, related_name='invoices')
-    fee_structure = models.ForeignKey(FeeStructure, on_delete=models.PROTECT, related_name='invoices')
-    term = models.ForeignKey(
-				'academics.Term',
-				on_delete=models.SET_NULL,
-				null=True,
-				blank=True,
-				related_name='invoices'
-		)
+    ASSET_SUBTYPES = [
+        ('current_asset', 'Current Asset'),
+        ('non_current_asset', 'Non Current Asset'),
+        ('bank', 'Bank'),
+        ('cash', 'Cash'),
+        ('receivable', 'Receivable'),
+    ]
     
-    invoice_number = models.CharField(max_length=50, unique=True)
-    invoice_date = models.DateField()
-    due_date = models.DateField()
+    LIABILITY_SUBTYPES = [
+        ('current_liability', 'Current Liability'),
+        ('non_current_liability', 'Non Current Liability'),
+        ('control', 'Control'),
+    ]
     
-    # Amounts
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2)
-    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    balance = models.DecimalField(max_digits=10, decimal_places=2)
+    INCOME_SUBTYPES = [
+        ('operating_revenue', 'Operating Revenue'),
+        ('non_operating_revenue', 'Non Operating Revenue'),
+    ]
     
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    EXPENSE_SUBTYPES = [
+        ('operating_expense', 'Operating Expense'),
+        ('non_operating_expense', 'Non Operating Expense'),
+    ]
     
-    notes = models.TextField(blank=True)
+    code = models.CharField(max_length=20)
+    name = models.CharField(max_length=200)
+    account_type = models.CharField(max_length=20, choices=ACCOUNT_TYPES)
     
+    # Subtype depends on account_type
+    asset_subtype = models.CharField(max_length=30, choices=ASSET_SUBTYPES, blank=True, null=True)
+    liability_subtype = models.CharField(max_length=30, choices=LIABILITY_SUBTYPES, blank=True, null=True)
+    income_subtype = models.CharField(max_length=30, choices=INCOME_SUBTYPES, blank=True, null=True)
+    expense_subtype = models.CharField(max_length=30, choices=EXPENSE_SUBTYPES, blank=True, null=True)
+    equity_subtype = models.CharField(max_length=30, blank=True, null=True)
+    
+    category = models.ForeignKey(
+        AccountCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='accounts'
+    )
+    
+    description = models.TextField(blank=True)
+    balance = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal('0.00'))
+    
+    is_active = models.BooleanField(default=True)
+    is_system = models.BooleanField(default=False)
+    
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='accounts')
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='created_accounts'
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'invoices'
-        ordering = ['-invoice_date']
-        indexes = [
-            models.Index(fields=['branch', 'student', 'status']),
-            models.Index(fields=['invoice_number']),
-        ]
+        ordering = ['code']
+        unique_together = ['code', 'branch']
     
     def __str__(self):
-        return f"Invoice {self.invoice_number} - {self.student.full_name}"
+        return f"{self.code} - {self.name}"
     
-    def update_balance(self):
-        """Recalculate balance after payment."""
-        self.balance = self.total_amount - self.amount_paid
-        
-        if self.balance <= 0:
-            self.status = 'paid'
-        elif self.amount_paid > 0:
-            self.status = 'partially_paid'
-        
-        self.save()
+    def get_subtype_display(self):
+        """Get the human-readable subtype."""
+        if self.account_type == 'asset' and self.asset_subtype:
+            return dict(self.ASSET_SUBTYPES).get(self.asset_subtype)
+        elif self.account_type == 'liability' and self.liability_subtype:
+            return dict(self.LIABILITY_SUBTYPES).get(self.liability_subtype)
+        elif self.account_type == 'income' and self.income_subtype:
+            return dict(self.INCOME_SUBTYPES).get(self.income_subtype)
+        elif self.account_type == 'expense' and self.expense_subtype:
+            return dict(self.EXPENSE_SUBTYPES).get(self.expense_subtype)
+        return None
 
 
-class Receipt(models.Model):
-    """Payment receipt - branch-aware."""
+class BranchFinanceSettings(models.Model):
+    """Financial settings per branch."""
+    branch = models.OneToOneField(
+        Branch,
+        on_delete=models.CASCADE,
+        related_name='finance_settings'
+    )
+    currency = models.ForeignKey(Currency, on_delete=models.PROTECT)
     
-    PAYMENT_METHOD_CHOICES = [
-        ('cash', 'Cash'),
-        ('mpesa', 'M-Pesa'),
-        ('bank_transfer', 'Bank Transfer'),
-        ('cheque', 'Cheque'),
-        ('card', 'Card'),
-    ]
+    # Default accounts
+    default_receivable_account = models.ForeignKey(
+        Account,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+'
+    )
+    default_cash_account = models.ForeignKey(
+        Account,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='+'
+    )
     
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='receipts')
-    invoice = models.ForeignKey(Invoice, on_delete=models.PROTECT, related_name='receipts')
-    student = models.ForeignKey('students.Student', on_delete=models.PROTECT, related_name='receipts')
+    # Invoice settings
+    invoice_prefix = models.CharField(max_length=10, default='IN')
+    receipt_prefix = models.CharField(max_length=10, default='RC')
     
-    receipt_number = models.CharField(max_length=50, unique=True)
-    payment_date = models.DateField()
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
-    
-    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES)
-    transaction_reference = models.CharField(max_length=100, blank=True)  # M-Pesa code, cheque number, etc.
-    
-    notes = models.TextField(blank=True)
-    
-    # Commission tracking (2.5% to platform)
-    platform_commission = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    
-    created_by = models.ForeignKey('employees.Employee', on_delete=models.SET_NULL, null=True, related_name='receipts_created')
     created_at = models.DateTimeField(auto_now_add=True)
-    
-    class Meta:
-        db_table = 'receipts'
-        ordering = ['-payment_date']
-        indexes = [
-            models.Index(fields=['branch', 'payment_date']),
-            models.Index(fields=['receipt_number']),
-        ]
+    updated_at = models.DateTimeField(auto_now=True)
     
     def __str__(self):
-        return f"Receipt {self.receipt_number} - KES {self.amount}"
-    
-    def save(self, *args, **kwargs):
-        # Calculate platform commission (2.5%)
-        if not self.platform_commission:
-            self.platform_commission = self.amount * Decimal('0.025')
-        
-        super().save(*args, **kwargs)
-        
-        # Update invoice balance
-        self.invoice.amount_paid += self.amount
-        self.invoice.update_balance()
-
-
-class Expense(models.Model):
-    """School expenses - branch-aware."""
-    
-    CATEGORY_CHOICES = [
-        ('salaries', 'Salaries'),
-        ('utilities', 'Utilities'),
-        ('supplies', 'Supplies'),
-        ('maintenance', 'Maintenance'),
-        ('transport', 'Transport'),
-        ('other', 'Other'),
-    ]
-    
-    branch = models.ForeignKey('branches.Branch', on_delete=models.PROTECT, related_name='expenses')
-    
-    expense_number = models.CharField(max_length=50, unique=True)
-    date = models.DateField()
-    category = models.CharField(max_length=50, choices=CATEGORY_CHOICES)
-    description = models.TextField()
-    amount = models.DecimalField(max_digits=10, decimal_places=2)
-    
-    # Payment details
-    payment_method = models.CharField(max_length=50, blank=True)
-    reference_number = models.CharField(max_length=100, blank=True)
-    
-    # Attachments
-    receipt_document = models.FileField(upload_to='expenses/receipts/', null=True, blank=True)
-    
-    created_by = models.ForeignKey('employees.Employee', on_delete=models.SET_NULL, null=True, related_name='expenses_created')
-    created_at = models.DateTimeField(auto_now_add=True)
-    
-    class Meta:
-        db_table = 'expenses'
-        ordering = ['-date']
-        indexes = [
-            models.Index(fields=['branch', 'category', 'date']),
-        ]
-    
-    def __str__(self):
-        return f"{self.category} - KES {self.amount} ({self.date})"
+        return f"Finance Settings - {self.branch.name}"

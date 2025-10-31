@@ -84,10 +84,6 @@ const sidebarMenus: Record<string, MenuSection> = {
       { label: 'Invoices', href: '/school/finance/invoices', permissions: ['view_invoice'] },
       { label: 'Receipts', href: '/school/finance/receipts', permissions: ['view_receipt'] },
       { label: 'Reports', href: '/school/finance/reports', permissions: ['view_finance_reports'] },
-			{ label: 'Accounts', href: '/school/finance/accounts', permissions: ['view_account', 'create_account'] },
-			{ label: 'Payment Methods', href: '/school/finance/payment-methods', permissions: ['view_payment_method', 'create_payment_method'] },
-			{ label: 'Categories', href: '/school/finance/categories', permissions: ['view_category', 'create_category', 'delete_category'] },
-			{ label: 'Settings', href: '/school/finance/settings', permissions: ['view_finance_settings'] },
     ],
   },
   settings: {

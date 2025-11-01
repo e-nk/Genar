@@ -1,15 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Search, Edit, Trash2, Folder } from 'lucide-react';
+import { Plus, Edit, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, AccountCategory } from '@/lib/financeService';
 
 export default function AccountCategoriesPage() {
   const [categories, setCategories] = useState<AccountCategory[]>([]);
-  const [filteredCategories, setFilteredCategories] = useState<AccountCategory[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<AccountCategory | null>(null);
   const [formData, setFormData] = useState({ name: '', description: '' });
@@ -19,25 +17,11 @@ export default function AccountCategoriesPage() {
     fetchCategories();
   }, []);
 
-  useEffect(() => {
-    if (searchTerm) {
-      setFilteredCategories(
-        categories.filter((cat) =>
-          cat.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          cat.description.toLowerCase().includes(searchTerm.toLowerCase())
-        )
-      );
-    } else {
-      setFilteredCategories(categories);
-    }
-  }, [searchTerm, categories]);
-
   const fetchCategories = async () => {
     try {
       setLoading(true);
       const data = await financeService.getAccountCategories();
       setCategories(data);
-      setFilteredCategories(data);
     } catch (error) {
       toast.error('Failed to load categories');
     } finally {
@@ -87,6 +71,11 @@ export default function AccountCategoriesPage() {
   };
 
   const handleDelete = async (category: AccountCategory) => {
+    if (category.accounts_count > 0) {
+      toast.error(`Cannot delete category with ${category.accounts_count} accounts`);
+      return;
+    }
+
     if (!window.confirm(`Delete category "${category.name}"? This action cannot be undone.`)) {
       return;
     }
@@ -109,13 +98,10 @@ export default function AccountCategoriesPage() {
   }
 
   return (
-    <div>
+    <div className="bg-white rounded-lg shadow-sm">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">Account Categories</h1>
-          <p className="text-gray-600 mt-1">Organize your accounts into categories</p>
-        </div>
+      <div className="flex items-center justify-between p-6 border-b border-gray-200">
+        <h1 className="text-2xl font-bold text-gray-900">Account Categories</h1>
         <button
           onClick={handleCreate}
           className="flex items-center gap-2 px-4 py-2 bg-school-primary-blue text-white rounded-lg hover:bg-school-primary-violet transition-colors"
@@ -125,65 +111,63 @@ export default function AccountCategoriesPage() {
         </button>
       </div>
 
-      {/* Search */}
-      <div className="bg-white rounded-lg border border-gray-200 p-4 mb-6">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-          <input
-            type="text"
-            placeholder="Search categories..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-blue"
-          />
-        </div>
+      {/* Table */}
+      <div className="overflow-x-auto">
+        <table className="w-full">
+          <thead>
+            <tr className="bg-gray-50 border-b border-gray-200">
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Name
+              </th>
+              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Description
+              </th>
+              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Accounts
+              </th>
+              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody className="bg-white divide-y divide-gray-200">
+            {categories.map((category) => (
+              <tr key={category.id} className="hover:bg-gray-50">
+                <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                  {category.name}
+                </td>
+                <td className="px-6 py-4 text-sm text-gray-600">
+                  {category.description || '-'}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 text-center">
+                  {category.accounts_count}
+                </td>
+                <td className="px-6 py-4 whitespace-nowrap text-center">
+                  <div className="flex items-center justify-center gap-2">
+                    <button
+                      onClick={() => handleEdit(category)}
+                      className="p-1 text-gray-600 hover:text-school-primary-blue"
+                      title="Edit"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(category)}
+                      className="p-1 text-gray-600 hover:text-red-600"
+                      title="Delete"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
-      {/* Categories Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredCategories.map((category) => (
-          <div
-            key={category.id}
-            className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-lg transition-shadow"
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className="p-3 bg-blue-100 rounded-lg">
-                  <Folder className="w-6 h-6 text-blue-600" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900">{category.name}</h3>
-                  <p className="text-sm text-gray-500">{category.accounts_count} accounts</p>
-                </div>
-              </div>
-            </div>
-
-            {category.description && (
-              <p className="text-sm text-gray-600 mb-4">{category.description}</p>
-            )}
-
-            <div className="flex gap-2 pt-4 border-t border-gray-200">
-              <button
-                onClick={() => handleEdit(category)}
-                className="flex-1 flex items-center justify-center gap-2 px-3 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors"
-              >
-                <Edit className="w-4 h-4" />
-                Edit
-              </button>
-              <button
-                onClick={() => handleDelete(category)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-red-600 hover:bg-red-50 transition-colors"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {filteredCategories.length === 0 && (
+      {categories.length === 0 && (
         <div className="text-center py-12">
-          <Folder className="w-16 h-16 text-gray-300 mx-auto mb-4" />
           <p className="text-gray-500">No categories found</p>
         </div>
       )}

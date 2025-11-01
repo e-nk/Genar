@@ -61,6 +61,11 @@ export interface Account {
   expense_subtype?: string;
   equity_subtype?: string;
   subtype_display?: string;
+  parent?: number;
+  parent_name?: string;
+  parent_code?: string;
+  full_path: string;
+  children_count: number;
   category?: number;
   category_name?: string;
   description: string;
@@ -73,7 +78,13 @@ export interface Account {
   created_by_name?: string;
   created_at: string;
   updated_at: string;
+  asset_subtype_choices: { value: string; label: string }[];
+  liability_subtype_choices: { value: string; label: string }[];
+  income_subtype_choices: { value: string; label: string }[];
+  expense_subtype_choices: { value: string; label: string }[];
+  equity_subtype_choices: { value: string; label: string }[];
 }
+
 
 export const financeService = {
   // Check if finance is set up
@@ -153,9 +164,40 @@ export const financeService = {
     return api.delete(`/api/school/finance/account-categories/${id}/`);
   },
 
-  // Accounts
-  getAccounts: async (): Promise<Account[]> => {
-    return api.get('/api/school/finance/accounts/');
+ // Accounts (Chart of Accounts)
+  getAccounts: async (params?: {
+			account_type?: string;
+			category?: number;
+			is_active?: boolean;
+			parent_only?: boolean;
+			search?: string;
+		}): Promise<Account[]> => {
+			const queryParams = new URLSearchParams();
+			if (params?.account_type) queryParams.append('account_type', params.account_type);
+			if (params?.category) queryParams.append('category', params.category.toString());
+			if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+			if (params?.parent_only !== undefined) queryParams.append('parent_only', params.parent_only.toString());
+			if (params?.search) queryParams.append('search', params.search);
+
+			const query = queryParams.toString();
+			return api.get(`/api/school/finance/accounts/${query ? `?${query}` : ''}`);
+	},
+
+  getParentAccounts: async (accountType?: string): Promise<Account[]> => {
+    const query = accountType ? `?account_type=${accountType}` : '';
+    return api.get(`/api/school/finance/accounts/parent_accounts/${query}`);
+  },
+
+  getSubAccounts: async (accountId: number): Promise<Account[]> => {
+    return api.get(`/api/school/finance/accounts/${accountId}/sub_accounts/`);
+  },
+
+  getAccountTransactions: async (accountId: number): Promise<any> => {
+    return api.get(`/api/school/finance/accounts/${accountId}/transactions/`);
+  },
+
+  getAccountStatement: async (accountId: number): Promise<any> => {
+    return api.get(`/api/school/finance/accounts/${accountId}/statement/`);
   },
 
   createAccount: async (data: Partial<Account>): Promise<Account> => {

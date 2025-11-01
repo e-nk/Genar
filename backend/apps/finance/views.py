@@ -3,6 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
 from django.db.models import Q, Count
+from django.core.cache import cache
 from .models import (
     Currency,
     PaymentMethod,
@@ -190,31 +191,103 @@ class AccountViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
-class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
-    """ViewSet for Branch Finance Settings."""
-    
+class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadOnlyModelViewSet
+    """
+    ViewSet for managing branch finance settings.
+    Supports both read and write operations for initial setup.
+    """
     serializer_class = BranchFinanceSettingsSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ['get', 'put', 'patch']
     
     def get_queryset(self):
-        """Get settings for current branch."""
-        if hasattr(self.request, 'active_branch'):
-            return BranchFinanceSettings.objects.filter(
-                branch=self.request.active_branch
-            ).select_related('currency', 'branch', 'default_receivable_account', 'default_cash_account')
-        return BranchFinanceSettings.objects.none()
+        """Filter settings by current branch"""
+        user = self.request.user
+        branch_id = self.request.session.get('branch_id') or cache.get(f'user_{user.id}_branch')
+        
+        if not branch_id:
+            return BranchFinanceSettings.objects.none()
+            
+        return BranchFinanceSettings.objects.filter(
+            branch_id=branch_id
+        ).select_related('currency', 'branch')
     
     def list(self, request, *args, **kwargs):
-        """Override list to return current branch settings instead of a list."""
-        try:
-            settings = BranchFinanceSettings.objects.get(
-                branch=request.active_branch
-            )
-            serializer = self.get_serializer(settings)
-            return Response(serializer.data)
-        except BranchFinanceSettings.DoesNotExist:
+        """
+        Get finance settings for current branch.
+        Returns single object or 404 if not configured.
+        """
+        queryset = self.get_queryset()
+        settings = queryset.first()
+        
+        if not settings:
             return Response(
-                {'error': 'Finance settings not configured for this branch.'},
+                {'error': 'Finance settings not configured for this branch'},
                 status=status.HTTP_404_NOT_FOUND
             )
+        
+        serializer = self.get_serializer(settings)
+        return Response(serializer.data)
+    
+    def create(self, request, *args, **kwargs):
+        """
+        Create initial finance settings for the branch.
+        Only allowed if settings don't exist yet.
+        """
+        user = request.user
+        branch_id = request.session.get('branch_id') or cache.get(f'user_{user.id}_branch')
+        
+        if not branch_id:
+            return Response(
+                {'error': 'No branch context available'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Check if settings already exist
+        if BranchFinanceSettings.objects.filter(branch_id=branch_id).exists():
+            return Response(
+                {'error': 'Finance settings already exist for this branch'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        # Create settings
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        # Set the branch from context
+        serializer.save(branch_id=branch_id)
+        
+        logger.info(f"Finance settings created for branch {branch_id} by user {user.email}")
+        
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers
+        )
+    
+    def update(self, request, *args, **kwargs):
+        """Update finance settings"""
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        
+        # Don't allow changing branch
+        if 'branch' in request.data:
+            return Response(
+                {'error': 'Cannot change branch for finance settings'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        self.perform_update(serializer)
+        
+        logger.info(f"Finance settings updated for branch {instance.branch_id} by user {request.user.email}")
+        
+        return Response(serializer.data)
+    
+    def destroy(self, request, *args, **kwargs):
+        """Prevent deletion of finance settings"""
+        return Response(
+            {'error': 'Finance settings cannot be deleted'},
+            status=status.HTTP_400_BAD_REQUEST
+        )

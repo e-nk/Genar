@@ -1,7 +1,8 @@
+
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { BookOpen, Tag, Receipt, Calendar, Settings, Save } from 'lucide-react';
+import { BookOpen, Tag, Receipt, Calendar, Settings, Save, List } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { financeService, BranchFinanceSettings, Currency, Account } from '@/lib/financeService';
@@ -106,6 +107,12 @@ export default function FinanceSettingsPage() {
       description: 'List of financial accounts',
       icon: BookOpen,
       href: '/school/finance/accounts',
+    },
+    {
+      title: 'Account Types',
+      description: 'Manage account subtypes',
+      icon: List,
+      href: '/school/finance/account-types',
     },
     {
       title: 'Categories',

@@ -5,6 +5,8 @@ import { Plus, Search, Eye, EyeOff, Edit2, Trash2, MoreVertical } from 'lucide-r
 import { toast } from 'sonner';
 import { financeService, Account, AccountCategory } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import SearchableSelect from '@/components/SearchableSelect';
+
 
 type TabType = 'asset' | 'income' | 'expense' | 'liability' | 'equity';
 
@@ -430,41 +432,37 @@ export default function ChartOfAccountsPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Subaccount of
-                </label>
-                <select
-                  value={formData.parent}
-                  onChange={(e) => setFormData({ ...formData, parent: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                >
-                  <option value="">None</option>
-                  {parentAccounts.map((acc) => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.code} {acc.name} ({acc.subtype_display || acc.account_type_display})
-                    </option>
-                  ))}
-                </select>
-              </div>
+								<label className="block text-xs font-medium text-gray-700 mb-1">
+									Subaccount of
+								</label>
+								<SearchableSelect
+									options={[
+										{ value: '', label: 'None' },
+										...parentAccounts.map((acc) => ({
+											value: acc.id,
+											label: `${acc.code} ${acc.name} (${acc.subtype_display || acc.account_type_display})`,
+										})),
+									]}
+									value={formData.parent}
+									onChange={(value) => setFormData({ ...formData, parent: value.toString() })}
+									placeholder="Search..."
+								/>
+							</div>
 
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Account Type *
-                </label>
-                <select
-                  value={formData.subtype}
-                  onChange={(e) => setFormData({ ...formData, subtype: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select</option>
-                  {getSubtypeChoices().map((choice) => (
-                    <option key={choice.value} value={choice.value}>
-                      {choice.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+								<label className="block text-xs font-medium text-gray-700 mb-1">
+									Account Type *
+								</label>
+								<SearchableSelect
+									options={getSubtypeChoices().map((choice) => ({
+										value: choice.value,
+										label: choice.label,
+									}))}
+									value={formData.subtype}
+									onChange={(value) => setFormData({ ...formData, subtype: value.toString() })}
+									placeholder="Search..."
+								/>
+							</div>
 
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">

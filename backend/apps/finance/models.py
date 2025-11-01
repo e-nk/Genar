@@ -3,6 +3,8 @@ from django.contrib.auth.models import User
 from decimal import Decimal
 from apps.branches.models import Branch
 from django.conf import settings
+from django.core.exceptions import ValidationError
+
 
 
 class Currency(models.Model):
@@ -269,3 +271,289 @@ class BranchFinanceSettings(models.Model):
     
     def __str__(self):
         return f"Finance Settings - {self.branch.name}"
+    
+
+class OptionalFeeItem(models.Model):
+    """Global optional fee items that can be added to structures or students."""
+    
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    default_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    is_active = models.BooleanField(default=True)
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='optional_fee_items'
+    )
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_optional_fee_items'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_optional_fee_items'
+        ordering = ['name']
+        unique_together = ['branch', 'name']
+    
+    def __str__(self):
+        return self.name
+
+
+class FeeStructure(models.Model):
+    """Fee structure for a specific academic year, curriculum, and grade."""
+    
+    name = models.CharField(max_length=255, help_text="e.g., 2025 CBC GRADE 9")
+    academic_year = models.ForeignKey(
+        'academics.AcademicYear',
+        on_delete=models.CASCADE,
+        related_name='fee_structures'
+    )
+    curriculum = models.ForeignKey(
+        'academics.Curriculum',
+        on_delete=models.CASCADE,
+        related_name='fee_structures'
+    )
+    
+    # FIXED: Changed 'Classroom' to 'Class'
+    classes = models.ManyToManyField(
+        'academics.Class',  # Changed from 'Classroom'
+        related_name='fee_structures',
+        blank=True
+    )
+    
+    # Optional fees at structure level (applies to all students in this structure)
+    optional_fees = models.ManyToManyField(
+        'OptionalFeeItem',
+        through='FeeStructureOptionalItem',
+        related_name='fee_structures',
+        blank=True
+    )
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='fee_structures'
+    )
+    
+    is_active = models.BooleanField(default=True)
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_fee_structures'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_fee_structures'
+        ordering = ['-academic_year__start_date', 'name']
+        unique_together = ['branch', 'academic_year', 'curriculum', 'name']
+    
+    def __str__(self):
+        return f"{self.name} - {self.academic_year}"
+    
+    def get_total_mandatory_fees(self):
+        """Calculate total mandatory fees across all terms."""
+        total = 0
+        for session in self.sessions.all():
+            for item in session.fee_items.filter(is_optional=False):
+                total += item.amount
+        return total
+    
+    def get_classes_count(self):
+        """Get number of classes using this structure."""
+        return self.classes.count()
+    
+    def get_students_count(self):
+        """Get total number of students in all classes."""
+        return sum(cls.students.filter(status='active').count() for cls in self.classes.all())
+
+
+class AcademicSession(models.Model):
+    """Terms/Sessions within a fee structure (Term 1, Term 2, Term 3)."""
+    
+    fee_structure = models.ForeignKey(
+        'FeeStructure',
+        on_delete=models.CASCADE,
+        related_name='sessions'
+    )
+    
+    name = models.CharField(max_length=100, help_text="e.g., Term 1")
+    start_date = models.DateField()
+    end_date = models.DateField()
+    order = models.PositiveIntegerField(default=1)
+    
+    is_active = models.BooleanField(default=True)
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_academic_sessions'
+        ordering = ['fee_structure', 'order']
+        unique_together = ['fee_structure', 'name']
+    
+    def __str__(self):
+        return f"{self.fee_structure.name} - {self.name}"
+    
+    def clean(self):
+        """Validate dates."""
+        if self.start_date and self.end_date and self.start_date >= self.end_date:
+            raise ValidationError('Start date must be before end date.')
+    
+    def get_mandatory_total(self):
+        """Get total mandatory fees for this session."""
+        return sum(
+            item.amount for item in self.fee_items.filter(is_optional=False)
+        )
+
+
+class FeeItem(models.Model):
+    """Individual fee items within a session (Tuition, Transport, etc)."""
+    
+    session = models.ForeignKey(
+        'AcademicSession',
+        on_delete=models.CASCADE,
+        related_name='fee_items'
+    )
+    
+    name = models.CharField(max_length=255, help_text="e.g., Tuition Fee")
+    description = models.TextField(blank=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    
+    is_optional = models.BooleanField(
+        default=False,
+        help_text="If True, this fee is optional for students"
+    )
+    
+    # For ordering display
+    order = models.PositiveIntegerField(default=1)
+    
+    # Link to optional fee item if this is based on one
+    optional_fee_item = models.ForeignKey(
+        'OptionalFeeItem',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='fee_items'
+    )
+    
+    # Account to credit when this fee is paid
+    income_account = models.ForeignKey(
+        'Account',
+        on_delete=models.PROTECT,
+        related_name='fee_items',
+        null=True,
+        blank=True,
+        help_text="Income account to credit when this fee is paid"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_fee_items'
+        ordering = ['session', 'order', 'name']
+        unique_together = ['session', 'name']
+    
+    def __str__(self):
+        return f"{self.session.name} - {self.name} ({self.amount})"
+
+
+class FeeStructureOptionalItem(models.Model):
+    """Through model for optional fees at structure level."""
+    
+    fee_structure = models.ForeignKey(
+        'FeeStructure',
+        on_delete=models.CASCADE,
+        related_name='structure_optional_items'
+    )
+    optional_fee_item = models.ForeignKey(
+        'OptionalFeeItem',
+        on_delete=models.CASCADE,
+        related_name='structure_optional_items'
+    )
+    
+    amount = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        help_text="Override default amount if needed"
+    )
+    
+    # Which session this optional fee applies to
+    session = models.ForeignKey(
+        'AcademicSession',
+        on_delete=models.CASCADE,
+        related_name='structure_optional_items',
+        null=True,
+        blank=True,
+        help_text="If specified, applies only to this session"
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'finance_fee_structure_optional_items'
+        unique_together = ['fee_structure', 'optional_fee_item', 'session']
+    
+    def __str__(self):
+        return f"{self.fee_structure.name} - {self.optional_fee_item.name}"
+
+
+class StudentOptionalFee(models.Model):
+    """Optional fees assigned to individual students."""
+    
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.CASCADE,
+        related_name='optional_fees'
+    )
+    optional_fee_item = models.ForeignKey(
+        'OptionalFeeItem',
+        on_delete=models.CASCADE,
+        related_name='student_optional_fees'
+    )
+    
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    
+    # Which academic year/session this applies to
+    academic_year = models.ForeignKey(
+        'academics.AcademicYear',
+        on_delete=models.CASCADE,
+        related_name='student_optional_fees'
+    )
+    session = models.ForeignKey(
+        'AcademicSession',
+        on_delete=models.CASCADE,
+        related_name='student_optional_fees',
+        null=True,
+        blank=True
+    )
+    
+    is_active = models.BooleanField(default=True)
+    
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_student_optional_fees'
+    )
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'finance_student_optional_fees'
+        unique_together = ['student', 'optional_fee_item', 'academic_year', 'session']
+    
+    def __str__(self):
+        return f"{self.student.full_name} - {self.optional_fee_item.name}"

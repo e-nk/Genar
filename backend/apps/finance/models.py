@@ -55,6 +55,7 @@ class PaymentMethod(models.Model):
     
     def __str__(self):
         return f"{self.name} ({self.get_method_type_display()})"
+  
 
 
 class AccountCategory(models.Model):
@@ -70,8 +71,45 @@ class AccountCategory(models.Model):
     
     def __str__(self):
         return self.name
+    
+class AccountType(models.Model):
+    """Dynamic account subtypes that can be managed from UI."""
+    
+    TYPE_CATEGORIES = [
+        ('asset', 'Asset'),
+        ('liability', 'Liability'),
+        ('equity', 'Equity'),
+        ('income', 'Income'),
+        ('expense', 'Expense'),
+    ]
+    
+    category = models.CharField(max_length=20, choices=TYPE_CATEGORIES)
+    code = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+    is_system = models.BooleanField(default=False)
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='account_types',
+        null=True,
+        blank=True
+    )
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_account_types'
+        ordering = ['category', 'name']
+        unique_together = ['branch', 'code']
+    
+    def __str__(self):
+        return f"{self.name} ({self.get_category_display()})"
 
-
+    
 class Account(models.Model):
     """Chart of Accounts model with hierarchical structure."""
     
@@ -81,43 +119,6 @@ class Account(models.Model):
         ('equity', 'Equity'),
         ('income', 'Income'),
         ('expense', 'Expense'),
-    ]
-    
-    # Asset subtypes (more granular)
-    ASSET_SUBTYPES = [
-        ('bank', 'Bank'),
-        ('cash', 'Cash'),
-        ('current_asset', 'Current Asset'),
-        ('non_current_asset', 'Non Current Asset'),
-        ('receivable', 'Receivable'),
-        ('inventory', 'Inventory'),
-        ('contra_asset', 'Contra Asset'),
-    ]
-    
-    # Liability subtypes
-    LIABILITY_SUBTYPES = [
-        ('current_liability', 'Current Liability'),
-        ('non_current_liability', 'Non Current Liability'),
-        ('payable', 'Payable'),
-        ('control', 'Control'),
-        ('reconciliation', 'Reconciliation'),
-    ]
-    
-    # Income subtypes
-    INCOME_SUBTYPES = [
-        ('operating_revenue', 'Operating Revenue'),
-        ('non_operating_revenue', 'Non Operating Revenue'),
-    ]
-    
-    # Expense subtypes
-    EXPENSE_SUBTYPES = [
-        ('operating_expense', 'Operating Expense'),
-        ('non_operating_expense', 'Non Operating Expense'),
-    ]
-    
-    # Equity subtypes
-    EQUITY_SUBTYPES = [
-        ('equity', 'Equity'),
     ]
     
     branch = models.ForeignKey(
@@ -138,12 +139,21 @@ class Account(models.Model):
         related_name='sub_accounts'
     )
     
-    # Subtypes based on account type
-    asset_subtype = models.CharField(max_length=30, choices=ASSET_SUBTYPES, null=True, blank=True)
-    liability_subtype = models.CharField(max_length=30, choices=LIABILITY_SUBTYPES, null=True, blank=True)
-    income_subtype = models.CharField(max_length=30, choices=INCOME_SUBTYPES, null=True, blank=True)
-    expense_subtype = models.CharField(max_length=30, choices=EXPENSE_SUBTYPES, null=True, blank=True)
-    equity_subtype = models.CharField(max_length=30, choices=EQUITY_SUBTYPES, null=True, blank=True)
+    # NEW: Use AccountType instead of hardcoded choices
+    account_subtype = models.ForeignKey(
+        'AccountType',
+        on_delete=models.PROTECT,
+        related_name='accounts',
+        null=True,
+        blank=True
+    )
+    
+    # KEEP OLD FIELDS for backward compatibility (will migrate data later)
+    asset_subtype = models.CharField(max_length=30, null=True, blank=True)
+    liability_subtype = models.CharField(max_length=30, null=True, blank=True)
+    income_subtype = models.CharField(max_length=30, null=True, blank=True)
+    expense_subtype = models.CharField(max_length=30, null=True, blank=True)
+    equity_subtype = models.CharField(max_length=30, null=True, blank=True)
     
     category = models.ForeignKey(
         'AccountCategory',
@@ -182,17 +192,21 @@ class Account(models.Model):
         return f"{self.code} - {self.name}"
     
     def get_subtype_display(self):
-        """Get display name for the subtype based on account type."""
+        """Get display name for the subtype."""
+        if self.account_subtype:
+            return self.account_subtype.name
+        
+        # Fallback to old fields for backward compatibility
         if self.account_type == 'asset' and self.asset_subtype:
-            return dict(self.ASSET_SUBTYPES).get(self.asset_subtype)
+            return self.asset_subtype.replace('_', ' ').title()
         elif self.account_type == 'liability' and self.liability_subtype:
-            return dict(self.LIABILITY_SUBTYPES).get(self.liability_subtype)
+            return self.liability_subtype.replace('_', ' ').title()
         elif self.account_type == 'income' and self.income_subtype:
-            return dict(self.INCOME_SUBTYPES).get(self.income_subtype)
+            return self.income_subtype.replace('_', ' ').title()
         elif self.account_type == 'expense' and self.expense_subtype:
-            return dict(self.EXPENSE_SUBTYPES).get(self.expense_subtype)
+            return self.expense_subtype.replace('_', ' ').title()
         elif self.account_type == 'equity' and self.equity_subtype:
-            return dict(self.EQUITY_SUBTYPES).get(self.equity_subtype)
+            return self.equity_subtype.replace('_', ' ').title()
         return None
     
     def get_full_path(self):
@@ -209,16 +223,6 @@ class Account(models.Model):
         """Validate account data."""
         from django.core.exceptions import ValidationError
         
-        # Ensure correct subtype is set for account type
-        if self.account_type == 'asset' and not self.asset_subtype:
-            raise ValidationError('Asset subtype is required for asset accounts.')
-        elif self.account_type == 'liability' and not self.liability_subtype:
-            raise ValidationError('Liability subtype is required for liability accounts.')
-        elif self.account_type == 'income' and not self.income_subtype:
-            raise ValidationError('Income subtype is required for income accounts.')
-        elif self.account_type == 'expense' and not self.expense_subtype:
-            raise ValidationError('Expense subtype is required for expense accounts.')
-        
         # Prevent circular parent relationships
         if self.parent:
             parent = self.parent
@@ -230,7 +234,6 @@ class Account(models.Model):
         # Ensure parent has same account type
         if self.parent and self.parent.account_type != self.account_type:
             raise ValidationError('Sub-account must have the same account type as parent.')
-
 
 class BranchFinanceSettings(models.Model):
     """Financial settings per branch."""

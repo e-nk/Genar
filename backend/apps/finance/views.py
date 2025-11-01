@@ -9,14 +9,16 @@ from .models import (
     PaymentMethod,
     AccountCategory,
     Account,
-    BranchFinanceSettings
+    BranchFinanceSettings,
+    AccountType
 )
 from .serializers import (
     CurrencySerializer,
     PaymentMethodSerializer,
     AccountCategorySerializer,
     AccountSerializer,
-    BranchFinanceSettingsSerializer
+    BranchFinanceSettingsSerializer,
+    AccountTypeSerializer,
 )
 
 
@@ -98,6 +100,55 @@ class AccountCategoryViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         """Set branch when creating category."""
         serializer.save(branch=self.request.active_branch)
+        
+class AccountTypeViewSet(viewsets.ModelViewSet):
+    """ViewSet for AccountType operations."""
+    
+    serializer_class = AccountTypeSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get account types for current branch."""
+        if not hasattr(self.request, 'active_branch'):
+            return AccountType.objects.none()
+        
+        queryset = AccountType.objects.filter(
+            Q(branch=self.request.active_branch) | Q(branch__isnull=True)
+        ).prefetch_related('accounts').order_by('category', 'name')
+        
+        # Filter by category
+        category = self.request.query_params.get('category')
+        if category:
+            queryset = queryset.filter(category=category)
+        
+        # Filter by status
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Set branch when creating account type."""
+        serializer.save(branch=self.request.active_branch)
+    
+    def destroy(self, request, *args, **kwargs):
+        """Prevent deletion of system account types and types with accounts."""
+        instance = self.get_object()
+        
+        if instance.is_system:
+            return Response(
+                {'error': 'Cannot delete system account types.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        if instance.accounts.exists():
+            return Response(
+                {'error': f'Cannot delete account type with {instance.accounts.count()} accounts.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        return super().destroy(request, *args, **kwargs)
 
 
 class AccountViewSet(viewsets.ModelViewSet):

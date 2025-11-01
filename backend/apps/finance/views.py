@@ -201,13 +201,13 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         """Filter settings by current branch"""
-        branch = getattr(self.request, 'branch', None)
+        active_branch = getattr(self.request, 'active_branch', None)
         
-        if not branch:
+        if not active_branch:
             return BranchFinanceSettings.objects.none()
             
         return BranchFinanceSettings.objects.filter(
-            branch=branch
+            branch=active_branch
         ).select_related('currency', 'branch')
     
     def list(self, request, *args, **kwargs):
@@ -232,16 +232,16 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
         Create initial finance settings for the branch.
         Only allowed if settings don't exist yet.
         """
-        branch = getattr(request, 'branch', None)
+        active_branch = getattr(request, 'active_branch', None)
         
-        if not branch:
+        if not active_branch:
             return Response(
                 {'error': 'No branch context available'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
         # Check if settings already exist
-        if BranchFinanceSettings.objects.filter(branch=branch).exists():
+        if BranchFinanceSettings.objects.filter(branch=active_branch).exists():
             return Response(
                 {'error': 'Finance settings already exist for this branch'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -252,9 +252,9 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
         serializer.is_valid(raise_exception=True)
         
         # Set the branch from context
-        serializer.save(branch=branch)
+        serializer.save(branch=active_branch)
         
-        logger.info(f"Finance settings created for branch {branch.name} by user {request.user.email}")
+        logger.info(f"Finance settings created for branch {active_branch.name} by user {request.user.email}")
         
         headers = self.get_success_headers(serializer.data)
         return Response(

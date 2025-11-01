@@ -30,7 +30,7 @@ class PaymentMethodSerializer(serializers.ModelSerializer):
             'is_active', 'requires_reference', 'is_system',
             'branch', 'branch_name', 'created_at'
         ]
-        read_only_fields = ['id', 'is_system', 'created_at']
+        read_only_fields = ['id', 'branch', 'is_system', 'created_at']  # Added 'branch'
     
     def validate(self, data):
         """Prevent deletion of system payment methods."""
@@ -54,7 +54,7 @@ class AccountCategorySerializer(serializers.ModelSerializer):
             'id', 'name', 'description', 'branch', 'branch_name',
             'accounts_count', 'created_at'
         ]
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'branch', 'created_at']
 
 
 class AccountSerializer(serializers.ModelSerializer):
@@ -70,16 +70,15 @@ class AccountSerializer(serializers.ModelSerializer):
         model = Account
         fields = [
             'id', 'code', 'name', 'account_type', 'account_type_display',
-            'asset_subtype', 'liability_subtype', 'income_subtype', 
-            'expense_subtype', 'equity_subtype', 'subtype_display',
-            'category', 'category_name', 'description', 'balance',
-            'is_active', 'is_system', 'branch', 'branch_name',
-            'created_by', 'created_by_name', 'created_at', 'updated_at'
+            'asset_subtype', 'liability_subtype', 'income_subtype', 'expense_subtype', 'equity_subtype',
+            'subtype_display', 'category', 'category_name', 'description', 'balance',
+            'is_active', 'is_system', 'branch', 'branch_name', 'created_by', 'created_by_name',
+            'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'balance', 'is_system', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'balance', 'is_system', 'created_by', 'created_at', 'updated_at']  # Added 'branch'
     
     def get_subtype_display(self, obj):
-        """Get human-readable subtype."""
+        """Get display name for subtype."""
         return obj.get_subtype_display()
     
     def get_created_by_name(self, obj):

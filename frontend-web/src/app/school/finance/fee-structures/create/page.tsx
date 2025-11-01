@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService } from '@/lib/financeService';
-import { api } from '@/lib/api';  // Changed this line
+import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
 
 interface AcademicYear {
@@ -13,6 +13,7 @@ interface AcademicYear {
   name: string;
   start_date: string;
   end_date: string;
+  is_current: boolean;
 }
 
 interface Curriculum {
@@ -47,7 +48,6 @@ export default function CreateFeeStructurePage() {
 
   const [formData, setFormData] = useState({
     name: '',
-    academic_year: '',
     curriculum: '',
     classes: [] as number[],
     is_active: true,
@@ -77,7 +77,6 @@ export default function CreateFeeStructurePage() {
   const fetchInitialData = async () => {
     try {
       setLoading(true);
-      // Changed to use api.get directly like in other pages
       const [yearsData, curriculaData, classesData] = await Promise.all([
         api.get<{ academic_years: AcademicYear[] }>('/api/school/academics/academic-years'),
         api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula'),
@@ -136,7 +135,7 @@ export default function CreateFeeStructurePage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.name.trim() || !formData.academic_year || !formData.curriculum) {
+    if (!formData.name.trim() || !formData.curriculum) {
       toast.error('Please fill in all required fields');
       return;
     }
@@ -161,10 +160,18 @@ export default function CreateFeeStructurePage() {
     try {
       setSubmitting(true);
 
+      // Get the first academic year (or we can make this optional in backend)
+      const defaultAcademicYear = academicYears.find(y => y.is_current) || academicYears[0];
+
+      if (!defaultAcademicYear) {
+        toast.error('No academic year found. Please create an academic year first.');
+        return;
+      }
+
       // Create fee structure
       const structure = await financeService.createFeeStructure({
         name: formData.name,
-        academic_year: parseInt(formData.academic_year),
+        academic_year: defaultAcademicYear.id,
         curriculum: parseInt(formData.curriculum),
         classes: formData.classes,
         is_active: formData.is_active,
@@ -219,26 +226,7 @@ export default function CreateFeeStructurePage() {
           {/* Basic Information */}
           <div>
             <h2 className="text-sm font-semibold text-gray-900 mb-3">Basic Information</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Academic Year *
-                </label>
-                <select
-                  value={formData.academic_year}
-                  onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select academic year</option>
-                  {academicYears.map((year) => (
-                    <option key={year.id} value={year.id}>
-                      {year.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+            <div className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
                   Name *
@@ -248,29 +236,33 @@ export default function CreateFeeStructurePage() {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  placeholder="e.g., 2025 CBC GRADE 9"
+                  placeholder="e.g., 2025 2025 GRADE 9, 2025 2025 A-LEVEL, 2025 2025 YEAR 11"
                   required
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  Example: 2025 2025 CBC GRADE 9, 2024 2025 8-4-4 FORM 1
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Curriculum *
+                </label>
+                <select
+                  value={formData.curriculum}
+                  onChange={(e) => setFormData({ ...formData, curriculum: e.target.value, classes: [] })}
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                  required
+                >
+                  <option value="">Select curriculum</option>
+                  {curricula.map((curriculum) => (
+                    <option key={curriculum.id} value={curriculum.id}>
+                      {curriculum.name} ({curriculum.code})
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
-          </div>
-
-          {/* Curriculum Selection */}
-          <div>
-            <h2 className="text-sm font-semibold text-gray-900 mb-3">Curriculum *</h2>
-            <select
-              value={formData.curriculum}
-              onChange={(e) => setFormData({ ...formData, curriculum: e.target.value, classes: [] })}
-              className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-              required
-            >
-              <option value="">Select curriculum</option>
-              {curricula.map((curriculum) => (
-                <option key={curriculum.id} value={curriculum.id}>
-                  {curriculum.name} ({curriculum.code})
-                </option>
-              ))}
-            </select>
           </div>
 
           {/* Classes Selection */}

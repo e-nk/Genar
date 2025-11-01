@@ -191,7 +191,7 @@ class AccountViewSet(viewsets.ModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
-class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadOnlyModelViewSet
+class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
     """
     ViewSet for managing branch finance settings.
     Supports both read and write operations for initial setup.
@@ -201,14 +201,13 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadO
     
     def get_queryset(self):
         """Filter settings by current branch"""
-        user = self.request.user
-        branch_id = self.request.session.get('branch_id') or cache.get(f'user_{user.id}_branch')
+        branch = getattr(self.request, 'branch', None)
         
-        if not branch_id:
+        if not branch:
             return BranchFinanceSettings.objects.none()
             
         return BranchFinanceSettings.objects.filter(
-            branch_id=branch_id
+            branch=branch
         ).select_related('currency', 'branch')
     
     def list(self, request, *args, **kwargs):
@@ -233,17 +232,16 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadO
         Create initial finance settings for the branch.
         Only allowed if settings don't exist yet.
         """
-        user = request.user
-        branch_id = request.session.get('branch_id') or cache.get(f'user_{user.id}_branch')
+        branch = getattr(request, 'branch', None)
         
-        if not branch_id:
+        if not branch:
             return Response(
                 {'error': 'No branch context available'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
         # Check if settings already exist
-        if BranchFinanceSettings.objects.filter(branch_id=branch_id).exists():
+        if BranchFinanceSettings.objects.filter(branch=branch).exists():
             return Response(
                 {'error': 'Finance settings already exist for this branch'},
                 status=status.HTTP_400_BAD_REQUEST
@@ -254,9 +252,9 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadO
         serializer.is_valid(raise_exception=True)
         
         # Set the branch from context
-        serializer.save(branch_id=branch_id)
+        serializer.save(branch=branch)
         
-        logger.info(f"Finance settings created for branch {branch_id} by user {user.email}")
+        logger.info(f"Finance settings created for branch {branch.name} by user {request.user.email}")
         
         headers = self.get_success_headers(serializer.data)
         return Response(
@@ -281,7 +279,7 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):  # Changed from ReadO
         serializer.is_valid(raise_exception=True)
         self.perform_update(serializer)
         
-        logger.info(f"Finance settings updated for branch {instance.branch_id} by user {request.user.email}")
+        logger.info(f"Finance settings updated for branch {instance.branch.name} by user {request.user.email}")
         
         return Response(serializer.data)
     

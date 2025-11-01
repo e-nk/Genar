@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Plus, Search, Eye, EyeOff, Edit2, Trash2, MoreVertical } from 'lucide-react';
 import { toast } from 'sonner';
-import { financeService, Account, AccountCategory } from '@/lib/financeService';
+import { financeService, Account, AccountCategory, AccountType } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
 import SearchableSelect from '@/components/SearchableSelect';
 
@@ -15,6 +15,7 @@ export default function ChartOfAccountsPage() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [parentAccounts, setParentAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<AccountCategory[]>([]);
+	const [accountTypes, setAccountTypes] = useState<AccountType[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [showModal, setShowModal] = useState(false);
@@ -34,6 +35,24 @@ export default function ChartOfAccountsPage() {
   useEffect(() => {
     fetchCategories();
   }, []);
+
+	useEffect(() => {
+		if (showModal) {
+			fetchAccountTypes();
+		}
+	}, [showModal, formData.account_type]);
+
+	const fetchAccountTypes = async () => {
+		try {
+			const data = await financeService.getAccountTypes({
+				category: formData.account_type,
+				is_active: true,
+			});
+			setAccountTypes(data);
+		} catch (error) {
+			console.error('Failed to load account types');
+		}
+	};
 
   useEffect(() => {
     fetchAccounts();
@@ -96,81 +115,63 @@ export default function ChartOfAccountsPage() {
   };
 
   const handleEdit = (account: Account) => {
-    setEditingAccount(account);
-    
-    let subtype = '';
-    if (account.account_type === 'asset') subtype = account.asset_subtype || '';
-    else if (account.account_type === 'liability') subtype = account.liability_subtype || '';
-    else if (account.account_type === 'income') subtype = account.income_subtype || '';
-    else if (account.account_type === 'expense') subtype = account.expense_subtype || '';
-    else if (account.account_type === 'equity') subtype = account.equity_subtype || '';
-
-    setFormData({
-      code: account.code,
-      name: account.name,
-      account_type: account.account_type,
-      parent: account.parent?.toString() || '',
-      subtype: subtype,
-      category: account.category?.toString() || '',
-      description: account.description,
-      is_active: account.is_active,
-    });
-    fetchParentAccounts(account.account_type);
-    setShowModal(true);
-  };
+		setEditingAccount(account);
+		
+		setFormData({
+			code: account.code,
+			name: account.name,
+			account_type: account.account_type,
+			parent: account.parent?.toString() || '',
+			subtype: account.account_subtype?.toString() || '',  // Use new field
+			category: account.category?.toString() || '',
+			description: account.description,
+			is_active: account.is_active,
+		});
+		fetchParentAccounts(account.account_type);
+		setShowModal(true);
+	};
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+		e.preventDefault();
 
-    if (!formData.code.trim() || !formData.name.trim()) {
-      toast.error('Code and name are required');
-      return;
-    }
+		if (!formData.code.trim() || !formData.name.trim()) {
+			toast.error('Code and name are required');
+			return;
+		}
 
-    if (!formData.subtype) {
-      toast.error('Account subtype is required');
-      return;
-    }
+		if (!formData.subtype) {
+			toast.error('Account type is required');
+			return;
+		}
 
-    const submitData: any = {
-      code: formData.code,
-      name: formData.name,
-      account_type: formData.account_type,
-      parent: formData.parent ? parseInt(formData.parent) : null,
-      category: formData.category ? parseInt(formData.category) : null,
-      description: formData.description,
-      is_active: formData.is_active,
-    };
+		const submitData: any = {
+			code: formData.code,
+			name: formData.name,
+			account_type: formData.account_type,
+			account_subtype: parseInt(formData.subtype),  // Send as ID
+			parent: formData.parent ? parseInt(formData.parent) : null,
+			category: formData.category ? parseInt(formData.category) : null,
+			description: formData.description,
+			is_active: formData.is_active,
+		};
 
-    if (formData.account_type === 'asset') {
-      submitData.asset_subtype = formData.subtype;
-    } else if (formData.account_type === 'liability') {
-      submitData.liability_subtype = formData.subtype;
-    } else if (formData.account_type === 'income') {
-      submitData.income_subtype = formData.subtype;
-    } else if (formData.account_type === 'expense') {
-      submitData.expense_subtype = formData.subtype;
-    } else if (formData.account_type === 'equity') {
-      submitData.equity_subtype = formData.subtype;
-    }
-
-    try {
-      setSubmitting(true);
-      if (editingAccount) {
-        await financeService.updateAccount(editingAccount.id, submitData);
-        toast.success('Account updated successfully');
-      } else {
-        await financeService.createAccount(submitData);
-        toast.success('Account created successfully');
-      }
-      setShowModal(false);
-      fetchAccounts();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to save account');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+		try {
+			setSubmitting(true);
+			if (editingAccount) {
+				await financeService.updateAccount(editingAccount.id, submitData);
+				toast.success('Account updated successfully');
+			} else {
+				await financeService.createAccount(submitData);
+				toast.success('Account created successfully');
+			}
+			setShowModal(false);
+			fetchAccounts();
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to save account');
+		} finally {
+			setSubmitting(false);
+		}
+	};
 
   const handleDelete = async (account: Account) => {
     if (account.is_system) {
@@ -203,19 +204,6 @@ export default function ChartOfAccountsPage() {
     { key: 'liability' as TabType, label: 'Liabilities' },
     { key: 'equity' as TabType, label: 'Equity' },
   ];
-
-  const getSubtypeChoices = () => {
-    if (!accounts.length) return [];
-    const sampleAccount = accounts[0];
-    
-    if (formData.account_type === 'asset') return sampleAccount.asset_subtype_choices;
-    if (formData.account_type === 'liability') return sampleAccount.liability_subtype_choices;
-    if (formData.account_type === 'income') return sampleAccount.income_subtype_choices;
-    if (formData.account_type === 'expense') return sampleAccount.expense_subtype_choices;
-    if (formData.account_type === 'equity') return sampleAccount.equity_subtype_choices;
-    
-    return [];
-  };
 
   if (loading && accounts.length === 0) {
     return (
@@ -453,15 +441,24 @@ export default function ChartOfAccountsPage() {
 								<label className="block text-xs font-medium text-gray-700 mb-1">
 									Account Type *
 								</label>
-								<SearchableSelect
-									options={getSubtypeChoices().map((choice) => ({
-										value: choice.value,
-										label: choice.label,
-									}))}
+								<select
 									value={formData.subtype}
-									onChange={(value) => setFormData({ ...formData, subtype: value.toString() })}
-									placeholder="Search..."
-								/>
+									onChange={(e) => setFormData({ ...formData, subtype: e.target.value })}
+									className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+									required
+								>
+									<option value="">Select account type</option>
+									{accountTypes.map((type) => (
+										<option key={type.id} value={type.id}>
+											{type.name}
+										</option>
+									))}
+								</select>
+								{accountTypes.length === 0 && (
+									<p className="text-xs text-red-600 mt-1">
+										No account types found. Please create account types first.
+									</p>
+								)}
 							</div>
 
               <div>

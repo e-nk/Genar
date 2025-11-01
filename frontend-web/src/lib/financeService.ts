@@ -49,17 +49,30 @@ export interface AccountCategory {
   created_at: string;
 }
 
+export interface AccountType {
+  id: number;
+  category: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
+  category_display: string;
+  code: string;
+  name: string;
+  description: string;
+  is_active: boolean;
+  is_system: boolean;
+  branch?: number;
+  branch_name?: string;
+  accounts_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Account {
   id: number;
   code: string;
   name: string;
   account_type: 'asset' | 'liability' | 'equity' | 'income' | 'expense';
   account_type_display: string;
-  asset_subtype?: string;
-  liability_subtype?: string;
-  income_subtype?: string;
-  expense_subtype?: string;
-  equity_subtype?: string;
+  account_subtype?: number;  
+  account_subtype_name?: string;
   subtype_display?: string;
   parent?: number;
   parent_name?: string;
@@ -78,11 +91,18 @@ export interface Account {
   created_by_name?: string;
   created_at: string;
   updated_at: string;
-  asset_subtype_choices: { value: string; label: string }[];
-  liability_subtype_choices: { value: string; label: string }[];
-  income_subtype_choices: { value: string; label: string }[];
-  expense_subtype_choices: { value: string; label: string }[];
-  equity_subtype_choices: { value: string; label: string }[];
+  available_subtypes: { value: number; label: string }[];
+
+  asset_subtype?: string;
+  liability_subtype?: string;
+  income_subtype?: string;
+  expense_subtype?: string;
+  equity_subtype?: string;
+  asset_subtype_choices?: { value: string; label: string }[];
+  liability_subtype_choices?: { value: string; label: string }[];
+  income_subtype_choices?: { value: string; label: string }[];
+  expense_subtype_choices?: { value: string; label: string }[];
+  equity_subtype_choices?: { value: string; label: string }[];
 }
 
 
@@ -164,6 +184,31 @@ export const financeService = {
     return api.delete(`/api/school/finance/account-categories/${id}/`);
   },
 
+	// Account Types
+  getAccountTypes: async (params?: {
+    category?: string;
+    is_active?: boolean;
+  }): Promise<AccountType[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.category) queryParams.append('category', params.category);
+    if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/account-types/${query ? `?${query}` : ''}`);
+  },
+
+  createAccountType: async (data: Partial<AccountType>): Promise<AccountType> => {
+    return api.post('/api/school/finance/account-types/', data);
+  },
+
+  updateAccountType: async (id: number, data: Partial<AccountType>): Promise<AccountType> => {
+    return api.patch(`/api/school/finance/account-types/${id}/`, data);
+  },
+
+  deleteAccountType: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/account-types/${id}/`);
+  },
+	
  // Accounts (Chart of Accounts)
   getAccounts: async (params?: {
 			account_type?: string;

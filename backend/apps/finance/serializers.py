@@ -167,4 +167,4 @@ class BranchFinanceSettingsSerializer(serializers.ModelSerializer):
             'default_cash_account', 'default_cash_account_name',
             'invoice_prefix', 'receipt_prefix', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'created_at', 'updated_at']  

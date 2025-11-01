@@ -114,7 +114,9 @@ class AccountViewSet(viewsets.ModelViewSet):
         queryset = Account.objects.filter(
             branch=self.request.active_branch
         ).select_related(
-            'category', 'branch', 'created_by'
+            'category', 'branch', 'created_by', 'parent'
+        ).prefetch_related(
+            'sub_accounts'
         ).order_by('code')
         
         # Filter by account type
@@ -131,6 +133,11 @@ class AccountViewSet(viewsets.ModelViewSet):
         is_active = self.request.query_params.get('is_active')
         if is_active is not None:
             queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        
+        # Filter by parent (top-level accounts only)
+        show_parent_only = self.request.query_params.get('parent_only')
+        if show_parent_only == 'true':
+            queryset = queryset.filter(parent__isnull=True)
         
         # Search
         search = self.request.query_params.get('search')
@@ -185,14 +192,72 @@ class AccountViewSet(viewsets.ModelViewSet):
         
         return Response(grouped)
     
+    @action(detail=False, methods=['get'])
+    def parent_accounts(self, request):
+        """Get all accounts that can be parents (filtered by account type if provided)."""
+        account_type = request.query_params.get('account_type')
+        
+        queryset = Account.objects.filter(
+            branch=request.active_branch,
+            is_active=True
+        ).select_related('parent').order_by('code')
+        
+        if account_type:
+            queryset = queryset.filter(account_type=account_type)
+        
+        serializer = self.get_serializer(queryset, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['get'])
+    def sub_accounts(self, request, pk=None):
+        """Get all sub-accounts of a specific account."""
+        account = self.get_object()
+        sub_accounts = account.sub_accounts.all().select_related('parent', 'category', 'created_by')
+        serializer = self.get_serializer(sub_accounts, many=True)
+        return Response(serializer.data)
+    
+    @action(detail=True, methods=['get'])
+    def transactions(self, request, pk=None):
+        """Get transactions for a specific account (placeholder for future implementation)."""
+        account = self.get_object()
+        # TODO: Implement transactions retrieval when transaction model is ready
+        return Response({
+            'account': self.get_serializer(account).data,
+            'transactions': [],
+            'message': 'Transaction feature coming soon'
+        })
+    
+    @action(detail=True, methods=['get'])
+    def statement(self, request, pk=None):
+        """Get statement for a specific account (placeholder for future implementation)."""
+        account = self.get_object()
+        # TODO: Implement statement generation when transaction model is ready
+        return Response({
+            'account': self.get_serializer(account).data,
+            'statement': {
+                'opening_balance': account.balance,
+                'closing_balance': account.balance,
+                'transactions': []
+            },
+            'message': 'Statement feature coming soon'
+        })
+    
     def destroy(self, request, *args, **kwargs):
-        """Prevent deletion of system accounts."""
+        """Prevent deletion of system accounts and accounts with sub-accounts."""
         instance = self.get_object()
+        
         if instance.is_system:
             return Response(
                 {'error': 'Cannot delete system accounts.'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+        
+        if instance.sub_accounts.exists():
+            return Response(
+                {'error': f'Cannot delete account with {instance.get_children_count()} sub-accounts. Delete or move sub-accounts first.'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
         return super().destroy(request, *args, **kwargs)
 
 

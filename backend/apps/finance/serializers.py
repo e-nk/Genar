@@ -58,24 +58,38 @@ class AccountCategorySerializer(serializers.ModelSerializer):
 
 
 class AccountSerializer(serializers.ModelSerializer):
-    """Serializer for Account model."""
+    """Serializer for Account model with hierarchical support."""
     
     account_type_display = serializers.CharField(source='get_account_type_display', read_only=True)
     subtype_display = serializers.SerializerMethodField()
     category_name = serializers.CharField(source='category.name', read_only=True, allow_null=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    parent_name = serializers.CharField(source='parent.name', read_only=True, allow_null=True)
+    parent_code = serializers.CharField(source='parent.code', read_only=True, allow_null=True)
+    full_path = serializers.CharField(source='get_full_path', read_only=True)
+    children_count = serializers.IntegerField(source='get_children_count', read_only=True)
+    
+    # Available subtypes based on account type
+    asset_subtype_choices = serializers.SerializerMethodField()
+    liability_subtype_choices = serializers.SerializerMethodField()
+    income_subtype_choices = serializers.SerializerMethodField()
+    expense_subtype_choices = serializers.SerializerMethodField()
+    equity_subtype_choices = serializers.SerializerMethodField()
     
     class Meta:
         model = Account
         fields = [
             'id', 'code', 'name', 'account_type', 'account_type_display',
             'asset_subtype', 'liability_subtype', 'income_subtype', 'expense_subtype', 'equity_subtype',
-            'subtype_display', 'category', 'category_name', 'description', 'balance',
+            'subtype_display', 'parent', 'parent_name', 'parent_code', 'full_path', 'children_count',
+            'category', 'category_name', 'description', 'balance',
             'is_active', 'is_system', 'branch', 'branch_name', 'created_by', 'created_by_name',
-            'created_at', 'updated_at'
+            'created_at', 'updated_at',
+            'asset_subtype_choices', 'liability_subtype_choices', 'income_subtype_choices',
+            'expense_subtype_choices', 'equity_subtype_choices'
         ]
-        read_only_fields = ['id', 'branch', 'balance', 'is_system', 'created_by', 'created_at', 'updated_at']  # Added 'branch'
+        read_only_fields = ['id', 'branch', 'balance', 'is_system', 'created_by', 'created_at', 'updated_at']
     
     def get_subtype_display(self, obj):
         """Get display name for subtype."""
@@ -84,21 +98,38 @@ class AccountSerializer(serializers.ModelSerializer):
     def get_created_by_name(self, obj):
         """Get creator's full name."""
         if obj.created_by:
-            return f"{obj.created_by.first_name} {obj.created_by.last_name}".strip() or obj.created_by.username
-        return None
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return "System"
+    
+    def get_asset_subtype_choices(self, obj):
+        """Get asset subtype choices."""
+        return [{'value': code, 'label': name} for code, name in Account.ASSET_SUBTYPES]
+    
+    def get_liability_subtype_choices(self, obj):
+        """Get liability subtype choices."""
+        return [{'value': code, 'label': name} for code, name in Account.LIABILITY_SUBTYPES]
+    
+    def get_income_subtype_choices(self, obj):
+        """Get income subtype choices."""
+        return [{'value': code, 'label': name} for code, name in Account.INCOME_SUBTYPES]
+    
+    def get_expense_subtype_choices(self, obj):
+        """Get expense subtype choices."""
+        return [{'value': code, 'label': name} for code, name in Account.EXPENSE_SUBTYPES]
+    
+    def get_equity_subtype_choices(self, obj):
+        """Get equity subtype choices."""
+        return [{'value': code, 'label': name} for code, name in Account.EQUITY_SUBTYPES]
     
     def validate_code(self, value):
-        """Ensure code is unique within branch."""
+        """Validate account code uniqueness within branch."""
         request = self.context.get('request')
         if request and hasattr(request, 'active_branch'):
             branch = request.active_branch
             
-            # Check if updating existing account
+            # Check if code already exists (excluding current instance during update)
             if self.instance:
-                if Account.objects.filter(
-                    code=value, 
-                    branch=branch
-                ).exclude(id=self.instance.id).exists():
+                if Account.objects.filter(code=value, branch=branch).exclude(pk=self.instance.pk).exists():
                     raise serializers.ValidationError(
                         f"Account with code '{value}' already exists in this branch."
                     )
@@ -130,6 +161,23 @@ class AccountSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({
                 'expense_subtype': 'Expense subtype is required for expense accounts.'
             })
+        
+        # Validate parent account
+        parent = data.get('parent')
+        if parent:
+            # Ensure parent has same account type
+            if parent.account_type != account_type:
+                raise serializers.ValidationError({
+                    'parent': 'Sub-account must have the same account type as parent.'
+                })
+            
+            # Ensure parent is in same branch
+            request = self.context.get('request')
+            if request and hasattr(request, 'active_branch'):
+                if parent.branch != request.active_branch:
+                    raise serializers.ValidationError({
+                        'parent': 'Parent account must be in the same branch.'
+                    })
         
         # Prevent deletion of system accounts
         if self.instance and self.instance.is_system:

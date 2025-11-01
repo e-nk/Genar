@@ -16,7 +16,12 @@ import {
   UserPlus,
   UserCircle,
   School,
-	FileText
+	FileText,
+	TrendingUp,
+	CreditCard,
+	Folder,
+	Wallet,
+	Receipt
 } from 'lucide-react';
 
 export interface NavItem {
@@ -94,37 +99,67 @@ export const navigationConfig: NavItem[] = [
     ],
   },
   {
-    name: 'Finance',
-    href: '/school/finance',
-    icon: DollarSign,
-    permissions: ['view_finance', 'view_invoice'],
-    children: [
-      {
-        name: 'Fee Structures',
-        href: '/school/finance/fee-structures',
-        icon: FileText,
-        permissions: ['view_fee_structure'],
-      },
-      {
-        name: 'Invoices',
-        href: '/school/finance/invoices',
-        icon: FileText,
-        permissions: ['view_invoice'],
-      },
-      {
-        name: 'Receipts',
-        href: '/school/finance/receipts',
-        icon: FileText,
-        permissions: ['view_receipt'],
-      },
-      {
-        name: 'Reports',
-        href: '/school/finance/reports',
-        icon: FileText,
-        permissions: ['view_finance_reports'],
-      },
-    ],
-  },
+		name: 'Finance',
+		href: '/school/finance',
+		icon: DollarSign,
+		permissions: ['view_finance', 'view_invoice'],
+		children: [
+			{
+				name: 'Dashboard',
+				href: '/school/finance',
+				icon: LayoutDashboard,
+				permissions: ['view_finance'],
+			},
+			{
+				name: 'Fee Structures',
+				href: '/school/finance/fee-structures',
+				icon: FileText,
+				permissions: ['view_fee_structure'],
+			},
+			{
+				name: 'Invoices',
+				href: '/school/finance/invoices',
+				icon: Receipt,
+				permissions: ['view_invoice'],
+			},
+			{
+				name: 'Receipts',
+				href: '/school/finance/receipts',
+				icon: Wallet,
+				permissions: ['view_receipt'],
+			},
+			{
+				name: 'Chart of Accounts',
+				href: '/school/finance/accounts',
+				icon: BookOpen,
+				permissions: ['view_account'],
+			},
+			{
+				name: 'Categories',
+				href: '/school/finance/categories',
+				icon: Folder,
+				permissions: ['view_finance'],
+			},
+			{
+				name: 'Payment Methods',
+				href: '/school/finance/payment-methods',
+				icon: CreditCard,
+				permissions: ['view_finance'],
+			},
+			{
+				name: 'Reports',
+				href: '/school/finance/reports',
+				icon: TrendingUp,
+				permissions: ['view_finance_reports'],
+			},
+			{
+				name: 'Finance Settings',
+				href: '/school/finance/settings',
+				icon: Settings,
+				permissions: ['manage_finance_settings'],
+			},
+		],
+	},
   {
     name: 'Settings',
     href: '/school/settings',

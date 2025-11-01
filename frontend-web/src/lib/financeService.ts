@@ -105,6 +105,102 @@ export interface Account {
   equity_subtype_choices?: { value: string; label: string }[];
 }
 
+export interface OptionalFeeItem {
+  id: number;
+  name: string;
+  description: string;
+  default_amount: string;
+  is_active: boolean;
+  branch: number;
+  branch_name: string;
+  created_by?: number;
+  created_by_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FeeItem {
+  id: number;
+  session: number;
+  session_name: string;
+  name: string;
+  description: string;
+  amount: string;
+  is_optional: boolean;
+  order: number;
+  optional_fee_item?: number;
+  optional_fee_item_name?: string;
+  income_account?: number;
+  income_account_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AcademicSession {
+  id: number;
+  fee_structure: number;
+  fee_structure_name: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  order: number;
+  is_active: boolean;
+  fee_items: FeeItem[];
+  mandatory_total: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FeeStructureOptionalItem {
+  id: number;
+  fee_structure: number;
+  optional_fee_item: number;
+  optional_fee_item_name: string;
+  amount: string;
+  session?: number;
+  session_name?: string;
+  created_at: string;
+}
+
+export interface FeeStructure {
+  id: number;
+  name: string;
+  academic_year: number;
+  academic_year_name: string;
+  curriculum: number;
+  curriculum_name: string;
+  classes: number[];
+  branch: number;
+  branch_name: string;
+  is_active: boolean;
+  created_by?: number;
+  created_by_name?: string;
+  sessions: AcademicSession[];
+  classes_count: number;
+  students_count: number;
+  total_mandatory_fees: string;
+  structure_optional_items: FeeStructureOptionalItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StudentOptionalFee {
+  id: number;
+  student: number;
+  student_name: string;
+  optional_fee_item: number;
+  optional_fee_item_name: string;
+  amount: string;
+  academic_year: number;
+  academic_year_name: string;
+  session?: number;
+  session_name?: string;
+  is_active: boolean;
+  assigned_by?: number;
+  assigned_by_name?: string;
+  assigned_at: string;
+}
+
 
 export const financeService = {
   // Check if finance is set up
@@ -255,5 +351,175 @@ export const financeService = {
 
   deleteAccount: async (id: number): Promise<void> => {
     return api.delete(`/api/school/finance/accounts/${id}/`);
+  },
+
+
+	// Optional Fee Items
+	getOptionalFeeItems: async (params?: {
+    is_active?: boolean;
+    search?: string;
+  }): Promise<OptionalFeeItem[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+    if (params?.search) queryParams.append('search', params.search);
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/optional-fee-items/${query ? `?${query}` : ''}`);
+  },
+
+  createOptionalFeeItem: async (data: Partial<OptionalFeeItem>): Promise<OptionalFeeItem> => {
+    return api.post('/api/school/finance/optional-fee-items/', data);
+  },
+
+  updateOptionalFeeItem: async (id: number, data: Partial<OptionalFeeItem>): Promise<OptionalFeeItem> => {
+    return api.patch(`/api/school/finance/optional-fee-items/${id}/`, data);
+  },
+
+  deleteOptionalFeeItem: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/optional-fee-items/${id}/`);
+  },
+
+  // Fee Structures
+  getFeeStructures: async (params?: {
+    academic_year?: number;
+    curriculum?: number;
+    is_active?: boolean;
+    search?: string;
+  }): Promise<FeeStructure[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.academic_year) queryParams.append('academic_year', params.academic_year.toString());
+    if (params?.curriculum) queryParams.append('curriculum', params.curriculum.toString());
+    if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+    if (params?.search) queryParams.append('search', params.search);
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/fee-structures/${query ? `?${query}` : ''}`);
+  },
+
+  getFeeStructure: async (id: number): Promise<FeeStructure> => {
+    return api.get(`/api/school/finance/fee-structures/${id}/`);
+  },
+
+  createFeeStructure: async (data: Partial<FeeStructure>): Promise<FeeStructure> => {
+    return api.post('/api/school/finance/fee-structures/', data);
+  },
+
+  updateFeeStructure: async (id: number, data: Partial<FeeStructure>): Promise<FeeStructure> => {
+    return api.patch(`/api/school/finance/fee-structures/${id}/`, data);
+  },
+
+  deleteFeeStructure: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/fee-structures/${id}/`);
+  },
+
+  copyFromStructure: async (feeStructureId: number, sourceSessionId: number, targetSessionId: number): Promise<any> => {
+    return api.post(`/api/school/finance/fee-structures/${feeStructureId}/copy_from_structure/`, {
+      source_session_id: sourceSessionId,
+      target_session_id: targetSessionId,
+    });
+  },
+
+  getFeeStructureStatistics: async (id: number): Promise<any> => {
+    return api.get(`/api/school/finance/fee-structures/${id}/statistics/`);
+  },
+
+  // Academic Sessions
+  getAcademicSessions: async (params?: {
+    fee_structure?: number;
+    is_active?: boolean;
+  }): Promise<AcademicSession[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.fee_structure) queryParams.append('fee_structure', params.fee_structure.toString());
+    if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/academic-sessions/${query ? `?${query}` : ''}`);
+  },
+
+  createAcademicSession: async (data: Partial<AcademicSession>): Promise<AcademicSession> => {
+    return api.post('/api/school/finance/academic-sessions/', data);
+  },
+
+  updateAcademicSession: async (id: number, data: Partial<AcademicSession>): Promise<AcademicSession> => {
+    return api.patch(`/api/school/finance/academic-sessions/${id}/`, data);
+  },
+
+  deleteAcademicSession: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/academic-sessions/${id}/`);
+  },
+
+  getSessionFeeItems: async (sessionId: number): Promise<any> => {
+    return api.get(`/api/school/finance/academic-sessions/${sessionId}/fee_items/`);
+  },
+
+  // Fee Items
+  getFeeItems: async (params?: {
+    session?: number;
+    is_optional?: boolean;
+  }): Promise<FeeItem[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.session) queryParams.append('session', params.session.toString());
+    if (params?.is_optional !== undefined) queryParams.append('is_optional', params.is_optional.toString());
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/fee-items/${query ? `?${query}` : ''}`);
+  },
+
+  createFeeItem: async (data: Partial<FeeItem>): Promise<FeeItem> => {
+    return api.post('/api/school/finance/fee-items/', data);
+  },
+
+  updateFeeItem: async (id: number, data: Partial<FeeItem>): Promise<FeeItem> => {
+    return api.patch(`/api/school/finance/fee-items/${id}/`, data);
+  },
+
+  deleteFeeItem: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/fee-items/${id}/`);
+  },
+
+  bulkCreateFeeItems: async (sessionId: number, feeItems: Partial<FeeItem>[]): Promise<any> => {
+    return api.post('/api/school/finance/fee-items/bulk_create/', {
+      session_id: sessionId,
+      fee_items: feeItems,
+    });
+  },
+
+  // Student Optional Fees
+  getStudentOptionalFees: async (params?: {
+    student?: number;
+    academic_year?: number;
+    is_active?: boolean;
+  }): Promise<StudentOptionalFee[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.student) queryParams.append('student', params.student.toString());
+    if (params?.academic_year) queryParams.append('academic_year', params.academic_year.toString());
+    if (params?.is_active !== undefined) queryParams.append('is_active', params.is_active.toString());
+
+    const query = queryParams.toString();
+    return api.get(`/api/school/finance/student-optional-fees/${query ? `?${query}` : ''}`);
+  },
+
+  assignStudentOptionalFee: async (data: Partial<StudentOptionalFee>): Promise<StudentOptionalFee> => {
+    return api.post('/api/school/finance/student-optional-fees/', data);
+  },
+
+  bulkAssignOptionalFees: async (
+    studentIds: number[],
+    optionalFeeItemId: number,
+    amount: string,
+    academicYearId: number,
+    sessionId?: number
+  ): Promise<any> => {
+    return api.post('/api/school/finance/student-optional-fees/bulk_assign/', {
+      student_ids: studentIds,
+      optional_fee_item_id: optionalFeeItemId,
+      amount,
+      academic_year_id: academicYearId,
+      session_id: sessionId,
+    });
+  },
+
+  deleteStudentOptionalFee: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/student-optional-fees/${id}/`);
   },
 };

@@ -20,6 +20,11 @@ from .serializers import (
 )
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 class CurrencyViewSet(viewsets.ModelViewSet):
     """ViewSet for Currency operations."""
     
@@ -196,7 +201,7 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
     
     serializer_class = BranchFinanceSettingsSerializer
     permission_classes = [IsAuthenticated]
-    http_method_names = ['get', 'post', 'put', 'patch']  # Added 'post' here!
+    http_method_names = ['get', 'post', 'put', 'patch']
     
     def get_queryset(self):
         """Get settings for current branch."""
@@ -222,21 +227,48 @@ class BranchFinanceSettingsViewSet(viewsets.ModelViewSet):
     
     def create(self, request, *args, **kwargs):
         """Create finance settings for current branch."""
-        if not hasattr(request, 'active_branch'):
+        logger.info(f"=== CREATE FINANCE SETTINGS ===")
+        logger.info(f"User: {request.user.email}")
+        logger.info(f"Has active_branch: {hasattr(request, 'active_branch')}")
+        logger.info(f"Request data: {request.data}")
+        
+        if hasattr(request, 'active_branch'):
+            logger.info(f"Active branch: {request.active_branch.name} (ID: {request.active_branch.id})")
+        else:
+            logger.error("NO ACTIVE BRANCH!")
             return Response(
                 {'error': 'No branch context available'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
         # Check if settings already exist
-        if BranchFinanceSettings.objects.filter(branch=request.active_branch).exists():
+        existing = BranchFinanceSettings.objects.filter(branch=request.active_branch).exists()
+        logger.info(f"Settings already exist: {existing}")
+        
+        if existing:
             return Response(
                 {'error': 'Finance settings already exist for this branch'},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        serializer = self.get_serializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(branch=request.active_branch)
-        
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        try:
+            serializer = self.get_serializer(data=request.data)
+            logger.info(f"Serializer created")
+            
+            if not serializer.is_valid():
+                logger.error(f"Serializer validation errors: {serializer.errors}")
+                return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+            logger.info(f"Serializer is valid, saving...")
+            instance = serializer.save(branch=request.active_branch)
+            logger.info(f"Finance settings created successfully: {instance.id}")
+            
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            
+        except Exception as e:
+            logger.error(f"Error creating finance settings: {str(e)}")
+            logger.exception(e)
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )

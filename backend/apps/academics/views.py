@@ -5,12 +5,12 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 
 from .models import (
-    Class, Curriculum, CurriculumLevel, Subject, Grade,
+    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
     GradingPreset, GradingPresetSubject, AssessmentType,
     SubjectGrading, Term
 )
 from .serializers import (
-    CurriculumSerializer, CurriculumDetailSerializer,
+    AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer
@@ -1483,4 +1483,29 @@ class TermListView(APIView):
         return Response({
             'terms': serializer.data,
             'count': terms.count()
+        })
+    
+class AcademicYearListView(APIView):
+    """List all academic years for current branch."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request):
+        """Get all academic years filtered by active branch."""
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        academic_years = AcademicYear.objects.filter(
+            branch=branch,
+            is_active=True
+        ).order_by('-start_date')
+        
+        serializer = AcademicYearSerializer(academic_years, many=True)
+        
+        return Response({
+            'academic_years': serializer.data,
+            'count': academic_years.count()
         })

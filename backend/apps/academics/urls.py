@@ -6,6 +6,9 @@ from . import views
 app_name = 'academics'
 
 urlpatterns = [
+	# ===== ACADEMIC YEARS =====
+    path('academic-years/', views.AcademicYearListView.as_view(), name='academic-year-list'),
+		
     # ===== CURRICULA =====
     path('curricula/', views.CurriculumListView.as_view(), name='curriculum-list'),
     path('curricula/create/', views.CurriculumCreateView.as_view(), name='curriculum-create'),

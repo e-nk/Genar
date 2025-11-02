@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Edit2, Plus, Trash2, Copy, FileText } from 'lucide-react';
+import { ArrowLeft, Edit2, Plus, Trash2, Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { financeService, FeeStructure, FeeItem, OptionalFeeItem } from '@/lib/financeService';
+import { financeService, FeeStructure, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
 
 export default function FeeStructureDetailPage() {
@@ -17,16 +17,16 @@ export default function FeeStructureDetailPage() {
   const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
   const [showAddItemModal, setShowAddItemModal] = useState(false);
   const [showCopyModal, setShowCopyModal] = useState(false);
-  const [optionalFeeItems, setOptionalFeeItems] = useState<OptionalFeeItem[]>([]);
+  const [incomeAccounts, setIncomeAccounts] = useState<Account[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   const [itemFormData, setItemFormData] = useState({
+    income_account: '',
     name: '',
     description: '',
     amount: '',
     is_optional: false,
     order: 1,
-    optional_fee_item: '',
   });
 
   const [copyFormData, setCopyFormData] = useState({
@@ -36,7 +36,7 @@ export default function FeeStructureDetailPage() {
 
   useEffect(() => {
     fetchStructure();
-    fetchOptionalFeeItems();
+    fetchIncomeAccounts();
   }, [id]);
 
   useEffect(() => {
@@ -58,12 +58,15 @@ export default function FeeStructureDetailPage() {
     }
   };
 
-  const fetchOptionalFeeItems = async () => {
+  const fetchIncomeAccounts = async () => {
     try {
-      const data = await financeService.getOptionalFeeItems({ is_active: true });
-      setOptionalFeeItems(data);
+      const data = await financeService.getAccounts({ 
+        account_type: 'income',
+        is_active: true 
+      });
+      setIncomeAccounts(data);
     } catch (error) {
-      console.error('Failed to load optional fee items');
+      console.error('Failed to load income accounts');
     }
   };
 
@@ -73,21 +76,33 @@ export default function FeeStructureDetailPage() {
       return;
     }
     setItemFormData({
+      income_account: '',
       name: '',
       description: '',
       amount: '',
       is_optional: false,
       order: 1,
-      optional_fee_item: '',
     });
     setShowAddItemModal(true);
+  };
+
+  const handleIncomeAccountChange = (accountId: string) => {
+    const account = incomeAccounts.find(acc => acc.id.toString() === accountId);
+    if (account) {
+      setItemFormData({
+        ...itemFormData,
+        income_account: accountId,
+        name: account.name,
+        description: account.description || '',
+      });
+    }
   };
 
   const handleSubmitItem = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!itemFormData.name.trim() || !itemFormData.amount) {
-      toast.error('Name and amount are required');
+    if (!itemFormData.income_account || !itemFormData.amount) {
+      toast.error('Income account and amount are required');
       return;
     }
 
@@ -100,7 +115,7 @@ export default function FeeStructureDetailPage() {
         amount: itemFormData.amount,
         is_optional: itemFormData.is_optional,
         order: itemFormData.order,
-        optional_fee_item: itemFormData.optional_fee_item ? parseInt(itemFormData.optional_fee_item) : undefined,
+        income_account: parseInt(itemFormData.income_account),
       });
 
       toast.success('Fee item added successfully');
@@ -318,6 +333,9 @@ export default function FeeStructureDetailPage() {
                               {item.description && (
                                 <p className="text-xs text-gray-500">{item.description}</p>
                               )}
+                              {item.income_account_name && (
+                                <p className="text-xs text-blue-600">Account: {item.income_account_name}</p>
+                              )}
                             </div>
                           </td>
                           <td className="px-4 py-2 text-right font-medium text-gray-900">
@@ -374,7 +392,7 @@ export default function FeeStructureDetailPage() {
           
           <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
             <div className="sticky top-0 bg-school-primary-blue text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
-              <h2 className="text-base font-semibold">Fee Item</h2>
+              <h2 className="text-base font-semibold">Add Fee Item</h2>
               <button
                 onClick={() => setShowAddItemModal(false)}
                 className="text-white/80 hover:text-white"
@@ -386,28 +404,38 @@ export default function FeeStructureDetailPage() {
             <form onSubmit={handleSubmitItem} className="p-4 space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Select Item
+                  Income Account *
                 </label>
                 <select
-                  value={itemFormData.optional_fee_item}
-                  onChange={(e) => {
-                    const selectedItem = optionalFeeItems.find(i => i.id.toString() === e.target.value);
-                    setItemFormData({
-                      ...itemFormData,
-                      optional_fee_item: e.target.value,
-                      name: selectedItem?.name || '',
-                      amount: selectedItem?.default_amount || '',
-                    });
-                  }}
+                  value={itemFormData.income_account}
+                  onChange={(e) => handleIncomeAccountChange(e.target.value)}
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                  required
                 >
-                  <option value="">Select</option>
-                  {optionalFeeItems.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
+                  <option value="">Select income account</option>
+                  {incomeAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.code} - {account.name}
                     </option>
                   ))}
                 </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Select from Chart of Accounts (Income)
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Name *
+                </label>
+                <input
+                  type="text"
+                  value={itemFormData.name}
+                  onChange={(e) => setItemFormData({ ...itemFormData, name: e.target.value })}
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                  placeholder="Auto-filled from account"
+                  required
+                />
               </div>
 
               <div>
@@ -439,7 +467,7 @@ export default function FeeStructureDetailPage() {
 
                 <div>
                   <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Order Number
+                    Order
                   </label>
                   <input
                     type="number"
@@ -477,7 +505,7 @@ export default function FeeStructureDetailPage() {
                   className="flex-1 px-3 py-1.5 text-sm bg-school-primary-blue text-white rounded hover:bg-school-primary-violet transition-colors disabled:opacity-50"
                   disabled={submitting}
                 >
-                  {submitting ? 'Saving...' : 'Save Item'}
+                  {submitting ? 'Saving...' : 'Add Item'}
                 </button>
               </div>
             </form>
@@ -485,7 +513,7 @@ export default function FeeStructureDetailPage() {
         </div>
       )}
 
-      {/* Copy From Structure Modal */}
+      {/* Copy Modal - Same as before */}
       {showCopyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div 

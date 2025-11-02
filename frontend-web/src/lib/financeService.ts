@@ -115,6 +115,9 @@ export interface OptionalFeeItem {
   is_active: boolean;
   branch: number;
   branch_name: string;
+	income_account?: number;
+	income_account_name?: string;
+	income_account_code?: string;
   created_by?: number;
   created_by_name?: string;
   created_at: string;

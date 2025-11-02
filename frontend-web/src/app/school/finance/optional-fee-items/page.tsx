@@ -4,16 +4,18 @@ import { useEffect, useState } from 'react';
 import { Plus, Edit2, Trash2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
-import { financeService, OptionalFeeItem } from '@/lib/financeService';
+import { financeService, OptionalFeeItem, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
 
 export default function OptionalFeeItemsPage() {
   const router = useRouter();
   const [items, setItems] = useState<OptionalFeeItem[]>([]);
+  const [incomeAccounts, setIncomeAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingItem, setEditingItem] = useState<OptionalFeeItem | null>(null);
   const [formData, setFormData] = useState({
+    income_account: '',
     name: '',
     description: '',
     default_amount: '',
@@ -23,6 +25,7 @@ export default function OptionalFeeItemsPage() {
 
   useEffect(() => {
     fetchItems();
+    fetchIncomeAccounts();
   }, []);
 
   const fetchItems = async () => {
@@ -37,9 +40,22 @@ export default function OptionalFeeItemsPage() {
     }
   };
 
+  const fetchIncomeAccounts = async () => {
+    try {
+      const data = await financeService.getAccounts({ 
+        account_type: 'income',
+        is_active: true 
+      });
+      setIncomeAccounts(data);
+    } catch (error) {
+      console.error('Failed to load income accounts');
+    }
+  };
+
   const handleCreate = () => {
     setEditingItem(null);
     setFormData({
+      income_account: '',
       name: '',
       description: '',
       default_amount: '',
@@ -51,6 +67,7 @@ export default function OptionalFeeItemsPage() {
   const handleEdit = (item: OptionalFeeItem) => {
     setEditingItem(item);
     setFormData({
+      income_account: item.income_account?.toString() || '',
       name: item.name,
       description: item.description,
       default_amount: item.default_amount,
@@ -59,21 +76,45 @@ export default function OptionalFeeItemsPage() {
     setShowModal(true);
   };
 
+  const handleIncomeAccountChange = (accountId: string) => {
+    const account = incomeAccounts.find(acc => acc.id.toString() === accountId);
+    if (account) {
+      setFormData({
+        ...formData,
+        income_account: accountId,
+        name: account.name,
+        description: account.description || formData.description,
+      });
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!formData.name.trim() || !formData.default_amount) {
-      toast.error('Name and default amount are required');
+    if (!formData.income_account || !formData.name.trim() || !formData.default_amount) {
+      toast.error('Income account, name and default amount are required');
       return;
     }
 
     try {
       setSubmitting(true);
       if (editingItem) {
-        await financeService.updateOptionalFeeItem(editingItem.id, formData);
+        await financeService.updateOptionalFeeItem(editingItem.id, {
+          income_account: parseInt(formData.income_account),
+          name: formData.name,
+          description: formData.description,
+          default_amount: formData.default_amount,
+          is_active: formData.is_active,
+        });
         toast.success('Optional fee item updated successfully');
       } else {
-        await financeService.createOptionalFeeItem(formData);
+        await financeService.createOptionalFeeItem({
+          income_account: parseInt(formData.income_account),
+          name: formData.name,
+          description: formData.description,
+          default_amount: formData.default_amount,
+          is_active: formData.is_active,
+        });
         toast.success('Optional fee item created successfully');
       }
       setShowModal(false);
@@ -129,7 +170,7 @@ export default function OptionalFeeItemsPage() {
           </button>
           <div className="flex-1">
             <h1 className="text-lg font-semibold">Optional Fee Items</h1>
-            <p className="text-sm text-white/80">Manage global optional fees</p>
+            <p className="text-sm text-white/80">Linked to Chart of Accounts (Income)</p>
           </div>
           <button
             onClick={handleCreate}
@@ -143,7 +184,8 @@ export default function OptionalFeeItemsPage() {
         {/* Info Banner */}
         <div className="px-4 py-3 bg-blue-50 border-b border-blue-200">
           <p className="text-sm text-blue-800">
-            <strong>Note:</strong> These optional fee items can be applied to entire fee structures or assigned to individual students.
+            <strong>Note:</strong> Optional fee items are linked to income accounts from your Chart of Accounts. 
+            They can be applied to fee structures or assigned to individual students.
           </p>
         </div>
 
@@ -154,6 +196,9 @@ export default function OptionalFeeItemsPage() {
               <tr className="bg-gray-50 border-b border-gray-200">
                 <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                   Name
+                </th>
+                <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
+                  Income Account
                 </th>
                 <th className="px-4 py-2.5 text-left text-xs font-semibold text-gray-700 uppercase tracking-wider">
                   Description
@@ -174,6 +219,12 @@ export default function OptionalFeeItemsPage() {
                 <tr key={item.id} className="hover:bg-gray-50">
                   <td className="px-4 py-2.5">
                     <p className="font-medium text-gray-900">{item.name}</p>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <div>
+                      <p className="text-gray-900">{item.income_account_name}</p>
+                      <p className="text-xs text-gray-500">{item.income_account_code}</p>
+                    </div>
                   </td>
                   <td className="px-4 py-2.5 text-gray-700">
                     {item.description || '-'}
@@ -251,6 +302,29 @@ export default function OptionalFeeItemsPage() {
             <form onSubmit={handleSubmit} className="p-4 space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Income Account *
+                </label>
+                <select
+                  value={formData.income_account}
+                  onChange={(e) => handleIncomeAccountChange(e.target.value)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                  required
+                  disabled={!!editingItem}
+                >
+                  <option value="">Select income account</option>
+                  {incomeAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.code} - {account.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  From Chart of Accounts (Income)
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
                   Name *
                 </label>
                 <input
@@ -258,7 +332,7 @@ export default function OptionalFeeItemsPage() {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  placeholder="e.g., Transport Fee"
+                  placeholder="Auto-filled from account"
                   required
                 />
               </div>

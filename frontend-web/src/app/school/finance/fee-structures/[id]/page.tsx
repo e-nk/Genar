@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Edit2, Plus, Trash2, Copy } from 'lucide-react';
+import { ArrowLeft, Edit2, Plus, Trash2, Copy, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, FeeStructure, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
@@ -19,6 +19,8 @@ export default function FeeStructureDetailPage() {
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [incomeAccounts, setIncomeAccounts] = useState<Account[]>([]);
   const [submitting, setSubmitting] = useState(false);
+	const [showActionsMenu, setShowActionsMenu] = useState(false);
+
 
   const [itemFormData, setItemFormData] = useState({
     income_account: '',
@@ -97,6 +99,38 @@ export default function FeeStructureDetailPage() {
       });
     }
   };
+
+  const handleDelete = async () => {
+    setShowActionsMenu(false);
+    
+    if (!structure) return;
+    
+    const confirmed = window.confirm(
+      `Are you sure you want to delete "${structure.name}"?\n\n` +
+      `This will permanently delete:\n` +
+      `- All ${structure.sessions.length} academic sessions\n` +
+      `- All fee items in those sessions\n` +
+      `- Any invoices generated from this structure\n\n` +
+      `This action cannot be undone!`
+    );
+
+    if (!confirmed) return;
+
+    // Double confirmation for destructive action
+    const doubleConfirm = window.confirm(
+      'FINAL WARNING: This will delete ALL data related to this fee structure. Are you absolutely sure?'
+    );
+
+    if (!doubleConfirm) return;
+
+    try {
+      await financeService.deleteFeeStructure(structure.id);
+			toast.success('Fee structure deleted successfully');
+			router.push('/school/finance/fee-structures');
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to delete fee structure');
+		}
+	};
 
   const handleSubmitItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -195,73 +229,63 @@ export default function FeeStructureDetailPage() {
     <A4Container>
       <div className="space-y-4">
         {/* Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-          <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-school-primary-blue text-white rounded-t-lg">
-            <button
-              onClick={() => router.back()}
-              className="p-1 hover:bg-white/10 rounded"
-            >
-              <ArrowLeft className="w-5 h-5" />
-            </button>
-            <div className="flex-1">
-              <h1 className="text-lg font-semibold">{structure.name}</h1>
-              <p className="text-sm text-white/80">Fee Structure</p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowCopyModal(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
-              >
-                <Copy className="w-4 h-4" />
-                Copy From
-              </button>
-              <button className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors">
-                Actions
-              </button>
-            </div>
-          </div>
-
-          {/* Structure Details */}
-          <div className="p-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-              <div>
-                <h3 className="text-xs font-semibold text-gray-700 mb-2">Fee Structure Details</h3>
-                <div className="space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Curriculum:</span>
-                    <span className="font-medium text-gray-900">{structure.curriculum_name}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-gray-600">Branch:</span>
-                    <span className="font-medium text-gray-900">{structure.branch_name}</span>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-xs font-semibold text-gray-700 mb-2">Statistics</h3>
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="bg-blue-50 rounded p-2">
-                    <p className="text-xs text-blue-600">Classes</p>
-                    <p className="text-lg font-bold text-blue-900">{structure.classes_count}</p>
-                  </div>
-                  <div className="bg-green-50 rounded p-2">
-                    <p className="text-xs text-green-600">Students</p>
-                    <p className="text-lg font-bold text-green-900">{structure.students_count}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Classrooms */}
-            <div>
-              <h3 className="text-xs font-semibold text-gray-700 mb-2">Classrooms</h3>
-              <div className="flex gap-2 text-sm text-gray-600">
-                <span>{structure.classes_count} classroom(s)</span>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-school-primary-blue text-white rounded-t-lg">
+					<button
+						onClick={() => router.back()}
+						className="p-1 hover:bg-white/10 rounded"
+					>
+						<ArrowLeft className="w-5 h-5" />
+					</button>
+					<div className="flex-1">
+						<h1 className="text-lg font-semibold">{structure.name}</h1>
+						<p className="text-sm text-white/80">Fee Structure</p>
+					</div>
+					<div className="flex gap-2">
+						<button
+							onClick={() => router.push(`/school/finance/fee-structures/${id}/edit`)}
+							className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
+						>
+							<Edit2 className="w-4 h-4" />
+							Update
+						</button>
+						<button
+							onClick={() => setShowCopyModal(true)}
+							className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
+						>
+							<Copy className="w-4 h-4" />
+							Copy From
+						</button>
+						
+						{/* Actions Dropdown */}
+						<div className="relative">
+							<button
+								onClick={() => setShowActionsMenu(!showActionsMenu)}
+								className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
+							>
+								Actions
+								<ChevronDown className="w-4 h-4" />
+							</button>
+							
+							{showActionsMenu && (
+								<>
+									<div 
+										className="fixed inset-0 z-10"
+										onClick={() => setShowActionsMenu(false)}
+									></div>
+									<div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
+										<button
+											onClick={handleDelete}
+											className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
+										>
+											<Trash2 className="w-4 h-4" />
+											Delete Fee Structure
+										</button>
+									</div>
+								</>
+							)}
+						</div>
+					</div>
+				</div>
 
         {/* Academic Sessions & Fee Items */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200">

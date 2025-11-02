@@ -527,4 +527,6 @@ export const financeService = {
   deleteStudentOptionalFee: async (id: number): Promise<void> => {
     return api.delete(`/api/school/finance/student-optional-fees/${id}/`);
   },
+
+	
 };

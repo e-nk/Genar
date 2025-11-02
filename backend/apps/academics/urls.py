@@ -8,6 +8,8 @@ app_name = 'academics'
 urlpatterns = [
 	# ===== ACADEMIC YEARS =====
     path('academic-years/', views.AcademicYearListView.as_view(), name='academic-year-list'),
+		path('academic-years/create/', views.AcademicYearCreateView.as_view(), name='academic-year-create'), 
+    path('academic-years/<int:year_id>/', views.AcademicYearDetailView.as_view(), name='academic-year-detail'),  
 		
     # ===== CURRICULA =====
     path('curricula/', views.CurriculumListView.as_view(), name='curriculum-list'),

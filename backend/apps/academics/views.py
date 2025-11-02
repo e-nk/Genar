@@ -1509,3 +1509,113 @@ class AcademicYearListView(APIView):
             'academic_years': serializer.data,
             'count': academic_years.count()
         })
+
+class AcademicYearCreateView(APIView):
+    """Create new academic year."""
+    permission_classes = [IsAuthenticated]
+    
+    def post(self, request):
+        """Create new academic year."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create academic years'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        branch = getattr(request, 'active_branch', None)
+        
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+        
+        data = request.data.copy()
+        data['branch'] = branch.id
+        
+        serializer = AcademicYearSerializer(data=data)
+        
+        if serializer.is_valid():
+            academic_year = serializer.save()
+            
+            return Response({
+                'success': True,
+                'message': 'Academic year created successfully',
+                'academic_year': AcademicYearSerializer(academic_year).data
+            }, status=status.HTTP_201_CREATED)
+        
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+    
+class AcademicYearDetailView(APIView):
+    """Get, update, or delete an academic year."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, year_id):
+        """Get academic year details."""
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=year_id,
+                branch=request.active_branch
+            )
+            serializer = AcademicYearSerializer(academic_year)
+            return Response(serializer.data)
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def patch(self, request, year_id):
+        """Update academic year."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update academic years'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=year_id,
+                branch=request.active_branch
+            )
+            
+            serializer = AcademicYearSerializer(
+                academic_year,
+                data=request.data,
+                partial=True
+            )
+            
+            if serializer.is_valid():
+                serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Academic year updated successfully',
+                    'academic_year': serializer.data
+                })
+            
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+    
+    def delete(self, request, year_id):
+        """Delete academic year."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete academic years'
+            }, status=status.HTTP_403_FORBIDDEN)
+        
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=year_id,
+                branch=request.active_branch
+            )
+            academic_year.delete()
+            
+            return Response({
+                'success': True,
+                'message': 'Academic year deleted successfully'
+            })
+            
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)

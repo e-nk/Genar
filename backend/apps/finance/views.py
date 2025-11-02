@@ -488,36 +488,61 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
     
     def perform_create(self, serializer):
         """Set branch, creator, and auto-assign academic year."""
-        # Get current academic year from finance settings
-        finance_settings = BranchFinanceSettings.objects.filter(
-            branch=self.request.active_branch
-        ).first()
         
-        academic_year = None
-        if finance_settings and finance_settings.current_academic_year:
-            academic_year = finance_settings.current_academic_year
-        else:
-            # Fallback: Get current academic year
+        # Get current academic year from finance settings
+        try:
+            finance_settings = BranchFinanceSettings.objects.get(
+                branch=self.request.active_branch
+            )
+            
+            academic_year = None
+            if finance_settings.current_academic_year:
+                academic_year = finance_settings.current_academic_year
+            else:
+                # Fallback: Get current academic year
+                from apps.academics.models import AcademicYear
+                academic_year = AcademicYear.objects.filter(
+                    branch=self.request.active_branch,
+                    is_current=True
+                ).first()
+                
+                # If no current, get the latest
+                if not academic_year:
+                    academic_year = AcademicYear.objects.filter(
+                        branch=self.request.active_branch,
+                        is_active=True
+                    ).order_by('-start_date').first()
+            
+            if not academic_year:
+                raise ValidationError('Please create an academic year first or set one in Finance Settings.')
+            
+            serializer.save(
+                branch=self.request.active_branch,
+                created_by=self.request.user,
+                academic_year=academic_year
+            )
+        except BranchFinanceSettings.DoesNotExist:
+            # No finance settings yet, try to get current academic year
             from apps.academics.models import AcademicYear
             academic_year = AcademicYear.objects.filter(
                 branch=self.request.active_branch,
                 is_current=True
             ).first()
             
-            # If no current, get the latest
             if not academic_year:
                 academic_year = AcademicYear.objects.filter(
-                    branch=self.request.active_branch
+                    branch=self.request.active_branch,
+                    is_active=True
                 ).order_by('-start_date').first()
-        
-        if not academic_year:
-            raise ValidationError('Please create an academic year first in School Settings.')
-        
-        serializer.save(
-            branch=self.request.active_branch,
-            created_by=self.request.user,
-            academic_year=academic_year
-        )
+            
+            if not academic_year:
+                raise ValidationError('Please create an academic year first in School Settings.')
+            
+            serializer.save(
+                branch=self.request.active_branch,
+                created_by=self.request.user,
+                academic_year=academic_year
+            )
     
     @action(detail=True, methods=['post'])
     def copy_from_structure(self, request, pk=None):

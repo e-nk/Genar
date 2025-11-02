@@ -14,6 +14,7 @@ interface AcademicYear {
   start_date: string;
   end_date: string;
   is_current: boolean;
+  is_active: boolean;
 }
 
 interface Curriculum {
@@ -48,6 +49,7 @@ export default function CreateFeeStructurePage() {
 
   const [formData, setFormData] = useState({
     name: '',
+    academic_year: '',
     curriculum: '',
     classes: [] as number[],
     is_active: true,
@@ -82,9 +84,19 @@ export default function CreateFeeStructurePage() {
         api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula'),
         api.get<{ classrooms: Class[] }>('/api/school/academics/classrooms'),
       ]);
+      
       setAcademicYears(yearsData.academic_years);
       setCurricula(curriculaData.curricula);
       setClasses(classesData.classrooms);
+
+      // Auto-select current academic year
+      const currentYear = yearsData.academic_years.find(y => y.is_current);
+      if (currentYear) {
+        setFormData(prev => ({ ...prev, academic_year: currentYear.id.toString() }));
+      } else if (yearsData.academic_years.length > 0) {
+        // If no current year, select the first one
+        setFormData(prev => ({ ...prev, academic_year: yearsData.academic_years[0].id.toString() }));
+      }
     } catch (error) {
       toast.error('Failed to load initial data');
     } finally {
@@ -133,61 +145,62 @@ export default function CreateFeeStructurePage() {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-		e.preventDefault();
+    e.preventDefault();
 
-		if (!formData.name.trim() || !formData.curriculum) {
-			toast.error('Please fill in all required fields');
-			return;
-		}
+    if (!formData.name.trim() || !formData.academic_year || !formData.curriculum) {
+      toast.error('Please fill in all required fields');
+      return;
+    }
 
-		if (formData.classes.length === 0) {
-			toast.error('Please select at least one class');
-			return;
-		}
+    if (formData.classes.length === 0) {
+      toast.error('Please select at least one class');
+      return;
+    }
 
-		// Validate sessions
-		for (const session of sessions) {
-			if (!session.name.trim() || !session.start_date || !session.end_date) {
-				toast.error('Please fill in all session details');
-				return;
-			}
-			if (new Date(session.start_date) >= new Date(session.end_date)) {
-				toast.error(`${session.name}: Start date must be before end date`);
-				return;
-			}
-		}
+    // Validate sessions
+    for (const session of sessions) {
+      if (!session.name.trim() || !session.start_date || !session.end_date) {
+        toast.error('Please fill in all session details');
+        return;
+      }
+      if (new Date(session.start_date) >= new Date(session.end_date)) {
+        toast.error(`${session.name}: Start date must be before end date`);
+        return;
+      }
+    }
 
-		try {
-			setSubmitting(true);
+    try {
+      setSubmitting(true);
 
-			// Backend will auto-assign academic year from finance settings
-			const structure = await financeService.createFeeStructure({
-				name: formData.name,
-				curriculum: parseInt(formData.curriculum),
-				classes: formData.classes,
-				is_active: formData.is_active,
-			});
+      // Create fee structure
+      const structure = await financeService.createFeeStructure({
+        name: formData.name,
+        academic_year: parseInt(formData.academic_year),
+        curriculum: parseInt(formData.curriculum),
+        classes: formData.classes,
+        is_active: formData.is_active,
+      });
 
-			// Create sessions
-			for (const session of sessions) {
-				await financeService.createAcademicSession({
-					fee_structure: structure.id,
-					name: session.name,
-					start_date: session.start_date,
-					end_date: session.end_date,
-					order: session.order,
-					is_active: true,
-				});
-			}
+      // Create sessions
+      for (const session of sessions) {
+        await financeService.createAcademicSession({
+          fee_structure: structure.id,
+          name: session.name,
+          start_date: session.start_date,
+          end_date: session.end_date,
+          order: session.order,
+          is_active: true,
+        });
+      }
 
-			toast.success('Fee structure created successfully');
-			router.push(`/school/finance/fee-structures/${structure.id}`);
-		} catch (error: any) {
-			toast.error(error.message || 'Failed to create fee structure');
-		} finally {
-			setSubmitting(false);
-		}
-	};
+      toast.success('Fee structure created successfully');
+      router.push(`/school/finance/fee-structures/${structure.id}`);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to create fee structure');
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -218,6 +231,51 @@ export default function CreateFeeStructurePage() {
           <div>
             <h2 className="text-sm font-semibold text-gray-900 mb-3">Basic Information</h2>
             <div className="space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Academic Year *
+                  </label>
+                  <select
+                    value={formData.academic_year}
+                    onChange={(e) => setFormData({ ...formData, academic_year: e.target.value })}
+                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                    required
+                  >
+                    <option value="">Select academic year</option>
+                    {academicYears.map((year) => (
+                      <option key={year.id} value={year.id}>
+                        {year.name} {year.is_current && '(Current)'}
+                      </option>
+                    ))}
+                  </select>
+                  {academicYears.length === 0 && (
+                    <p className="text-xs text-red-600 mt-1">
+                      No academic years found. Please create one in Settings.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Curriculum *
+                  </label>
+                  <select
+                    value={formData.curriculum}
+                    onChange={(e) => setFormData({ ...formData, curriculum: e.target.value, classes: [] })}
+                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                    required
+                  >
+                    <option value="">Select curriculum</option>
+                    {curricula.map((curriculum) => (
+                      <option key={curriculum.id} value={curriculum.id}>
+                        {curriculum.name} ({curriculum.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
                   Name *
@@ -227,31 +285,12 @@ export default function CreateFeeStructurePage() {
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  placeholder="e.g., 2025 2025 GRADE 9, 2025 2025 A-LEVEL, 2025 2025 YEAR 11"
+                  placeholder="e.g., 2025 GRADE 9, 2025 A-LEVEL, 2025 YEAR 11"
                   required
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Example: 2025 2025 CBC GRADE 9, 2024 2025 8-4-4 FORM 1
+                  Example: 2025 CBC GRADE 9, 2024 8-4-4 FORM 1
                 </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Curriculum *
-                </label>
-                <select
-                  value={formData.curriculum}
-                  onChange={(e) => setFormData({ ...formData, curriculum: e.target.value, classes: [] })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select curriculum</option>
-                  {curricula.map((curriculum) => (
-                    <option key={curriculum.id} value={curriculum.id}>
-                      {curriculum.name} ({curriculum.code})
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
           </div>

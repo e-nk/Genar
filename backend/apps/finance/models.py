@@ -284,6 +284,17 @@ class BranchFinanceSettings(models.Model):
 class OptionalFeeItem(models.Model):
     """Global optional fee items that can be added to structures or students."""
     
+    # Link to income account
+    income_account = models.ForeignKey(
+        'Account',
+        on_delete=models.PROTECT,
+        related_name='optional_fee_items',
+        limit_choices_to={'account_type': 'income', 'is_active': True},
+        null=True,
+        blank=True,
+        help_text="Income account this fee is linked to"
+    )
+    
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     default_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -308,7 +319,7 @@ class OptionalFeeItem(models.Model):
     class Meta:
         db_table = 'finance_optional_fee_items'
         ordering = ['name']
-        unique_together = ['branch', 'name']
+        unique_together = ['branch', 'income_account']
     
     def __str__(self):
         return self.name

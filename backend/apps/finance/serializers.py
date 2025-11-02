@@ -187,11 +187,14 @@ class OptionalFeeItemSerializer(serializers.ModelSerializer):
     
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     created_by_name = serializers.SerializerMethodField()
+    income_account_name = serializers.CharField(source='income_account.name', read_only=True)
+    income_account_code = serializers.CharField(source='income_account.code', read_only=True)
     
     class Meta:
         model = OptionalFeeItem
         fields = [
-            'id', 'name', 'description', 'default_amount', 'is_active',
+            'id', 'income_account', 'income_account_name', 'income_account_code',
+            'name', 'description', 'default_amount', 'is_active',
             'branch', 'branch_name', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]

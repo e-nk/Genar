@@ -165,6 +165,11 @@ class BranchFinanceSettingsSerializer(serializers.ModelSerializer):
         read_only=True, 
         allow_null=True
     )
+    current_academic_year_name = serializers.CharField(
+        source='current_academic_year.name', 
+        read_only=True, 
+        allow_null=True
+    )
     
     class Meta:
         model = BranchFinanceSettings
@@ -172,6 +177,7 @@ class BranchFinanceSettingsSerializer(serializers.ModelSerializer):
             'id', 'branch', 'branch_name', 'currency', 'currency_code', 'currency_symbol',
             'default_receivable_account', 'default_receivable_account_name',
             'default_cash_account', 'default_cash_account_name',
+            'current_academic_year', 'current_academic_year_name',
             'invoice_prefix', 'receipt_prefix', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'branch', 'created_at', 'updated_at']  

@@ -261,6 +261,14 @@ class BranchFinanceSettings(models.Model):
         blank=True,
         related_name='+'
     )
+    current_academic_year = models.ForeignKey(
+        'academics.AcademicYear',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='finance_settings',
+        help_text='Current academic year for fee structures'
+    )
     
     # Invoice settings
     invoice_prefix = models.CharField(max_length=10, default='IN')

@@ -1,3 +1,4 @@
+from django.forms import ValidationError
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -486,10 +487,36 @@ class FeeStructureViewSet(viewsets.ModelViewSet):
         return queryset
     
     def perform_create(self, serializer):
-        """Set branch and creator when creating."""
+        """Set branch, creator, and auto-assign academic year."""
+        # Get current academic year from finance settings
+        finance_settings = BranchFinanceSettings.objects.filter(
+            branch=self.request.active_branch
+        ).first()
+        
+        academic_year = None
+        if finance_settings and finance_settings.current_academic_year:
+            academic_year = finance_settings.current_academic_year
+        else:
+            # Fallback: Get current academic year
+            from apps.academics.models import AcademicYear
+            academic_year = AcademicYear.objects.filter(
+                branch=self.request.active_branch,
+                is_current=True
+            ).first()
+            
+            # If no current, get the latest
+            if not academic_year:
+                academic_year = AcademicYear.objects.filter(
+                    branch=self.request.active_branch
+                ).order_by('-start_date').first()
+        
+        if not academic_year:
+            raise ValidationError('Please create an academic year first in School Settings.')
+        
         serializer.save(
             branch=self.request.active_branch,
-            created_by=self.request.user
+            created_by=self.request.user,
+            academic_year=academic_year
         )
     
     @action(detail=True, methods=['post'])

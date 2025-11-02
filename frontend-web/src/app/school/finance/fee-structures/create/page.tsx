@@ -133,70 +133,61 @@ export default function CreateFeeStructurePage() {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+		e.preventDefault();
 
-    if (!formData.name.trim() || !formData.curriculum) {
-      toast.error('Please fill in all required fields');
-      return;
-    }
+		if (!formData.name.trim() || !formData.curriculum) {
+			toast.error('Please fill in all required fields');
+			return;
+		}
 
-    if (formData.classes.length === 0) {
-      toast.error('Please select at least one class');
-      return;
-    }
+		if (formData.classes.length === 0) {
+			toast.error('Please select at least one class');
+			return;
+		}
 
-    // Validate sessions
-    for (const session of sessions) {
-      if (!session.name.trim() || !session.start_date || !session.end_date) {
-        toast.error('Please fill in all session details');
-        return;
-      }
-      if (new Date(session.start_date) >= new Date(session.end_date)) {
-        toast.error(`${session.name}: Start date must be before end date`);
-        return;
-      }
-    }
+		// Validate sessions
+		for (const session of sessions) {
+			if (!session.name.trim() || !session.start_date || !session.end_date) {
+				toast.error('Please fill in all session details');
+				return;
+			}
+			if (new Date(session.start_date) >= new Date(session.end_date)) {
+				toast.error(`${session.name}: Start date must be before end date`);
+				return;
+			}
+		}
 
-    try {
-      setSubmitting(true);
+		try {
+			setSubmitting(true);
 
-      // Get the first academic year (or we can make this optional in backend)
-      const defaultAcademicYear = academicYears.find(y => y.is_current) || academicYears[0];
+			// Backend will auto-assign academic year from finance settings
+			const structure = await financeService.createFeeStructure({
+				name: formData.name,
+				curriculum: parseInt(formData.curriculum),
+				classes: formData.classes,
+				is_active: formData.is_active,
+			});
 
-      if (!defaultAcademicYear) {
-        toast.error('No academic year found. Please create an academic year first.');
-        return;
-      }
+			// Create sessions
+			for (const session of sessions) {
+				await financeService.createAcademicSession({
+					fee_structure: structure.id,
+					name: session.name,
+					start_date: session.start_date,
+					end_date: session.end_date,
+					order: session.order,
+					is_active: true,
+				});
+			}
 
-      // Create fee structure
-      const structure = await financeService.createFeeStructure({
-        name: formData.name,
-        academic_year: defaultAcademicYear.id,
-        curriculum: parseInt(formData.curriculum),
-        classes: formData.classes,
-        is_active: formData.is_active,
-      });
-
-      // Create sessions
-      for (const session of sessions) {
-        await financeService.createAcademicSession({
-          fee_structure: structure.id,
-          name: session.name,
-          start_date: session.start_date,
-          end_date: session.end_date,
-          order: session.order,
-          is_active: true,
-        });
-      }
-
-      toast.success('Fee structure created successfully');
-      router.push(`/school/finance/fee-structures/${structure.id}`);
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create fee structure');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+			toast.success('Fee structure created successfully');
+			router.push(`/school/finance/fee-structures/${structure.id}`);
+		} catch (error: any) {
+			toast.error(error.message || 'Failed to create fee structure');
+		} finally {
+			setSubmitting(false);
+		}
+	};
 
   if (loading) {
     return (

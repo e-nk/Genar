@@ -21,6 +21,8 @@ export interface BranchFinanceSettings {
   default_cash_account?: number;
   default_cash_account_name?: string;
   invoice_prefix: string;
+	current_academic_year?: number;  
+  current_academic_year_name?: string;  
   receipt_prefix: string;
   created_at: string;
   updated_at: string;

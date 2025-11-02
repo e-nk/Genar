@@ -1,12 +1,20 @@
-
 'use client';
 
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Tag, Receipt, Calendar, Settings, Save, List } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { financeService, BranchFinanceSettings, Currency, Account } from '@/lib/financeService';
+import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
+
+interface AcademicYear {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_current: boolean;
+}
 
 export default function FinanceSettingsPage() {
   const router = useRouter();
@@ -14,10 +22,12 @@ export default function FinanceSettingsPage() {
   const [settings, setSettings] = useState<BranchFinanceSettings | null>(null);
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
     currency: '',
+    current_academic_year: '',
     default_receivable_account: '',
     default_cash_account: '',
     invoice_prefix: '',
@@ -35,6 +45,7 @@ export default function FinanceSettingsPage() {
       setSettings(data);
       setFormData({
         currency: data.currency.toString(),
+        current_academic_year: data.current_academic_year?.toString() || '',
         default_receivable_account: data.default_receivable_account?.toString() || '',
         default_cash_account: data.default_cash_account?.toString() || '',
         invoice_prefix: data.invoice_prefix,
@@ -51,12 +62,14 @@ export default function FinanceSettingsPage() {
 
   const fetchEditData = async () => {
     try {
-      const [currenciesData, accountsData] = await Promise.all([
+      const [currenciesData, accountsData, academicYearsData] = await Promise.all([
         financeService.getCurrencies(),
         financeService.getAccounts(),
+        api.get<{ academic_years: AcademicYear[] }>('/api/school/academics/academic-years'),
       ]);
       setCurrencies(currenciesData);
       setAccounts(accountsData);
+      setAcademicYears(academicYearsData.academic_years);
       setShowEditModal(true);
     } catch (error) {
       toast.error('Failed to load edit data');
@@ -80,6 +93,7 @@ export default function FinanceSettingsPage() {
       setSubmitting(true);
       const updateData = {
         currency: parseInt(formData.currency),
+        current_academic_year: formData.current_academic_year ? parseInt(formData.current_academic_year) : undefined,
         default_receivable_account: formData.default_receivable_account
           ? parseInt(formData.default_receivable_account)
           : undefined,
@@ -160,6 +174,12 @@ export default function FinanceSettingsPage() {
               <span className="text-gray-600">Currency:</span>
               <span className="ml-2 font-medium text-gray-900">
                 {settings.currency_code} ({settings.currency_symbol})
+              </span>
+            </div>
+            <div>
+              <span className="text-gray-600">Current Academic Year:</span>
+              <span className="ml-2 font-medium text-gray-900">
+                {settings.current_academic_year_name || 'Not set'}
               </span>
             </div>
             <div>
@@ -246,26 +266,49 @@ export default function FinanceSettingsPage() {
             </div>
 
             <form onSubmit={handleSubmit} className="p-4 space-y-4">
-              {/* Currency Settings */}
+              {/* Currency & Academic Year Settings */}
               <div>
-                <h3 className="text-sm font-semibold text-gray-900 mb-3">Currency Settings</h3>
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Branch Currency *
-                  </label>
-                  <select
-                    value={formData.currency}
-                    onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                    required
-                  >
-                    <option value="">Select currency</option>
-                    {currencies.map((currency) => (
-                      <option key={currency.id} value={currency.id}>
-                        {currency.code} - {currency.name} ({currency.symbol})
-                      </option>
-                    ))}
-                  </select>
+                <h3 className="text-sm font-semibold text-gray-900 mb-3">General Settings</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                      Branch Currency *
+                    </label>
+                    <select
+                      value={formData.currency}
+                      onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                      required
+                    >
+                      <option value="">Select currency</option>
+                      {currencies.map((currency) => (
+                        <option key={currency.id} value={currency.id}>
+                          {currency.code} - {currency.name} ({currency.symbol})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-gray-700 mb-1">
+                      Current Academic Year
+                    </label>
+                    <select
+                      value={formData.current_academic_year}
+                      onChange={(e) => setFormData({ ...formData, current_academic_year: e.target.value })}
+                      className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
+                    >
+                      <option value="">Select academic year</option>
+                      {academicYears.map((year) => (
+                        <option key={year.id} value={year.id}>
+                          {year.name} {year.is_current && '(Current)'}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-xs text-gray-500 mt-1">
+                      Used for new fee structures. Leave blank to auto-select current year.
+                    </p>
+                  </div>
                 </div>
               </div>
 

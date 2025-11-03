@@ -10,7 +10,6 @@ from django_ratelimit.decorators import ratelimit
 from django.utils.decorators import method_decorator
 from datetime import datetime, timedelta
 
-
 from .models import (
     AcademicSession,
     Currency,
@@ -45,6 +44,19 @@ from .serializers import (
     ReceiptSerializer, ReceiptCreateSerializer
     
 )
+
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
+def send_finance_notification(branch_id, event_type, data):
+    """Send real-time notification to WebSocket clients"""
+    channel_layer = get_channel_layer()
+    async_to_sync(channel_layer.group_send)(
+        f'finance_branch_{branch_id}',
+        {
+            'type': event_type,
+            'data': data
+        }
+    )
 
 
 import logging
@@ -1020,8 +1032,25 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         return queryset
     
     def perform_create(self, serializer):
-        """Create invoice with transaction"""
-        serializer.save()
+        """Create invoice and send real-time notification"""
+        # Save the invoice to get the created instance
+        invoice = serializer.save() 
+        
+        # Send WebSocket notification
+        send_finance_notification(
+            branch_id=invoice.branch_id,
+            event_type='invoice_created',
+            data={
+                'invoice_id': invoice.id,
+                'reference': invoice.reference,
+                # Ensure .student is available (it should be if you used select_related/prefetch in get_queryset)
+                # In perform_create, the serializer *should* populate student, but access it safely.
+                # Assuming student is available on the invoice object
+                'student_name': f"{invoice.student.first_name} {invoice.student.last_name}",
+                'total': str(invoice.total), # Convert Decimal to string for JSON safety
+                'status': invoice.status,
+            }
+        )
     
     @action(detail=True, methods=['post'])
     @ratelimit(key='user', rate='50/h', method='POST')
@@ -1053,6 +1082,19 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                     payment_reference=payment_reference,
                     notes=notes
                 )
+                # --- START: Send WebSocket notification after successful transaction ---
+            send_finance_notification(
+                branch_id=invoice.branch_id,
+                event_type='payment_received',
+                data={
+                    'invoice_id': invoice.id,
+                    'reference': invoice.reference,
+                    'amount_paid': str(amount),
+                    'receipt_reference': receipt.reference,
+                    'new_status': invoice.status,
+                }
+            )
+            # --- END: Send WebSocket notification ---
             
             return Response({
                 'success': True,
@@ -1253,8 +1295,23 @@ class ReceiptViewSet(viewsets.ModelViewSet):
         return queryset
     
     def perform_create(self, serializer):
-        """Create receipt with transaction"""
-        serializer.save()
+        """Create receipt and send real-time notification"""
+        # Save the receipt to get the created instance
+        receipt = serializer.save()
+        
+        # Send WebSocket notification
+        send_finance_notification(
+            branch_id=receipt.branch_id,
+            event_type='receipt_generated',
+            data={
+                'receipt_id': receipt.id,
+                'reference': receipt.reference,
+                # Assuming .student is available on the receipt object
+                'student_name': f"{receipt.student.first_name} {receipt.student.last_name}",
+                'amount_received': str(receipt.amount_received), # Convert Decimal to string for JSON safety
+                'status': receipt.status,
+            }
+        )
     
     @action(detail=True, methods=['post'])
     @ratelimit(key='user', rate='50/h', method='POST')

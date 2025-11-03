@@ -10,13 +10,16 @@ django_asgi_app = get_asgi_application()
 
 # Import websocket routing
 from apps.superadmin import routing as superadmin_routing
+from apps.finance import routing as finance_routing 
+
 
 application = ProtocolTypeRouter({
     "http": django_asgi_app,
     "websocket": AllowedHostsOriginValidator(
         AuthMiddlewareStack(
             URLRouter(
-                superadmin_routing.websocket_urlpatterns
+                superadmin_routing.websocket_urlpatterns +
+								finance_routing.websocket_urlpatterns
             )
         )
     ),

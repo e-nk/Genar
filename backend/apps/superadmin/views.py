@@ -623,19 +623,20 @@ class CreateSchoolView(APIView):
                         last_name=data.get('admin_last_name', ''),
                         is_staff=True,
                     )
-                    # NEW: Create Employee profile for admin
+                   # NEW: Create Employee profile for admin
                     from apps.employees.models import Employee
                     Employee.objects.create(
                         user=admin_user,
                         branch=main_branch,
-                        employee_number='ADMIN001',
-                        employee_type='admin',
+                        # The model will auto-generate employee_id
+                        employment_type='full_time',  # Updated from employee_type='admin'
                         first_name=data.get('admin_first_name', 'School'),
                         last_name=data.get('admin_last_name', 'Admin'),
                         email=data['admin_email'],
-                        phone='',
-                        hire_date=timezone.now().date(),
-                        status='active'
+                        phone='', # Added a required field
+                        date_of_joining=timezone.now().date(), # Updated from hire_date
+                        employment_status='active', # Updated from status
+                        job_title='School Administrator', # Added a reasonable default
                     )
 
                 # Step 5: Send welcome email (async via Celery)

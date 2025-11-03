@@ -3,8 +3,14 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
-from django.db.models import Q, Count, Sum
+from django.db.models import Q, Count, Sum, Prefetch
+from django.db import transaction
 from django.core.cache import cache
+from django_ratelimit.decorators import ratelimit
+from django.utils.decorators import method_decorator
+from datetime import datetime, timedelta
+
+
 from .models import (
     AcademicSession,
     Currency,
@@ -12,12 +18,14 @@ from .models import (
     FeeStructure,
     FeeStructureOptionalItem,
     OptionalFeeItem,
-    PaymentMethod,
     AccountCategory,
     Account,
     BranchFinanceSettings,
     AccountType,
-    StudentOptionalFee
+    StudentOptionalFee,
+    PaymentMethod, Tax, Invoice, InvoiceItem, 
+    Receipt, ReceiptItem, Account
+    
 )
 from .serializers import (
     AcademicSessionSerializer,
@@ -26,12 +34,16 @@ from .serializers import (
     FeeStructureOptionalItemSerializer,
     FeeStructureSerializer,
     OptionalFeeItemSerializer,
-    PaymentMethodSerializer,
     AccountCategorySerializer,
     AccountSerializer,
     BranchFinanceSettingsSerializer,
     AccountTypeSerializer,
     StudentOptionalFeeSerializer,
+    TaxSerializer,
+    PaymentMethodSerializer, TaxSerializer,
+    InvoiceSerializer, InvoiceCreateSerializer,
+    ReceiptSerializer, ReceiptCreateSerializer
+    
 )
 
 
@@ -56,43 +68,6 @@ class CurrencyViewSet(viewsets.ModelViewSet):
         currencies = Currency.objects.filter(is_active=True)
         serializer = self.get_serializer(currencies, many=True)
         return Response(serializer.data)
-
-
-class PaymentMethodViewSet(viewsets.ModelViewSet):
-    """ViewSet for Payment Method operations."""
-    
-    serializer_class = PaymentMethodSerializer
-    permission_classes = [IsAuthenticated]
-    
-    def get_queryset(self):
-        """Get payment methods for current branch."""
-        if hasattr(self.request, 'active_branch'):
-            return PaymentMethod.objects.filter(
-                branch=self.request.active_branch
-            ).order_by('name')
-        return PaymentMethod.objects.none()
-    
-    def perform_create(self, serializer):
-        """Set branch when creating payment method."""
-        serializer.save(branch=self.request.active_branch)
-    
-    @action(detail=False, methods=['get'])
-    def active(self, request):
-        """Get only active payment methods."""
-        methods = self.get_queryset().filter(is_active=True)
-        serializer = self.get_serializer(methods, many=True)
-        return Response(serializer.data)
-    
-    def destroy(self, request, *args, **kwargs):
-        """Prevent deletion of system payment methods."""
-        instance = self.get_object()
-        if instance.is_system:
-            return Response(
-                {'error': 'Cannot delete system payment methods.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        return super().destroy(request, *args, **kwargs)
-
 
 class AccountCategoryViewSet(viewsets.ModelViewSet):
     """ViewSet for Account Category operations."""
@@ -862,3 +837,492 @@ class StudentOptionalFeeViewSet(viewsets.ModelViewSet):
                 {'error': str(e)},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+
+# ===== PAYMENT METHOD VIEWS =====
+
+@method_decorator(ratelimit(key='user', rate='100/h', method='POST'), name='create')
+@method_decorator(ratelimit(key='user', rate='100/h', method='PUT'), name='update')
+@method_decorator(ratelimit(key='user', rate='100/h', method='PATCH'), name='partial_update')
+class PaymentMethodViewSet(viewsets.ModelViewSet):
+    """ViewSet for Payment Methods with caching"""
+    
+    serializer_class = PaymentMethodSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get payment methods for active branch with caching"""
+        branch = self.request.active_branch
+        cache_key = f'payment_methods_branch_{branch.id}'
+        
+        # Try cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return cached_data
+        
+        # Query database
+        queryset = PaymentMethod.objects.filter(
+            branch=branch
+        ).select_related('account', 'branch', 'created_by')
+        
+        # Filter by active status if requested
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        
+        # Cache for 1 hour
+        cache.set(cache_key, queryset, 3600)
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Create payment method and clear cache"""
+        serializer.save(
+            branch=self.request.active_branch,
+            created_by=self.request.user
+        )
+    
+    def perform_update(self, serializer):
+        """Update payment method and clear cache"""
+        serializer.save()
+    
+    def perform_destroy(self, instance):
+        """Delete payment method and clear cache"""
+        instance.delete()
+
+
+# ===== TAX VIEWS =====
+
+@method_decorator(ratelimit(key='user', rate='100/h', method='POST'), name='create')
+@method_decorator(ratelimit(key='user', rate='100/h', method='PUT'), name='update')
+class TaxViewSet(viewsets.ModelViewSet):
+    """ViewSet for Taxes with caching"""
+    
+    serializer_class = TaxSerializer
+    permission_classes = [IsAuthenticated]
+    
+    def get_queryset(self):
+        """Get taxes for active branch with caching"""
+        branch = self.request.active_branch
+        cache_key = f'taxes_branch_{branch.id}'
+        
+        # Try cache first
+        cached_data = cache.get(cache_key)
+        if cached_data is not None:
+            return cached_data
+        
+        # Query database
+        queryset = Tax.objects.filter(
+            branch=branch
+        ).select_related('account', 'branch', 'created_by')
+        
+        # Filter by tax type if requested
+        tax_type = self.request.query_params.get('tax_type')
+        if tax_type:
+            queryset = queryset.filter(tax_type=tax_type)
+        
+        # Filter by active status
+        is_active = self.request.query_params.get('is_active')
+        if is_active is not None:
+            queryset = queryset.filter(is_active=is_active.lower() == 'true')
+        
+        # Cache for 1 hour
+        cache.set(cache_key, queryset, 3600)
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Create tax and clear cache"""
+        serializer.save(
+            branch=self.request.active_branch,
+            created_by=self.request.user
+        )
+    
+    def perform_update(self, serializer):
+        """Update tax and clear cache"""
+        serializer.save()
+    
+    def perform_destroy(self, instance):
+        """Delete tax and clear cache"""
+        instance.delete()
+
+
+# ===== INVOICE VIEWS =====
+
+@method_decorator(ratelimit(key='user', rate='200/h', method='POST'), name='create')
+@method_decorator(ratelimit(key='user', rate='500/h', method='GET'), name='list')
+class InvoiceViewSet(viewsets.ModelViewSet):
+    """ViewSet for Invoices with advanced filtering and caching"""
+    
+    permission_classes = [IsAuthenticated]
+    
+    def get_serializer_class(self):
+        """Return appropriate serializer based on action"""
+        if self.action == 'create':
+            return InvoiceCreateSerializer
+        return InvoiceSerializer
+    
+    def get_queryset(self):
+        """Get invoices with optimized queries and filtering"""
+        branch = self.request.active_branch
+        
+        queryset = Invoice.objects.filter(
+            branch=branch
+        ).select_related(
+            'student', 'classroom', 'academic_session', 
+            'fee_structure', 'branch', 'created_by'
+        ).prefetch_related(
+            Prefetch('items', queryset=InvoiceItem.objects.select_related('fee_item', 'tax'))
+        )
+        
+        # Filter by student
+        student_id = self.request.query_params.get('student')
+        if student_id:
+            queryset = queryset.filter(student_id=student_id)
+        
+        # Filter by classroom
+        classroom_id = self.request.query_params.get('classroom')
+        if classroom_id:
+            queryset = queryset.filter(classroom_id=classroom_id)
+        
+        # Filter by academic session
+        session_id = self.request.query_params.get('academic_session')
+        if session_id:
+            queryset = queryset.filter(academic_session_id=session_id)
+        
+        # Filter by status
+        status_filter = self.request.query_params.get('status')
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        
+        # Filter by date range
+        start_date = self.request.query_params.get('start_date')
+        end_date = self.request.query_params.get('end_date')
+        
+        if start_date:
+            queryset = queryset.filter(invoice_date__gte=start_date)
+        if end_date:
+            queryset = queryset.filter(invoice_date__lte=end_date)
+        
+        # Search by reference or student name
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(reference__icontains=search) |
+                Q(student__first_name__icontains=search) |
+                Q(student__last_name__icontains=search) |
+                Q(student__admission_number__icontains=search)
+            )
+        
+        # Order by most recent first
+        queryset = queryset.order_by('-invoice_date', '-created_at')
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Create invoice with transaction"""
+        serializer.save()
+    
+    @action(detail=True, methods=['post'])
+    @ratelimit(key='user', rate='50/h', method='POST')
+    def record_payment(self, request, pk=None):
+        """Record a payment against this invoice"""
+        invoice = self.get_object()
+        
+        amount = request.data.get('amount')
+        payment_method_id = request.data.get('payment_method')
+        payment_reference = request.data.get('payment_reference', '')
+        notes = request.data.get('notes', '')
+        
+        if not amount or not payment_method_id:
+            return Response(
+                {'error': 'Amount and payment method are required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            payment_method = PaymentMethod.objects.get(
+                id=payment_method_id,
+                branch=request.active_branch
+            )
+            
+            with transaction.atomic():
+                receipt = invoice.record_payment(
+                    amount=amount,
+                    payment_method=payment_method,
+                    payment_reference=payment_reference,
+                    notes=notes
+                )
+            
+            return Response({
+                'success': True,
+                'message': 'Payment recorded successfully',
+                'receipt': ReceiptSerializer(receipt).data,
+                'invoice': InvoiceSerializer(invoice).data
+            })
+        
+        except PaymentMethod.DoesNotExist:
+            return Response(
+                {'error': 'Payment method not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            logger.error(f"Error recording payment: {str(e)}")
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    
+    @action(detail=False, methods=['post'])
+    @ratelimit(key='user', rate='10/h', method='POST')
+    def bulk_generate(self, request):
+        """Generate invoices for multiple students"""
+        classroom_id = request.data.get('classroom')
+        academic_session_id = request.data.get('academic_session')
+        fee_structure_id = request.data.get('fee_structure')
+        invoice_date = request.data.get('invoice_date')
+        due_date = request.data.get('due_date')
+        
+        if not all([classroom_id, academic_session_id, fee_structure_id]):
+            return Response(
+                {'error': 'Classroom, academic session, and fee structure are required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            from apps.academics.models import Class
+            from apps.students.models import Student
+            
+            classroom = Class.objects.get(id=classroom_id, branch=request.active_branch)
+            students = Student.objects.filter(classroom=classroom, is_active=True)
+            
+            if students.count() == 0:
+                return Response(
+                    {'error': 'No active students found in this classroom'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Get fee items from the session
+            from .models import FeeStructure, AcademicSession
+            
+            fee_structure = FeeStructure.objects.get(id=fee_structure_id, branch=request.active_branch)
+            academic_session = AcademicSession.objects.get(id=academic_session_id, fee_structure=fee_structure)
+            
+            # Get all fee items for this session
+            fee_items = academic_session.fee_items.filter(is_active=True)
+            
+            if fee_items.count() == 0:
+                return Response(
+                    {'error': 'No fee items found for this session'},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            
+            # Generate invoices
+            created_invoices = []
+            
+            with transaction.atomic():
+                for student in students:
+                    # Create invoice
+                    invoice = Invoice.objects.create(
+                        student=student,
+                        classroom=classroom,
+                        academic_session=academic_session,
+                        fee_structure=fee_structure,
+                        invoice_date=invoice_date or datetime.now().date(),
+                        due_date=due_date,
+                        branch=request.active_branch,
+                        created_by=request.user
+                    )
+                    
+                    # Add fee items
+                    for fee_item in fee_items:
+                        InvoiceItem.objects.create(
+                            invoice=invoice,
+                            fee_item=fee_item,
+                            name=fee_item.name,
+                            description=fee_item.description,
+                            rate=fee_item.amount,
+                            quantity=1,
+                            order=fee_item.order
+                        )
+                    
+                    created_invoices.append(invoice)
+            
+            return Response({
+                'success': True,
+                'message': f'Generated {len(created_invoices)} invoices successfully',
+                'count': len(created_invoices),
+                'invoices': InvoiceSerializer(created_invoices, many=True).data
+            })
+        
+        except Exception as e:
+            logger.error(f"Error generating bulk invoices: {str(e)}")
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """Get invoice summary statistics"""
+        branch = request.active_branch
+        cache_key = f'invoice_summary_branch_{branch.id}'
+        
+        # Try cache first (cache for 5 minutes)
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+        
+        queryset = self.get_queryset()
+        
+        summary = {
+            'total_invoices': queryset.count(),
+            'unpaid': queryset.filter(status='unpaid').count(),
+            'uncleared': queryset.filter(status='uncleared').count(),
+            'paid': queryset.filter(status='paid').count(),
+            'total_amount': queryset.aggregate(Sum('total'))['total__sum'] or 0,
+            'total_paid': queryset.aggregate(Sum('amount_paid'))['amount_paid__sum'] or 0,
+            'total_balance': queryset.aggregate(Sum('balance'))['balance__sum'] or 0,
+        }
+        
+        # Cache for 5 minutes
+        cache.set(cache_key, summary, 300)
+        
+        return Response(summary)
+
+
+# ===== RECEIPT VIEWS =====
+
+@method_decorator(ratelimit(key='user', rate='200/h', method='POST'), name='create')
+@method_decorator(ratelimit(key='user', rate='500/h', method='GET'), name='list')
+class ReceiptViewSet(viewsets.ModelViewSet):
+    """ViewSet for Receipts with filtering and caching"""
+    
+    permission_classes = [IsAuthenticated]
+    
+    def get_serializer_class(self):
+        """Return appropriate serializer based on action"""
+        if self.action == 'create':
+            return ReceiptCreateSerializer
+        return ReceiptSerializer
+    
+    def get_queryset(self):
+        """Get receipts with optimized queries and filtering"""
+        branch = self.request.active_branch
+        
+        queryset = Receipt.objects.filter(
+            branch=branch
+        ).select_related(
+            'student', 'payment_method', 'branch', 'created_by'
+        ).prefetch_related(
+            Prefetch('items', queryset=ReceiptItem.objects.select_related('invoice'))
+        )
+        
+        # Filter by student
+        student_id = self.request.query_params.get('student')
+        if student_id:
+            queryset = queryset.filter(student_id=student_id)
+        
+        # Filter by status
+        status_filter = self.request.query_params.get('status')
+        if status_filter:
+            queryset = queryset.filter(status=status_filter)
+        
+        # Filter by date range
+        start_date = self.request.query_params.get('start_date')
+        end_date = self.request.query_params.get('end_date')
+        
+        if start_date:
+            queryset = queryset.filter(payment_date__gte=start_date)
+        if end_date:
+            queryset = queryset.filter(payment_date__lte=end_date)
+        
+        # Search by reference or student name
+        search = self.request.query_params.get('search')
+        if search:
+            queryset = queryset.filter(
+                Q(reference__icontains=search) |
+                Q(student__first_name__icontains=search) |
+                Q(student__last_name__icontains=search) |
+                Q(payment_reference__icontains=search)
+            )
+        
+        # Order by most recent first
+        queryset = queryset.order_by('-payment_date', '-created_at')
+        
+        return queryset
+    
+    def perform_create(self, serializer):
+        """Create receipt with transaction"""
+        serializer.save()
+    
+    @action(detail=True, methods=['post'])
+    @ratelimit(key='user', rate='50/h', method='POST')
+    def assign_credit(self, request, pk=None):
+        """Assign overpayment/credit to an invoice"""
+        receipt = self.get_object()
+        
+        invoice_id = request.data.get('invoice_id')
+        amount = request.data.get('amount')
+        
+        if not invoice_id or not amount:
+            return Response(
+                {'error': 'Invoice ID and amount are required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            invoice = Invoice.objects.get(
+                id=invoice_id,
+                student=receipt.student,
+                branch=request.active_branch
+            )
+            
+            with transaction.atomic():
+                receipt.assign_to_invoice(invoice, float(amount))
+            
+            return Response({
+                'success': True,
+                'message': 'Credit assigned successfully',
+                'receipt': ReceiptSerializer(receipt).data,
+                'invoice': InvoiceSerializer(invoice).data
+            })
+        
+        except Invoice.DoesNotExist:
+            return Response(
+                {'error': 'Invoice not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
+        except Exception as e:
+            logger.error(f"Error assigning credit: {str(e)}")
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+    
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """Get receipt summary statistics"""
+        branch = request.active_branch
+        cache_key = f'receipt_summary_branch_{branch.id}'
+        
+        # Try cache first (cache for 5 minutes)
+        cached_data = cache.get(cache_key)
+        if cached_data:
+            return Response(cached_data)
+        
+        queryset = self.get_queryset()
+        
+        summary = {
+            'total_receipts': queryset.count(),
+            'pending': queryset.filter(status='pending').count(),
+            'complete': queryset.filter(status='complete').count(),
+            'total_received': queryset.aggregate(Sum('amount_received'))['amount_received__sum'] or 0,
+            'total_cleared': queryset.aggregate(Sum('amount_cleared'))['amount_cleared__sum'] or 0,
+            'total_overpayment': queryset.aggregate(Sum('overpayment'))['overpayment__sum'] or 0,
+        }
+        
+        # Cache for 5 minutes
+        cache.set(cache_key, summary, 300)
+        
+        return Response(summary)

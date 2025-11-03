@@ -1,9 +1,10 @@
+# backend/apps/finance/urls.py
 
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import (
+    # Existing views
     CurrencyViewSet,
-    PaymentMethodViewSet,
     AccountCategoryViewSet,
     AccountViewSet,
     AccountTypeViewSet,
@@ -14,15 +15,24 @@ from .views import (
     FeeItemViewSet,
     FeeStructureOptionalItemViewSet,
     StudentOptionalFeeViewSet,
+    
+    # New views
+    PaymentMethodViewSet,
+    TaxViewSet,
+    InvoiceViewSet,
+    ReceiptViewSet,
 )
 
 router = DefaultRouter()
+
+# Currency & Settings
 router.register(r'currencies', CurrencyViewSet, basename='currency')
-router.register(r'payment-methods', PaymentMethodViewSet, basename='payment-method')
+router.register(r'settings', BranchFinanceSettingsViewSet, basename='finance-settings')
+
+# Chart of Accounts
 router.register(r'account-categories', AccountCategoryViewSet, basename='account-category')
 router.register(r'account-types', AccountTypeViewSet, basename='account-type')
 router.register(r'accounts', AccountViewSet, basename='account')
-router.register(r'settings', BranchFinanceSettingsViewSet, basename='finance-settings')
 
 # Fee Management
 router.register(r'optional-fee-items', OptionalFeeItemViewSet, basename='optional-fee-item')
@@ -31,6 +41,12 @@ router.register(r'academic-sessions', AcademicSessionViewSet, basename='academic
 router.register(r'fee-items', FeeItemViewSet, basename='fee-item')
 router.register(r'structure-optional-items', FeeStructureOptionalItemViewSet, basename='structure-optional-item')
 router.register(r'student-optional-fees', StudentOptionalFeeViewSet, basename='student-optional-fee')
+
+# Payment & Invoicing (NEW)
+router.register(r'payment-methods', PaymentMethodViewSet, basename='payment-method')
+router.register(r'taxes', TaxViewSet, basename='tax')
+router.register(r'invoices', InvoiceViewSet, basename='invoice')
+router.register(r'receipts', ReceiptViewSet, basename='receipt')
 
 urlpatterns = [
     path('', include(router.urls)),

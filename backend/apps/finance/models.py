@@ -556,15 +556,13 @@ class PaymentMethod(models.Model):
     """Payment methods for transactions (Cash, M-Pesa, Bank, Cheque, etc.)"""
     
     name = models.CharField(max_length=100)
-    code = models.CharField(max_length=50, null=True, blank=True)
+    code = models.CharField(max_length=50)
 
     description = models.TextField(blank=True)
     
     account = models.ForeignKey(
         'Account',
-        on_delete=models.PROTECT,
-        null=True,
-				blank=True,	
+        on_delete=models.PROTECT,	
         related_name='payment_methods',
         help_text="Account where payments via this method are recorded"
     )

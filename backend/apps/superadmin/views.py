@@ -628,14 +628,15 @@ class CreateSchoolView(APIView):
                     Employee.objects.create(
                         user=admin_user,
                         branch=main_branch,
-                        employee_number='ADMIN001',
-                        employee_type='admin',
+                        employee_id='ADMIN001',
+                        job_title='School Administrator',
+                        employment_type='full_time',
                         first_name=data.get('admin_first_name', 'School'),
                         last_name=data.get('admin_last_name', 'Admin'),
                         email=data['admin_email'],
                         phone='',
-                        hire_date=timezone.now().date(),
-                        status='active'
+                        date_of_joining=timezone.now().date(),
+                        employment_status='active'
                     )
 
                 # Step 5: Send welcome email (async via Celery)

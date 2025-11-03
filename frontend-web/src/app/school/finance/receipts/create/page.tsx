@@ -72,7 +72,7 @@ export default function CreateReceiptPage() {
 
   const fetchPaymentMethods = async () => {
     try {
-      const data = await financeService.getPaymentMethods({ is_active: true });
+      const data = await financeService.getPaymentMethods();
       setPaymentMethods(data);
       
       // Set default payment method
@@ -87,10 +87,10 @@ export default function CreateReceiptPage() {
 
   const searchStudents = async () => {
     try {
-      const data = await api.get<Student[]>(
-        `/api/school/students/students?search=${studentSearchTerm}&is_active=true`
-      );
-      setStudents(data);
+      const data = await api.get<{ results: Student[] }>(
+				`/api/school/students/?search=${studentSearchTerm}&is_active=true`
+			);
+      setStudents(data.results);
     } catch (error) {
       toast.error('Failed to search students');
     }

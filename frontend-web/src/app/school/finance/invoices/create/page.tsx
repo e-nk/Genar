@@ -140,10 +140,10 @@ export default function CreateInvoicePage() {
   const searchStudents = async () => {
 		try {
 			// Update to correct students endpoint
-			const data = await api.get<Student[]>(
-				`/api/school/students/students?search=${studentSearchTerm}&is_active=true`
+			const data = await api.get<{ results: Student[] }>(
+				`/api/school/students/?search=${studentSearchTerm}&is_active=true`
 			);
-			setStudents(data);
+			setStudents(data.results);
 		} catch (error) {
 			toast.error('Failed to search students');
 		}

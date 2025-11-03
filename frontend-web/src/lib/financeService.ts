@@ -31,14 +31,20 @@ export interface BranchFinanceSettings {
 export interface PaymentMethod {
   id: number;
   name: string;
-  method_type: 'cash' | 'mobile_money' | 'bank' | 'cheque' | 'eft' | 'in_kind';
-  method_type_display: string;
+  code: string;
+  description: string;
+  account: number;
+  account_name: string;
+  account_code: string;
   is_active: boolean;
-  requires_reference: boolean;
   is_default: boolean;
+  requires_reference: boolean;
   branch: number;
   branch_name: string;
+  created_by?: number;
+  created_by_name?: string;
   created_at: string;
+  updated_at: string;
 }
 
 export interface AccountCategory {
@@ -365,9 +371,13 @@ export const financeService = {
   },
 
   // Payment Methods
-  getPaymentMethods: async (): Promise<PaymentMethod[]> => {
-    return api.get('/api/school/finance/payment-methods/');
-  },
+  getPaymentMethods: async (params?: { is_active?: boolean }): Promise<PaymentMethod[]> => {
+  const queryParams = new URLSearchParams();
+  if (params?.is_active !== undefined) queryParams.append('is_active', String(params.is_active));
+  
+  const url = `/api/school/finance/payment-methods${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+  return api.get<PaymentMethod[]>(url);
+},
 
   createPaymentMethod: async (data: Partial<PaymentMethod>): Promise<PaymentMethod> => {
     return api.post('/api/school/finance/payment-methods/', data);

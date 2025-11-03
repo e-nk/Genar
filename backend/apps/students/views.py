@@ -59,6 +59,22 @@ class StudentListView(APIView):
         if mode_filter:
             students = students.filter(mode_of_learning=mode_filter)
         
+        # ⭐ ADD SEARCH FUNCTIONALITY
+        search = request.query_params.get('search')
+        if search:
+            students = students.filter(
+                Q(first_name__icontains=search) |
+                Q(last_name__icontains=search) |
+                Q(admission_number__icontains=search) |
+                Q(email__icontains=search)
+            )
+        
+        # ⭐ ADD is_active FILTER
+        is_active = request.query_params.get('is_active')
+        if is_active is not None:
+            is_active_bool = is_active.lower() == 'true'
+            students = students.filter(is_active=is_active_bool)
+        
         # Ordering
         order_by = request.query_params.get('order_by', 'admission_number')
         if order_by == 'name':

@@ -206,6 +206,123 @@ export interface StudentOptionalFee {
   assigned_at: string;
 }
 
+export interface Tax {
+  id: number;
+  name: string;
+  code: string;
+  description: string;
+  tax_type: 'sales' | 'purchase';
+  rate: number;
+  account: number;
+  account_name: string;
+  account_code: string;
+  is_active: boolean;
+  is_default: boolean;
+  branch: number;
+  branch_name: string;
+  created_by: number;
+  created_by_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InvoiceItem {
+  id: number;
+  invoice: number;
+  fee_item?: number;
+  fee_item_name?: string;
+  name: string;
+  description: string;
+  rate: number;
+  quantity: number;
+  discount_type: 'percentage' | 'fixed';
+  discount_value: number;
+  discount_amount: number;
+  discount_reason: string;
+  tax?: number;
+  tax_name?: string;
+  tax_rate: number;
+  tax_amount: number;
+  line_total: number;
+  order: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Invoice {
+  id: number;
+  reference: string;
+  student: number;
+  student_name: string;
+  student_admission_number: string;
+  student_photo?: string;
+  classroom: number;
+  classroom_name: string;
+  classroom_code: string;
+  academic_session: number;
+  academic_session_name: string;
+  fee_structure: number;
+  fee_structure_name: string;
+  invoice_date: string;
+  due_date: string;
+  subtotal: string;
+  discount_amount: string;
+  tax_amount: string;
+  total: string;
+  amount_paid: string;
+  balance: string;
+  status: 'unpaid' | 'uncleared' | 'paid';
+  narration: string;
+  notes: string;
+  branch: number;
+  branch_name: string;
+  created_by: number;
+  created_by_name: string;
+  items: InvoiceItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReceiptItem {
+  id: number;
+  receipt: number;
+  invoice: number;
+  invoice_reference: string;
+  invoice_total: string;
+  amount: string;
+  is_credit: boolean;
+  credit_from_receipt?: number;
+  credit_from_reference?: string;
+  notes: string;
+  created_at: string;
+}
+
+export interface Receipt {
+  id: number;
+  reference: string;
+  student: number;
+  student_name: string;
+  student_admission_number: string;
+  amount_received: string;
+  amount_cleared: string;
+  overpayment: string;
+  payment_method: number;
+  payment_method_name: string;
+  payment_method_account: string;
+  payment_reference: string;
+  payment_date: string;
+  status: 'pending' | 'complete';
+  narration: string;
+  notes: string;
+  branch: number;
+  branch_name: string;
+  created_by: number;
+  created_by_name: string;
+  items: ReceiptItem[];
+  created_at: string;
+  updated_at: string;
+}
+
 
 export const financeService = {
   // Check if finance is set up
@@ -526,6 +643,184 @@ export const financeService = {
 
   deleteStudentOptionalFee: async (id: number): Promise<void> => {
     return api.delete(`/api/school/finance/student-optional-fees/${id}/`);
+  },
+
+
+
+ // ===== TAX METHODS =====
+  
+  getTaxes: async (params?: { tax_type?: string; is_active?: boolean }): Promise<Tax[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.tax_type) queryParams.append('tax_type', params.tax_type);
+    if (params?.is_active !== undefined) queryParams.append('is_active', String(params.is_active));
+    
+    const url = `/api/school/finance/taxes${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+    return api.get<Tax[]>(url);
+  },
+  
+  getTax: async (id: number): Promise<Tax> => {
+    return api.get<Tax>(`/api/school/finance/taxes/${id}/`);
+  },
+  
+  createTax: async (data: Partial<Tax>): Promise<Tax> => {
+    return api.post<Tax>('/api/school/finance/taxes/', data);
+  },
+  
+  updateTax: async (id: number, data: Partial<Tax>): Promise<Tax> => {
+    return api.patch<Tax>(`/api/school/finance/taxes/${id}/`, data);
+  },
+  
+  deleteTax: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/taxes/${id}/`);
+  },
+  
+  // ===== INVOICE METHODS =====
+  
+  getInvoices: async (params?: {
+    student?: number;
+    classroom?: number;
+    academic_session?: number;
+    status?: string;
+    start_date?: string;
+    end_date?: string;
+    search?: string;
+  }): Promise<Invoice[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.student) queryParams.append('student', String(params.student));
+    if (params?.classroom) queryParams.append('classroom', String(params.classroom));
+    if (params?.academic_session) queryParams.append('academic_session', String(params.academic_session));
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.start_date) queryParams.append('start_date', params.start_date);
+    if (params?.end_date) queryParams.append('end_date', params.end_date);
+    if (params?.search) queryParams.append('search', params.search);
+    
+    const url = `/api/school/finance/invoices${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+    return api.get<Invoice[]>(url);
+  },
+  
+  getInvoice: async (id: number): Promise<Invoice> => {
+    return api.get<Invoice>(`/api/school/finance/invoices/${id}/`);
+  },
+  
+  createInvoice: async (data: {
+    student: number;
+    classroom: number;
+    academic_session: number;
+    fee_structure: number;
+    invoice_date?: string;
+    due_date?: string;
+    narration?: string;
+    notes?: string;
+    items: Array<{
+      fee_item?: number;
+      name: string;
+      description?: string;
+      rate: number;
+      quantity?: number;
+      discount_type?: 'percentage' | 'fixed';
+      discount_value?: number;
+      discount_reason?: string;
+      tax?: number;
+      order?: number;
+    }>;
+  }): Promise<Invoice> => {
+    return api.post<Invoice>('/api/school/finance/invoices/', data);
+  },
+  
+  updateInvoice: async (id: number, data: Partial<Invoice>): Promise<Invoice> => {
+    return api.patch<Invoice>(`/api/school/finance/invoices/${id}/`, data);
+  },
+  
+  deleteInvoice: async (id: number): Promise<void> => {
+    return api.delete(`/api/school/finance/invoices/${id}/`);
+  },
+  
+  recordPayment: async (invoiceId: number, data: {
+    amount: number;
+    payment_method: number;
+    payment_reference?: string;
+    notes?: string;
+  }): Promise<{ receipt: Receipt; invoice: Invoice }> => {
+    return api.post(`/api/school/finance/invoices/${invoiceId}/record_payment/`, data);
+  },
+  
+  bulkGenerateInvoices: async (data: {
+    classroom: number;
+    academic_session: number;
+    fee_structure: number;
+    invoice_date?: string;
+    due_date?: string;
+  }): Promise<{ invoices: Invoice[]; count: number }> => {
+    return api.post('/api/school/finance/invoices/bulk_generate/', data);
+  },
+  
+  getInvoiceSummary: async (): Promise<{
+    total_invoices: number;
+    unpaid: number;
+    uncleared: number;
+    paid: number;
+    total_amount: number;
+    total_paid: number;
+    total_balance: number;
+  }> => {
+    return api.get('/api/school/finance/invoices/summary/');
+  },
+  
+  // ===== RECEIPT METHODS =====
+  
+  getReceipts: async (params?: {
+    student?: number;
+    status?: string;
+    start_date?: string;
+    end_date?: string;
+    search?: string;
+  }): Promise<Receipt[]> => {
+    const queryParams = new URLSearchParams();
+    if (params?.student) queryParams.append('student', String(params.student));
+    if (params?.status) queryParams.append('status', params.status);
+    if (params?.start_date) queryParams.append('start_date', params.start_date);
+    if (params?.end_date) queryParams.append('end_date', params.end_date);
+    if (params?.search) queryParams.append('search', params.search);
+    
+    const url = `/api/school/finance/receipts${queryParams.toString() ? '?' + queryParams.toString() : ''}`;
+    return api.get<Receipt[]>(url);
+  },
+  
+  getReceipt: async (id: number): Promise<Receipt> => {
+    return api.get<Receipt>(`/api/school/finance/receipts/${id}/`);
+  },
+  
+  createReceipt: async (data: {
+    student: number;
+    amount_received: number;
+    payment_method: number;
+    payment_reference?: string;
+    narration?: string;
+    notes?: string;
+    invoice_assignments?: Array<{
+      invoice_id: number;
+      amount: number;
+    }>;
+  }): Promise<Receipt> => {
+    return api.post<Receipt>('/api/school/finance/receipts/', data);
+  },
+  
+  assignCredit: async (receiptId: number, data: {
+    invoice_id: number;
+    amount: number;
+  }): Promise<{ receipt: Receipt; invoice: Invoice }> => {
+    return api.post(`/api/school/finance/receipts/${receiptId}/assign_credit/`, data);
+  },
+  
+  getReceiptSummary: async (): Promise<{
+    total_receipts: number;
+    pending: number;
+    complete: number;
+    total_received: number;
+    total_cleared: number;
+    total_overpayment: number;
+  }> => {
+    return api.get('/api/school/finance/receipts/summary/');
   },
 
 	

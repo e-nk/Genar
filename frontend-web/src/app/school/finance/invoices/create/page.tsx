@@ -138,27 +138,35 @@ export default function CreateInvoicePage() {
   };
 
   const searchStudents = async () => {
-    try {
-      const data = await api.get<{ students: Student[] }>(
-        `/api/school/people/students?search=${studentSearchTerm}&is_active=true`
-      );
-      setStudents(data.students);
-    } catch (error) {
-      toast.error('Failed to search students');
-    }
-  };
+		try {
+			// Update to correct students endpoint
+			const data = await api.get<Student[]>(
+				`/api/school/students/students?search=${studentSearchTerm}&is_active=true`
+			);
+			setStudents(data);
+		} catch (error) {
+			toast.error('Failed to search students');
+		}
+	};
 
   const fetchFeeStructures = async (classroomId: number) => {
-    try {
-      setLoading(true);
-      const data = await financeService.getFeeStructures({ classes: [classroomId] });
-      setFeeStructures(data);
-    } catch (error) {
-      toast.error('Failed to load fee structures');
-    } finally {
-      setLoading(false);
-    }
-  };
+		try {
+			setLoading(true);
+			// Fetch all fee structures and filter by classroom on frontend
+			const allStructures = await financeService.getFeeStructures({ is_active: true });
+			
+			// Filter structures that include this classroom
+			const filtered = allStructures.filter(structure => 
+				structure.classes.some(cls => cls.id === classroomId)
+			);
+			
+			setFeeStructures(filtered);
+		} catch (error) {
+			toast.error('Failed to load fee structures');
+		} finally {
+			setLoading(false);
+		}
+	};
 
   const loadFeeItems = () => {
     if (!selectedSession) return;

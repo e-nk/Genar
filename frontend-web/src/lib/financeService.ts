@@ -35,7 +35,7 @@ export interface PaymentMethod {
   method_type_display: string;
   is_active: boolean;
   requires_reference: boolean;
-  is_system: boolean;
+  is_default: boolean;
   branch: number;
   branch_name: string;
   created_at: string;
@@ -174,7 +174,11 @@ export interface FeeStructure {
   academic_year_name: string;
   curriculum: number;
   curriculum_name: string;
-  classes: number[];
+  classes: Array<{
+    id: number;
+    name: string;
+    code: string;
+  }>;
   branch: number;
   branch_name: string;
   is_active: boolean;

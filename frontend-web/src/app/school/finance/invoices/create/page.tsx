@@ -47,8 +47,8 @@ interface FeeItem {
   description: string;
   amount: string;
   is_optional: boolean;
-  income_account: number;
-  income_account_name: string;
+  income_account?: number;
+  income_account_name?: string;
 }
 
 interface InvoiceItemForm {
@@ -139,13 +139,15 @@ export default function CreateInvoicePage() {
 
   const searchStudents = async () => {
 		try {
-			// Update to correct students endpoint
-			const data = await api.get<{ results: Student[] }>(
+			// ⭐ CHANGE THIS
+			const response = await api.get<{ results: Student[] }>(
 				`/api/school/students/?search=${studentSearchTerm}&is_active=true`
 			);
-			setStudents(data.results);
+			setStudents(response.results || []);  // ⭐ Handle undefined
 		} catch (error) {
+			console.error('Failed to search students:', error);
 			toast.error('Failed to search students');
+			setStudents([]); // ⭐ Set empty array on error
 		}
 	};
 

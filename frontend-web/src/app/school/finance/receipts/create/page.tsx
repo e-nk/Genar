@@ -86,15 +86,18 @@ export default function CreateReceiptPage() {
   };
 
   const searchStudents = async () => {
-    try {
-      const data = await api.get<{ results: Student[] }>(
+		try {
+			// ⭐ CHANGE THIS
+			const response = await api.get<{ results: Student[] }>(
 				`/api/school/students/?search=${studentSearchTerm}&is_active=true`
 			);
-      setStudents(data.results);
-    } catch (error) {
-      toast.error('Failed to search students');
-    }
-  };
+			setStudents(response.results || []);  // ⭐ Handle undefined
+		} catch (error) {
+			console.error('Failed to search students:', error);
+			toast.error('Failed to search students');
+			setStudents([]); // ⭐ Set empty array on error
+		}
+	};
 
   const fetchStudentInvoices = async () => {
     if (!selectedStudent) return;

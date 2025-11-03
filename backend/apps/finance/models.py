@@ -557,12 +557,11 @@ class PaymentMethod(models.Model):
     
     name = models.CharField(max_length=100)
     code = models.CharField(max_length=50)
-
-    description = models.TextField(blank=True)
+    description = models.TextField(blank=True, default='')
     
     account = models.ForeignKey(
         'Account',
-        on_delete=models.PROTECT,	
+        on_delete=models.PROTECT,
         related_name='payment_methods',
         help_text="Account where payments via this method are recorded"
     )
@@ -588,7 +587,7 @@ class PaymentMethod(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
     
     class Meta:
-        db_table = 'finance_payment_methods'
+        db_table = 'finance_paymentmethod' 
         ordering = ['name']
         unique_together = ['branch', 'code']
     

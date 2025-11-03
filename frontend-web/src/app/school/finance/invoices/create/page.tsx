@@ -139,18 +139,17 @@ export default function CreateInvoicePage() {
 
   const searchStudents = async () => {
 		try {
-			// ⭐ CHANGE THIS
-			const response = await api.get<{ results: Student[] }>(
+			// ⭐ FIX: response has 'students' not 'results'
+			const data = await api.get<{ students: Student[]; count: number }>(
 				`/api/school/students/?search=${studentSearchTerm}&is_active=true`
 			);
-			setStudents(response.results || []);  // ⭐ Handle undefined
+			setStudents(data.students || []); // ⭐ Changed from response.results
 		} catch (error) {
 			console.error('Failed to search students:', error);
 			toast.error('Failed to search students');
-			setStudents([]); // ⭐ Set empty array on error
+			setStudents([]);
 		}
 	};
-
   const fetchFeeStructures = async (classroomId: number) => {
 		try {
 			setLoading(true);

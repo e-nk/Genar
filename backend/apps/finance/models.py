@@ -4,6 +4,10 @@ from decimal import Decimal
 from apps.branches.models import Branch
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.cache import cache
+from django.db.models.signals import post_save, post_delete
+from django.dispatch import receiver
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 
 
@@ -28,35 +32,77 @@ class Currency(models.Model):
 
 
 class PaymentMethod(models.Model):
-    """Payment methods available per branch (Cash, M-Pesa, Bank, etc.)."""
+    """Payment methods for transactions (Cash, M-Pesa, Bank, Cheque, etc.)"""
     
-    METHOD_TYPES = [
-        ('cash', 'Cash'),
-        ('mobile_money', 'Mobile Money'),
-        ('bank', 'Bank Transfer'),
-        ('cheque', 'Cheque'),
-        ('eft', 'EFT'),
-        ('in_kind', 'In-Kind'),
-    ]
+    name = models.CharField(max_length=100)
     
-    name = models.CharField(max_length=50)
-    method_type = models.CharField(max_length=20, choices=METHOD_TYPES)
+    # REMOVE null=True, blank=True
+    code = models.CharField(max_length=50) 
+    
+    description = models.TextField(blank=True)
+    
+    # REMOVE null=True, blank=True
+    account = models.ForeignKey(
+        'Account',
+        on_delete=models.PROTECT,
+        related_name='payment_methods',
+        help_text="Account where payments via this method are recorded"
+    )
+    
     is_active = models.BooleanField(default=True)
-    requires_reference = models.BooleanField(default=False)
-    is_system = models.BooleanField(default=False)
+    is_default = models.BooleanField(default=False) 
     
-    # For future integrations
-    api_key = models.CharField(max_length=255, blank=True, null=True)
-    api_secret = models.CharField(max_length=255, blank=True, null=True)
+    requires_reference = models.BooleanField(
+        default=False,
+        help_text="Whether this method requires a payment reference (e.g., M-Pesa code, Cheque number)"
+    )
     
-    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name='payment_methods')
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='payment_methods'
+    )
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_payment_methods'
+    )
+    
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True) 
     
     class Meta:
+        # NEW / FINAL META
+        db_table = 'finance_payment_methods'
         ordering = ['name']
+        unique_together = ['branch', 'code']
     
     def __str__(self):
-        return f"{self.name} ({self.get_method_type_display()})"
+        return f"{self.name}"
+
+    # ADD THE CUSTOM SAVE METHOD
+    def save(self, *args, **kwargs):
+        # Ensure only one default method per branch
+        if self.is_default:
+            PaymentMethod.objects.filter(
+                branch=self.branch,
+                is_default=True
+            ).exclude(id=self.id).update(is_default=False)
+        super().save(*args, **kwargs)
+        
+        # Clear cache (Assuming 'cache' is imported and configured)
+        cache_key = f'payment_methods_branch_{self.branch_id}'
+        cache.delete(cache_key)
+
+
+# Signal to clear cache on delete
+@receiver(post_delete, sender=PaymentMethod)
+def clear_payment_method_cache(sender, instance, **kwargs):
+    cache_key = f'payment_methods_branch_{instance.branch_id}'
+    cache.delete(cache_key)
   
 
 
@@ -576,3 +622,539 @@ class StudentOptionalFee(models.Model):
     
     def __str__(self):
         return f"{self.student.full_name} - {self.optional_fee_item.name}"
+    
+# backend/apps/finance/models.py
+
+class Tax(models.Model):
+    """Tax/VAT configurations"""
+    
+    TAX_TYPE_CHOICES = [
+        ('sales', 'Sales Tax'),
+        ('purchase', 'Purchase Tax'),
+    ]
+    
+    name = models.CharField(max_length=100)
+    code = models.CharField(max_length=50)
+    description = models.TextField(blank=True)
+    
+    tax_type = models.CharField(
+        max_length=20,
+        choices=TAX_TYPE_CHOICES,
+        help_text="Whether this is a sales tax or purchase tax"
+    )
+    
+    rate = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text="Tax rate as percentage (e.g., 16 for 16%)"
+    )
+    
+    # Link to Chart of Accounts liability
+    account = models.ForeignKey(
+        'Account',
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='taxes',
+        limit_choices_to={'account_type': 'liability'},
+        help_text="Liability account where tax is recorded"
+    )
+    
+    is_active = models.BooleanField(default=True)
+    is_default = models.BooleanField(default=False)
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='taxes'
+    )
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_taxes'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_taxes'
+        ordering = ['name']
+        unique_together = ['branch', 'code']
+        verbose_name_plural = 'Taxes'
+    
+    def __str__(self):
+        return f"{self.name} ({self.rate}%)"
+    
+    def save(self, *args, **kwargs):
+        # Ensure only one default tax per branch per type
+        if self.is_default:
+            Tax.objects.filter(
+                branch=self.branch,
+                tax_type=self.tax_type,
+                is_default=True
+            ).exclude(id=self.id).update(is_default=False)
+        super().save(*args, **kwargs)
+        
+        # Clear cache
+        cache_key = f'taxes_branch_{self.branch_id}'
+        cache.delete(cache_key)
+    
+    def calculate_tax_amount(self, base_amount):
+        """Calculate tax amount for a given base amount"""
+        return (Decimal(base_amount) * self.rate) / 100
+
+
+@receiver(post_delete, sender=Tax)
+def clear_tax_cache(sender, instance, **kwargs):
+    cache_key = f'taxes_branch_{instance.branch_id}'
+    cache.delete(cache_key)
+    
+
+class Invoice(models.Model):
+    """Student fee invoices"""
+    
+    STATUS_CHOICES = [
+        ('unpaid', 'Unpaid'),
+        ('uncleared', 'Uncleared'),
+        ('paid', 'Paid'),
+    ]
+    
+    reference = models.CharField(max_length=50, unique=True, db_index=True)
+    
+    # Student information
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.PROTECT,
+        related_name='invoices'
+    )
+    
+    # Academic information - CORRECTED: academics.Class
+    classroom = models.ForeignKey(
+        'academics.Class',  # ✅ Correct reference
+        on_delete=models.PROTECT,
+        related_name='invoices'
+    )
+    
+    academic_session = models.ForeignKey(
+        'AcademicSession',
+        on_delete=models.PROTECT,
+        related_name='invoices'
+    )
+    
+    fee_structure = models.ForeignKey(
+        'FeeStructure',
+        on_delete=models.PROTECT,
+        related_name='invoices'
+    )
+    
+    # Dates
+    invoice_date = models.DateField()
+    due_date = models.DateField()
+    
+    # Financial details
+    subtotal = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    
+    amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    balance = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='unpaid',
+        db_index=True
+    )
+    
+    # Notes
+    narration = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='invoices'
+    )
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_invoices'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_invoices'
+        ordering = ['-invoice_date', '-created_at']
+        indexes = [
+            models.Index(fields=['student', 'status']),
+            models.Index(fields=['classroom', 'academic_session']),
+            models.Index(fields=['invoice_date']),
+            models.Index(fields=['due_date']),
+        ]
+    
+    def __str__(self):
+        return f"{self.reference} - {self.student}"
+    
+    def save(self, *args, **kwargs):
+        # Auto-generate reference if not set
+        if not self.reference:
+            self.reference = self.generate_reference()
+        
+        # Calculate balance
+        self.balance = self.total - self.amount_paid
+        
+        # Update status based on balance
+        if self.amount_paid == 0:
+            self.status = 'unpaid'
+        elif self.balance > 0:
+            self.status = 'uncleared'
+        else:
+            self.status = 'paid'
+        
+        super().save(*args, **kwargs)
+        
+        # Clear student's invoice cache
+        cache_key = f'student_{self.student_id}_invoices'
+        cache.delete(cache_key)
+    
+    def generate_reference(self):
+        """Generate invoice reference number"""
+        try:
+            settings = BranchFinanceSettings.objects.get(branch=self.branch)
+            prefix = settings.invoice_prefix
+        except BranchFinanceSettings.DoesNotExist:
+            prefix = 'IN'
+        
+        # Get the last invoice number for this branch
+        last_invoice = Invoice.objects.filter(
+            branch=self.branch,
+            reference__startswith=prefix
+        ).order_by('-id').first()
+        
+        if last_invoice and last_invoice.reference:
+            try:
+                last_number = int(last_invoice.reference.split('-')[-1])
+                new_number = last_number + 1
+            except (ValueError, IndexError):
+                new_number = 1
+        else:
+            new_number = 1
+        
+        return f"{prefix}-{new_number}"
+    
+    def update_totals(self):
+        """Recalculate invoice totals from items"""
+        items = self.items.all()
+        
+        self.subtotal = sum(item.line_total for item in items)
+        self.discount_amount = sum(item.discount_amount for item in items)
+        self.tax_amount = sum(item.tax_amount for item in items)
+        self.total = self.subtotal - self.discount_amount + self.tax_amount
+        self.balance = self.total - self.amount_paid
+        
+        self.save()
+    
+    def record_payment(self, amount, payment_method, payment_reference='', notes=''):
+        """Record a payment against this invoice"""
+        # Create receipt
+        receipt = Receipt.objects.create(
+            invoice=self,
+            student=self.student,
+            amount_received=amount,
+            payment_method=payment_method,
+            payment_reference=payment_reference,
+            notes=notes,
+            branch=self.branch,
+            created_by=self.created_by
+        )
+        
+        # Update invoice payment amount
+        self.amount_paid = models.F('amount_paid') + amount
+        self.save()
+        self.refresh_from_db()
+        
+        return receipt
+    
+
+class InvoiceItem(models.Model):
+    """Line items on an invoice"""
+    
+    invoice = models.ForeignKey(
+        'Invoice',
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    
+    # Fee item details
+    fee_item = models.ForeignKey(
+        'FeeItem',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_items'
+    )
+    
+    name = models.CharField(max_length=255)
+    description = models.TextField(blank=True)
+    
+    # Pricing
+    rate = models.DecimalField(max_digits=10, decimal_places=2)
+    quantity = models.DecimalField(max_digits=10, decimal_places=2, default=1)
+    
+    # Discount
+    discount_type = models.CharField(
+        max_length=20,
+        choices=[('percentage', 'Percentage'), ('fixed', 'Fixed Amount')],
+        default='fixed'
+    )
+    discount_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    discount_reason = models.TextField(blank=True)
+    
+    # Tax
+    tax = models.ForeignKey(
+        'Tax',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='invoice_items'
+    )
+    tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    
+    # Totals
+    line_total = models.DecimalField(max_digits=10, decimal_places=2)
+    
+    order = models.IntegerField(default=0)
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_invoice_items'
+        ordering = ['order', 'id']
+    
+    def __str__(self):
+        return f"{self.name} - {self.invoice.reference}"
+    
+    def save(self, *args, **kwargs):
+        # Calculate discount amount
+        subtotal = self.rate * self.quantity
+        
+        if self.discount_type == 'percentage':
+            self.discount_amount = (subtotal * self.discount_value) / 100
+        else:
+            self.discount_amount = self.discount_value
+        
+        # Calculate after discount
+        after_discount = subtotal - self.discount_amount
+        
+        # Calculate tax on discounted amount
+        if self.tax:
+            self.tax_rate = self.tax.rate
+            self.tax_amount = (after_discount * self.tax_rate) / 100
+        else:
+            self.tax_rate = 0
+            self.tax_amount = 0
+        
+        # Calculate line total
+        self.line_total = after_discount + self.tax_amount
+        
+        super().save(*args, **kwargs)
+        
+        # Update invoice totals
+        self.invoice.update_totals()
+        
+
+class Receipt(models.Model):
+    """Payment receipts"""
+    
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('complete', 'Complete'),
+    ]
+    
+    reference = models.CharField(max_length=50, unique=True, db_index=True)
+    
+    # Student information
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.PROTECT,
+        related_name='receipts'
+    )
+    
+    # Payment details
+    amount_received = models.DecimalField(max_digits=10, decimal_places=2)
+    amount_cleared = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    overpayment = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    
+    payment_method = models.ForeignKey(
+        'PaymentMethod',
+        on_delete=models.PROTECT,
+        related_name='receipts'
+    )
+    
+    payment_reference = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text="External reference (M-Pesa code, Cheque number, etc.)"
+    )
+    
+    payment_date = models.DateField(auto_now_add=True)
+    
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    
+    # Narration & notes
+    narration = models.TextField(blank=True)
+    notes = models.TextField(blank=True)
+    
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.CASCADE,
+        related_name='receipts'
+    )
+    
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_receipts'
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'finance_receipts'
+        ordering = ['-payment_date', '-created_at']
+        indexes = [
+            models.Index(fields=['student', 'status']),
+            models.Index(fields=['payment_date']),
+        ]
+    
+    def __str__(self):
+        return f"{self.reference} - {self.student}"
+    
+    def save(self, *args, **kwargs):
+        # Auto-generate reference if not set
+        if not self.reference:
+            self.reference = self.generate_reference()
+        
+        # Calculate overpayment
+        self.overpayment = self.amount_received - self.amount_cleared
+        
+        # Update status
+        if self.amount_cleared > 0:
+            self.status = 'complete'
+        
+        super().save(*args, **kwargs)
+        
+        # Clear student's receipt cache
+        cache_key = f'student_{self.student_id}_receipts'
+        cache.delete(cache_key)
+    
+    def generate_reference(self):
+        """Generate receipt reference number"""
+        from apps.finance.models import BranchFinanceSettings
+        
+        try:
+            settings = BranchFinanceSettings.objects.get(branch=self.branch)
+            prefix = settings.receipt_prefix
+        except BranchFinanceSettings.DoesNotExist:
+            prefix = 'RC'
+        
+        # Get the last receipt number for this branch
+        last_receipt = Receipt.objects.filter(
+            branch=self.branch,
+            reference__startswith=prefix
+        ).order_by('-id').first()
+        
+        if last_receipt and last_receipt.reference:
+            try:
+                last_number = int(last_receipt.reference.split('-')[-1])
+                new_number = last_number + 1
+            except (ValueError, IndexError):
+                new_number = 1
+        else:
+            new_number = 1
+        
+        return f"{prefix}-{new_number}"
+    
+    def assign_to_invoice(self, invoice, amount):
+        """Assign this receipt (or part of it) to an invoice"""
+        if amount > self.overpayment:
+            raise ValueError("Cannot assign more than overpayment amount")
+        
+        # Create receipt item
+        ReceiptItem.objects.create(
+            receipt=self,
+            invoice=invoice,
+            amount=amount,
+            is_credit=True if self.overpayment > 0 else False
+        )
+        
+        # Update receipt cleared amount
+        self.amount_cleared = models.F('amount_cleared') + amount
+        self.save()
+        self.refresh_from_db()
+        
+        # Update invoice payment
+        invoice.amount_paid = models.F('amount_paid') + amount
+        invoice.save()
+        invoice.refresh_from_db()
+
+
+class ReceiptItem(models.Model):
+    """Items/invoices cleared by a receipt"""
+    
+    receipt = models.ForeignKey(
+        'Receipt',
+        on_delete=models.CASCADE,
+        related_name='items'
+    )
+    
+    invoice = models.ForeignKey(
+        'Invoice',
+        on_delete=models.PROTECT,
+        related_name='receipt_items'
+    )
+    
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    
+    is_credit = models.BooleanField(
+        default=False,
+        help_text="Whether this is a credit application from overpayment"
+    )
+    
+    credit_from_receipt = models.ForeignKey(
+        'Receipt',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='credit_applications',
+        help_text="Original receipt where overpayment/credit came from"
+    )
+    
+    notes = models.TextField(blank=True)
+    
+    created_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        db_table = 'finance_receipt_items'
+        ordering = ['created_at']
+    
+    def __str__(self):
+        return f"{self.receipt.reference} → {self.invoice.reference}"

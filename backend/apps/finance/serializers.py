@@ -11,9 +11,18 @@ from .models import (
     Account,
     BranchFinanceSettings,
     AccountType,
-    StudentOptionalFee
+    StudentOptionalFee,
+    Tax,
+    Invoice,
+    InvoiceItem,
+    Receipt,
+    ReceiptItem
 )
 from django.db.models import Q
+from django.db import transaction
+from django.utils import timezone
+from datetime import timedelta
+from decimal import Decimal
 
 
 class CurrencySerializer(serializers.ModelSerializer):
@@ -23,31 +32,6 @@ class CurrencySerializer(serializers.ModelSerializer):
         model = Currency
         fields = ['id', 'code', 'name', 'symbol', 'is_active', 'created_at']
         read_only_fields = ['id', 'created_at']
-
-
-class PaymentMethodSerializer(serializers.ModelSerializer):
-    """Serializer for Payment Method model."""
-    
-    method_type_display = serializers.CharField(source='get_method_type_display', read_only=True)
-    branch_name = serializers.CharField(source='branch.name', read_only=True)
-    
-    class Meta:
-        model = PaymentMethod
-        fields = [
-            'id', 'name', 'method_type', 'method_type_display', 
-            'is_active', 'requires_reference', 'is_system',
-            'branch', 'branch_name', 'created_at'
-        ]
-        read_only_fields = ['id', 'branch', 'is_system', 'created_at']  # Added 'branch'
-    
-    def validate(self, data):
-        """Prevent deletion of system payment methods."""
-        if self.instance and self.instance.is_system:
-            if not data.get('is_active', True):
-                raise serializers.ValidationError(
-                    "Cannot deactivate system payment methods."
-                )
-        return data
 
 
 class AccountCategorySerializer(serializers.ModelSerializer):
@@ -329,3 +313,444 @@ class StudentOptionalFeeSerializer(serializers.ModelSerializer):
         if obj.assigned_by:
             return f"{obj.assigned_by.first_name} {obj.assigned_by.last_name}"
         return None
+    
+
+# ===== TAX/VAT SERIALIZER =====
+
+class TaxSerializer(serializers.ModelSerializer):
+    """Serializer for Tax/VAT"""
+    
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    account_name = serializers.CharField(source='account.name', read_only=True)
+    account_code = serializers.CharField(source='account.code', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = Tax
+        fields = [
+            'id', 'name', 'code', 'description', 'tax_type', 'rate',
+            'account', 'account_name', 'account_code', 'is_active', 'is_default',
+            'branch', 'branch_name', 'created_by', 'created_by_name',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
+    
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return None
+    
+    def validate_account(self, value):
+        """Ensure account is a liability account"""
+        if value.account_type != 'liability':
+            raise serializers.ValidationError("Tax account must be a liability account.")
+        return value
+
+
+# ===== PAYMENT METHOD SERIALIZER =====
+
+class PaymentMethodSerializer(serializers.ModelSerializer):
+    """Serializer for Payment Methods"""
+    
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    account_name = serializers.CharField(source='account.name', read_only=True)
+    account_code = serializers.CharField(source='account.code', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = PaymentMethod
+        fields = [
+            'id', 'name', 'code', 'description', 'account', 'account_name', 
+            'account_code', 'is_active', 'is_default', 'requires_reference',
+            'branch', 'branch_name', 'created_by', 'created_by_name',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
+    
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return None
+
+
+# ===== INVOICE ITEM SERIALIZER =====
+
+class InvoiceItemSerializer(serializers.ModelSerializer):
+    """Serializer for Invoice Items"""
+    
+    fee_item_name = serializers.CharField(source='fee_item.name', read_only=True)
+    tax_name = serializers.CharField(source='tax.name', read_only=True)
+    
+    class Meta:
+        model = InvoiceItem
+        fields = [
+            'id', 'invoice', 'fee_item', 'fee_item_name', 'name', 'description',
+            'rate', 'quantity', 'discount_type', 'discount_value', 'discount_amount',
+            'discount_reason', 'tax', 'tax_name', 'tax_rate', 'tax_amount',
+            'line_total', 'order', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'discount_amount', 'tax_rate', 'tax_amount', 'line_total', 'created_at', 'updated_at']
+    
+    def validate(self, data):
+        """Validate invoice item data"""
+        rate = data.get('rate', 0)
+        quantity = data.get('quantity', 1)
+        discount_value = data.get('discount_value', 0)
+        discount_type = data.get('discount_type', 'fixed')
+        
+        # Validate positive values
+        if rate < 0:
+            raise serializers.ValidationError({'rate': 'Rate must be positive'})
+        if quantity <= 0:
+            raise serializers.ValidationError({'quantity': 'Quantity must be greater than zero'})
+        
+        # Validate discount
+        if discount_type == 'percentage' and discount_value > 100:
+            raise serializers.ValidationError({'discount_value': 'Percentage discount cannot exceed 100%'})
+        
+        subtotal = rate * quantity
+        if discount_type == 'fixed' and discount_value > subtotal:
+            raise serializers.ValidationError({'discount_value': 'Discount cannot exceed line subtotal'})
+        
+        return data
+
+
+# ===== INVOICE SERIALIZER =====
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    """Serializer for Invoices"""
+    
+    student_name = serializers.SerializerMethodField()
+    student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
+    student_photo = serializers.SerializerMethodField()
+    
+    classroom_name = serializers.CharField(source='classroom.name', read_only=True)
+    classroom_code = serializers.CharField(source='classroom.code', read_only=True)
+    
+    academic_session_name = serializers.CharField(source='academic_session.name', read_only=True)
+    fee_structure_name = serializers.CharField(source='fee_structure.name', read_only=True)
+    
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    
+    items = InvoiceItemSerializer(many=True, read_only=True)
+    
+    class Meta:
+        model = Invoice
+        fields = [
+            'id', 'reference', 'student', 'student_name', 'student_admission_number',
+            'student_photo', 'classroom', 'classroom_name', 'classroom_code',
+            'academic_session', 'academic_session_name', 'fee_structure', 'fee_structure_name',
+            'invoice_date', 'due_date', 'subtotal', 'discount_amount', 'tax_amount',
+            'total', 'amount_paid', 'balance', 'status', 'narration', 'notes',
+            'branch', 'branch_name', 'created_by', 'created_by_name', 'items',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'reference', 'subtotal', 'discount_amount', 'tax_amount',
+            'total', 'amount_paid', 'balance', 'status', 'branch', 'created_by',
+            'created_at', 'updated_at'
+        ]
+    
+    def get_student_name(self, obj):
+        return f"{obj.student.first_name} {obj.student.last_name}"
+    
+    def get_student_photo(self, obj):
+        if obj.student.photo:
+            request = self.context.get('request')
+            if request:
+                return request.build_absolute_uri(obj.student.photo.url)
+        return None
+    
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return None
+    
+    def validate(self, data):
+        """Validate invoice data"""
+        invoice_date = data.get('invoice_date')
+        due_date = data.get('due_date')
+        
+        # Auto-set invoice_date if not provided
+        if not invoice_date:
+            data['invoice_date'] = timezone.now().date()
+        
+        # Auto-set due_date if not provided (30 days from invoice_date)
+        if not due_date:
+            data['due_date'] = data['invoice_date'] + timedelta(days=30)
+        
+        # Validate due_date is after invoice_date
+        if data['due_date'] <= data['invoice_date']:
+            raise serializers.ValidationError({'due_date': 'Due date must be after invoice date'})
+        
+        # Validate student belongs to classroom
+        student = data.get('student')
+        classroom = data.get('classroom')
+        
+        if student and classroom and student.classroom != classroom:
+            raise serializers.ValidationError({
+                'classroom': f"Student {student} does not belong to classroom {classroom}"
+            })
+        
+        return data
+
+
+class InvoiceCreateSerializer(serializers.Serializer):
+    """Serializer for creating invoices with items"""
+    
+    student = serializers.IntegerField()
+    classroom = serializers.IntegerField()
+    academic_session = serializers.IntegerField()
+    fee_structure = serializers.IntegerField()
+    invoice_date = serializers.DateField(required=False)
+    due_date = serializers.DateField(required=False)
+    narration = serializers.CharField(required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+    
+    items = serializers.ListField(
+        child=serializers.DictField(),
+        allow_empty=False
+    )
+    
+    def validate_items(self, items):
+        """Validate invoice items"""
+        if not items:
+            raise serializers.ValidationError("At least one item is required")
+        
+        for item in items:
+            if 'name' not in item or 'rate' not in item:
+                raise serializers.ValidationError("Each item must have 'name' and 'rate'")
+        
+        return items
+    
+    @transaction.atomic
+    def create(self, validated_data):
+        """Create invoice with items"""
+        request = self.context.get('request')
+        branch = request.active_branch
+        
+        items_data = validated_data.pop('items')
+        
+        # Get related objects
+        from apps.students.models import Student
+        from apps.academics.models import Class, AcademicSession
+        
+        try:
+            student = Student.objects.get(id=validated_data['student'], branch=branch)
+            classroom = Class.objects.get(id=validated_data['classroom'], branch=branch)
+            academic_session = AcademicSession.objects.get(id=validated_data['academic_session'])
+            fee_structure = FeeStructure.objects.get(id=validated_data['fee_structure'], branch=branch)
+        except (Student.DoesNotExist, Class.DoesNotExist, AcademicSession.DoesNotExist, FeeStructure.DoesNotExist) as e:
+            raise serializers.ValidationError(str(e))
+        
+        # Set defaults
+        if 'invoice_date' not in validated_data:
+            validated_data['invoice_date'] = timezone.now().date()
+        
+        if 'due_date' not in validated_data:
+            validated_data['due_date'] = validated_data['invoice_date'] + timedelta(days=30)
+        
+        # Create invoice
+        invoice = Invoice.objects.create(
+            student=student,
+            classroom=classroom,
+            academic_session=academic_session,
+            fee_structure=fee_structure,
+            invoice_date=validated_data['invoice_date'],
+            due_date=validated_data['due_date'],
+            narration=validated_data.get('narration', ''),
+            notes=validated_data.get('notes', ''),
+            branch=branch,
+            created_by=request.user
+        )
+        
+        # Create invoice items
+        for item_data in items_data:
+            InvoiceItem.objects.create(
+                invoice=invoice,
+                fee_item_id=item_data.get('fee_item'),
+                name=item_data['name'],
+                description=item_data.get('description', ''),
+                rate=item_data['rate'],
+                quantity=item_data.get('quantity', 1),
+                discount_type=item_data.get('discount_type', 'fixed'),
+                discount_value=item_data.get('discount_value', 0),
+                discount_reason=item_data.get('discount_reason', ''),
+                tax_id=item_data.get('tax'),
+                order=item_data.get('order', 0)
+            )
+        
+        # Refresh to get calculated totals
+        invoice.refresh_from_db()
+        
+        return invoice
+
+
+# ===== RECEIPT ITEM SERIALIZER =====
+
+class ReceiptItemSerializer(serializers.ModelSerializer):
+    """Serializer for Receipt Items"""
+    
+    invoice_reference = serializers.CharField(source='invoice.reference', read_only=True)
+    invoice_total = serializers.DecimalField(
+        source='invoice.total',
+        max_digits=10,
+        decimal_places=2,
+        read_only=True
+    )
+    credit_from_reference = serializers.CharField(
+        source='credit_from_receipt.reference',
+        read_only=True
+    )
+    
+    class Meta:
+        model = ReceiptItem
+        fields = [
+            'id', 'receipt', 'invoice', 'invoice_reference', 'invoice_total',
+            'amount', 'is_credit', 'credit_from_receipt', 'credit_from_reference',
+            'notes', 'created_at'
+        ]
+        read_only_fields = ['id', 'created_at']
+
+
+# ===== RECEIPT SERIALIZER =====
+
+class ReceiptSerializer(serializers.ModelSerializer):
+    """Serializer for Receipts"""
+    
+    student_name = serializers.SerializerMethodField()
+    student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
+    
+    payment_method_name = serializers.CharField(source='payment_method.name', read_only=True)
+    payment_method_account = serializers.CharField(source='payment_method.account.name', read_only=True)
+    
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+    
+    items = ReceiptItemSerializer(many=True, read_only=True)
+    
+    class Meta:
+        model = Receipt
+        fields = [
+            'id', 'reference', 'student', 'student_name', 'student_admission_number',
+            'amount_received', 'amount_cleared', 'overpayment', 'payment_method',
+            'payment_method_name', 'payment_method_account', 'payment_reference',
+            'payment_date', 'status', 'narration', 'notes', 'branch', 'branch_name',
+            'created_by', 'created_by_name', 'items', 'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'reference', 'amount_cleared', 'overpayment', 'payment_date',
+            'status', 'branch', 'created_by', 'created_at', 'updated_at'
+        ]
+    
+    def get_student_name(self, obj):
+        return f"{obj.student.first_name} {obj.student.last_name}"
+    
+    def get_created_by_name(self, obj):
+        if obj.created_by:
+            return f"{obj.created_by.first_name} {obj.created_by.last_name}"
+        return None
+    
+    def validate(self, data):
+        """Validate receipt data"""
+        amount_received = data.get('amount_received')
+        
+        if amount_received <= 0:
+            raise serializers.ValidationError({'amount_received': 'Amount must be greater than zero'})
+        
+        # Validate payment reference if required
+        payment_method = data.get('payment_method')
+        payment_reference = data.get('payment_reference', '')
+        
+        if payment_method and payment_method.requires_reference and not payment_reference:
+            raise serializers.ValidationError({
+                'payment_reference': f'Payment reference is required for {payment_method.name}'
+            })
+        
+        return data
+
+
+class ReceiptCreateSerializer(serializers.Serializer):
+    """Serializer for creating receipts with invoice assignments"""
+    
+    student = serializers.IntegerField()
+    amount_received = serializers.DecimalField(max_digits=10, decimal_places=2)
+    payment_method = serializers.IntegerField()
+    payment_reference = serializers.CharField(required=False, allow_blank=True)
+    narration = serializers.CharField(required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+    
+    # Invoice assignments
+    invoice_assignments = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        allow_empty=True
+    )
+    
+    @transaction.atomic
+    def create(self, validated_data):
+        """Create receipt and assign to invoices"""
+        request = self.context.get('request')
+        branch = request.active_branch
+        
+        invoice_assignments = validated_data.pop('invoice_assignments', [])
+        
+        # Get related objects
+        from apps.students.models import Student
+        
+        try:
+            student = Student.objects.get(id=validated_data['student'], branch=branch)
+            payment_method = PaymentMethod.objects.get(id=validated_data['payment_method'], branch=branch)
+        except (Student.DoesNotExist, PaymentMethod.DoesNotExist) as e:
+            raise serializers.ValidationError(str(e))
+        
+        # Create receipt
+        receipt = Receipt.objects.create(
+            student=student,
+            amount_received=validated_data['amount_received'],
+            payment_method=payment_method,
+            payment_reference=validated_data.get('payment_reference', ''),
+            narration=validated_data.get('narration', ''),
+            notes=validated_data.get('notes', ''),
+            branch=branch,
+            created_by=request.user
+        )
+        
+        # Assign to invoices
+        remaining_amount = validated_data['amount_received']
+        
+        for assignment in invoice_assignments:
+            invoice_id = assignment.get('invoice_id')
+            amount = Decimal(assignment.get('amount', 0))
+            
+            if amount <= 0 or amount > remaining_amount:
+                continue
+            
+            try:
+                invoice = Invoice.objects.get(id=invoice_id, student=student, branch=branch)
+                receipt.assign_to_invoice(invoice, amount)
+                remaining_amount -= amount
+            except Invoice.DoesNotExist:
+                continue
+        
+        # If no manual assignments, auto-assign to oldest unpaid invoice
+        if not invoice_assignments and remaining_amount > 0:
+            unpaid_invoices = Invoice.objects.filter(
+                student=student,
+                branch=branch,
+                balance__gt=0
+            ).order_by('invoice_date')
+            
+            for invoice in unpaid_invoices:
+                if remaining_amount <= 0:
+                    break
+                
+                amount_to_clear = min(remaining_amount, invoice.balance)
+                receipt.assign_to_invoice(invoice, amount_to_clear)
+                remaining_amount -= amount_to_clear
+        
+        # Refresh to get updated amounts
+        receipt.refresh_from_db()
+        
+        return receipt

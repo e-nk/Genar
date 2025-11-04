@@ -1030,11 +1030,14 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         queryset = queryset.order_by('-invoice_date', '-created_at')
         
         return queryset
-    
-    def perform_create(self, serializer):
-        """Create invoice and send real-time notification"""
-        # Save the invoice to get the created instance
-        invoice = serializer.save() 
+    def create(self, request, *args, **kwargs):
+        """Create invoice and return proper response"""
+        # Use InvoiceCreateSerializer for input validation
+        serializer = InvoiceCreateSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        
+				# Create the invoice
+        invoice = serializer.save()
         
         # Send WebSocket notification
         send_finance_notification(
@@ -1043,14 +1046,40 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             data={
                 'invoice_id': invoice.id,
                 'reference': invoice.reference,
-                # Ensure .student is available (it should be if you used select_related/prefetch in get_queryset)
-                # In perform_create, the serializer *should* populate student, but access it safely.
-                # Assuming student is available on the invoice object
                 'student_name': f"{invoice.student.first_name} {invoice.student.last_name}",
-                'total': str(invoice.total), # Convert Decimal to string for JSON safety
+                'total': str(invoice.total),
                 'status': invoice.status,
             }
         )
+        
+        # ✅ Use InvoiceSerializer for response
+        response_serializer = InvoiceSerializer(invoice, context={'request': request})
+        
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+    
+    # def perform_create(self, serializer):
+    #     """Create invoice and send real-time notification"""
+    #     # Save the invoice to get the created instance
+    #     invoice = serializer.save() 
+        
+    #     # Send WebSocket notification
+    #     send_finance_notification(
+    #         branch_id=invoice.branch_id,
+    #         event_type='invoice_created',
+    #         data={
+    #             'invoice_id': invoice.id,
+    #             'reference': invoice.reference,
+    #             # Ensure .student is available (it should be if you used select_related/prefetch in get_queryset)
+    #             # In perform_create, the serializer *should* populate student, but access it safely.
+    #             # Assuming student is available on the invoice object
+    #             'student_name': f"{invoice.student.first_name} {invoice.student.last_name}",
+    #             'total': str(invoice.total), # Convert Decimal to string for JSON safety
+    #             'status': invoice.status,
+    #         }
+    #     )
     
     @action(detail=True, methods=['post'])
     @ratelimit(key='user', rate='50/h', method='POST')

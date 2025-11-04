@@ -24,7 +24,6 @@ from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
 
-from ..academics.models import AcademicSession
 from apps.students.models import Student
 from apps.academics.models import Class
 

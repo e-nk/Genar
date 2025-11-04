@@ -532,15 +532,25 @@ class InvoiceCreateSerializer(serializers.Serializer):
         
         items_data = validated_data.pop('items')
         
+        # Extract IDs from validated_data
+        student_id = validated_data.pop('student')
+        classroom_id = validated_data.pop('classroom')
+        academic_session_id = validated_data.pop('academic_session')
+        fee_structure_id = validated_data.pop('fee_structure')
+        
         # Get related objects
+        # Import moved to the top of the file for better practice, but kept here for context
         from apps.students.models import Student
         from apps.academics.models import Class
+        from apps.academics.models import AcademicSession # Assuming this is the model
+        from apps.finance.models import FeeStructure # Assuming this is the model
+        from apps.finance.models import Invoice, InvoiceItem # Assuming these are the models
         
         try:
-            student = Student.objects.get(id=validated_data['student'], branch=branch)
-            classroom = Class.objects.get(id=validated_data['classroom'], branch=branch)
-            academic_session = AcademicSession.objects.get(id=validated_data['academic_session'])
-            fee_structure = FeeStructure.objects.get(id=validated_data['fee_structure'], branch=branch)
+            student = Student.objects.get(id=student_id, branch=branch)
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+            academic_session = AcademicSession.objects.get(id=academic_session_id)
+            fee_structure = FeeStructure.objects.get(id=fee_structure_id, branch=branch)
         except (Student.DoesNotExist, Class.DoesNotExist, AcademicSession.DoesNotExist, FeeStructure.DoesNotExist) as e:
             raise serializers.ValidationError(str(e))
         
@@ -552,15 +562,14 @@ class InvoiceCreateSerializer(serializers.Serializer):
             validated_data['due_date'] = validated_data['invoice_date'] + timedelta(days=30)
         
         # Create invoice
+        # Use the retrieved model instances for the foreign key fields
         invoice = Invoice.objects.create(
             student=student,
             classroom=classroom,
             academic_session=academic_session,
             fee_structure=fee_structure,
-            invoice_date=validated_data['invoice_date'],
-            due_date=validated_data['due_date'],
-            narration=validated_data.get('narration', ''),
-            notes=validated_data.get('notes', ''),
+            # Unpack remaining data (invoice_date, due_date, narration, notes)
+            **validated_data, 
             branch=branch,
             created_by=request.user
         )
@@ -585,7 +594,6 @@ class InvoiceCreateSerializer(serializers.Serializer):
         invoice.refresh_from_db()
         
         return invoice
-
 
 # ===== RECEIPT ITEM SERIALIZER =====
 

@@ -3,6 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
+from django.db.models import Q
 
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
@@ -1322,7 +1323,7 @@ class ClassroomListView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        """Get all classrooms filtered by active branch."""
+        """Get all classrooms filtered by active branch with search support."""
         branch = getattr(request, 'active_branch', None)
         
         if not branch:
@@ -1335,12 +1336,20 @@ class ClassroomListView(APIView):
             is_active=True
         ).select_related('branch', 'curriculum', 'curriculum_level', 'class_teacher')
         
+        # ⭐ ADD SEARCH SUPPORT
+        search = request.query_params.get('search')
+        if search:
+            classrooms = classrooms.filter(
+                Q(name__icontains=search) |
+                Q(code__icontains=search)
+            )
+        
         serializer = ClassroomSerializer(classrooms, many=True)
         
         return Response({
-            'classrooms': serializer.data
+            'classes': serializer.data,  # ⭐ Changed from 'classrooms' to 'classes'
+            'count': classrooms.count()
         })
-
 
 class ClassroomCreateView(APIView):
     """Create new classroom."""

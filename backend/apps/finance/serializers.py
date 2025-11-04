@@ -534,7 +534,7 @@ class InvoiceCreateSerializer(serializers.Serializer):
         
         # Get related objects
         from apps.students.models import Student
-        from apps.academics.models import Class, AcademicSession
+        from apps.academics.models import Class
         
         try:
             student = Student.objects.get(id=validated_data['student'], branch=branch)

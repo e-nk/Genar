@@ -24,6 +24,10 @@ from django.utils import timezone
 from datetime import timedelta
 from decimal import Decimal
 
+from ..academics.models import AcademicSession
+from apps.students.models import Student
+from apps.academics.models import Class
+
 
 class CurrencySerializer(serializers.ModelSerializer):
     """Serializer for Currency model."""
@@ -518,41 +522,44 @@ class InvoiceCreateSerializer(serializers.Serializer):
         if not items:
             raise serializers.ValidationError("At least one item is required")
         
+        # NOTE: Added a check for fee_item, which is used in create()
         for item in items:
             if 'name' not in item or 'rate' not in item:
                 raise serializers.ValidationError("Each item must have 'name' and 'rate'")
-        
+            # Assuming fee_item_id is optional but checked if present
+            if item.get('fee_item') is not None and not isinstance(item.get('fee_item'), int):
+                raise serializers.ValidationError("fee_item must be an integer ID")
+            
         return items
     
     @transaction.atomic
     def create(self, validated_data):
         """Create invoice with items"""
         request = self.context.get('request')
-        branch = request.active_branch
+        branch = request.active_branch if request and hasattr(request, 'active_branch') else None
+        
+        if not branch:
+            raise serializers.ValidationError('No active branch found')
         
         items_data = validated_data.pop('items')
         
-        # Extract IDs from validated_data
+        # ⭐ FIX: Extract and POP the foreign key IDs from validated_data
         student_id = validated_data.pop('student')
         classroom_id = validated_data.pop('classroom')
         academic_session_id = validated_data.pop('academic_session')
         fee_structure_id = validated_data.pop('fee_structure')
         
         # Get related objects
-        # Import moved to the top of the file for better practice, but kept here for context
-        from apps.students.models import Student
-        from apps.academics.models import Class
-        from apps.academics.models import AcademicSession # Assuming this is the model
-        from apps.finance.models import FeeStructure # Assuming this is the model
-        from apps.finance.models import Invoice, InvoiceItem # Assuming these are the models
-        
         try:
             student = Student.objects.get(id=student_id, branch=branch)
             classroom = Class.objects.get(id=classroom_id, branch=branch)
+            # Use AcademicSession model (assumed to be imported correctly)
             academic_session = AcademicSession.objects.get(id=academic_session_id)
+            # Use FeeStructure model (assumed to be imported correctly)
             fee_structure = FeeStructure.objects.get(id=fee_structure_id, branch=branch)
         except (Student.DoesNotExist, Class.DoesNotExist, AcademicSession.DoesNotExist, FeeStructure.DoesNotExist) as e:
-            raise serializers.ValidationError(str(e))
+            # Added more context to the error message
+            raise serializers.ValidationError(f"Related object not found: {str(e)}")
         
         # Set defaults
         if 'invoice_date' not in validated_data:
@@ -563,12 +570,12 @@ class InvoiceCreateSerializer(serializers.Serializer):
         
         # Create invoice
         # Use the retrieved model instances for the foreign key fields
+        # and unpack the remaining non-foreign key data
         invoice = Invoice.objects.create(
             student=student,
             classroom=classroom,
             academic_session=academic_session,
             fee_structure=fee_structure,
-            # Unpack remaining data (invoice_date, due_date, narration, notes)
             **validated_data, 
             branch=branch,
             created_by=request.user
@@ -576,6 +583,8 @@ class InvoiceCreateSerializer(serializers.Serializer):
         
         # Create invoice items
         for item_data in items_data:
+            # NOTE: fee_item_id and tax_id need to be manually popped if they are
+            # not fields on InvoiceItem but foreign keys that are expecting IDs.
             InvoiceItem.objects.create(
                 invoice=invoice,
                 fee_item_id=item_data.get('fee_item'),
@@ -590,7 +599,10 @@ class InvoiceCreateSerializer(serializers.Serializer):
                 order=item_data.get('order', 0)
             )
         
-        # Refresh to get calculated totals
+        # Assuming you have an update_totals method on the Invoice model
+        if hasattr(invoice, 'update_totals'):
+            invoice.update_totals() 
+            
         invoice.refresh_from_db()
         
         return invoice

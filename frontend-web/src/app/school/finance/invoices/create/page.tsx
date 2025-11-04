@@ -202,21 +202,15 @@ export default function CreateInvoicePage() {
   };
 
   const searchClassrooms = async () => {
-		try {
-			// Fetch all classrooms for the branch
-			const data = await api.get<{ results: Class[] }>('/api/school/academics/classes/');
-			
-			// Filter by search term on frontend
-			const filtered = (data.results || []).filter(classroom =>
-				classroom.name.toLowerCase().includes(classroomSearchTerm.toLowerCase()) ||
-				classroom.code.toLowerCase().includes(classroomSearchTerm.toLowerCase())
-			);
-			
-			setClassrooms(filtered);
-		} catch (error) {
-			toast.error('Failed to search classrooms');
-		}
-	};
+    try {
+      const data = await api.get<{ classes: Class[]; count: number }>(
+        `/api/school/academics/classrooms/?search=${classroomSearchTerm}`
+      );
+      setClassrooms(data.classes || []);
+    } catch (error) {
+      toast.error('Failed to search classrooms');
+    }
+  };
 
   const fetchFeeStructuresForClassroom = async () => {
     if (!selectedClassroom) return;
@@ -231,6 +225,23 @@ export default function CreateInvoicePage() {
       toast.error('Failed to load fee structures');
     }
   };
+
+	 const handleSelectStudent = (student: Student) => {
+			setSelectedStudent(student);
+			setShowStudentSearch(false);
+			setStudentSearchTerm('');
+			
+			// Auto-populate classroom
+			setSelectedClassroom({
+				id: student.current_class,
+				name: student.classroom_name,
+				code: '',
+				curriculum_name: '',
+			});
+			
+			// Fetch fee structures
+      fetchFeeStructuresForClassroom();
+		};
 
   const handleOpenItemModal = (item?: InvoiceItemForm, index?: number) => {
     if (item && index !== undefined) {

@@ -157,17 +157,29 @@ export default function CreateInvoicePage() {
     }
   }, [formData.invoice_date]);
 
-  const fetchSchoolInfo = () => {
-    // Get from localStorage or context
-    const branchName = localStorage.getItem('active_branch_name') || 'School Name';
-    setSchoolInfo({
-      name: branchName,
-      logo: '/school-logo.png',
-      address: 'School Address',
-      phone: '+254 XXX XXX XXX',
-      email: 'info@school.com',
-    });
-  };
+ const fetchSchoolInfo = async () => {
+		try {
+			// Get branch info from finance settings or branch settings
+			const settings = await financeService.getFinanceSettings();
+			
+			setSchoolInfo({
+				name: settings.branch_name || localStorage.getItem('active_branch_name') || 'School Name',
+				logo: localStorage.getItem('school_logo') || '/logo.png', // Adjust path as needed
+				address: localStorage.getItem('school_address') || '',
+				phone: localStorage.getItem('school_phone') || '',
+				email: localStorage.getItem('school_email') || '',
+			});
+		} catch (error) {
+			// Fallback to localStorage
+			setSchoolInfo({
+				name: localStorage.getItem('active_branch_name') || 'School Name',
+				logo: localStorage.getItem('school_logo') || '/logo.png',
+				address: localStorage.getItem('school_address') || '',
+				phone: localStorage.getItem('school_phone') || '',
+				email: localStorage.getItem('school_email') || '',
+			});
+		}
+	};
 
   const fetchTaxes = async () => {
     try {
@@ -190,15 +202,21 @@ export default function CreateInvoicePage() {
   };
 
   const searchClassrooms = async () => {
-    try {
-      const data = await api.get<{ classes: Class[] }>(
-        `/api/school/academics/classes/?search=${classroomSearchTerm}`
-      );
-      setClassrooms(data.classes || []);
-    } catch (error) {
-      toast.error('Failed to search classrooms');
-    }
-  };
+		try {
+			// Fetch all classrooms for the branch
+			const data = await api.get<{ results: Class[] }>('/api/school/academics/classes/');
+			
+			// Filter by search term on frontend
+			const filtered = (data.results || []).filter(classroom =>
+				classroom.name.toLowerCase().includes(classroomSearchTerm.toLowerCase()) ||
+				classroom.code.toLowerCase().includes(classroomSearchTerm.toLowerCase())
+			);
+			
+			setClassrooms(filtered);
+		} catch (error) {
+			toast.error('Failed to search classrooms');
+		}
+	};
 
   const fetchFeeStructuresForClassroom = async () => {
     if (!selectedClassroom) return;
@@ -467,14 +485,25 @@ export default function CreateInvoicePage() {
                       {students.length > 0 ? (
                         students.map((student) => (
                           <button
-                            key={student.id}
-                            onClick={() => {
-                              setSelectedStudent(student);
-                              setShowStudentSearch(false);
-                              setStudentSearchTerm('');
-                            }}
-                            className="w-full flex items-center gap-3 p-3 hover:bg-gray-50 text-left"
-                          >
+														key={student.id}
+														onClick={() => {
+															setSelectedStudent(student);
+															setShowStudentSearch(false);
+															setStudentSearchTerm('');
+															
+															// ⭐ Auto-populate classroom
+															setSelectedClassroom({
+																id: student.current_class,
+																name: student.classroom_name,
+																code: '',
+																curriculum_name: '',
+															});
+															
+                              // Fetch fee structures for this classroom
+                              fetchFeeStructuresForClassroom();
+														}}
+														className="w-full flex items-center gap-3 p-3 hover:bg-gray-50 text-left"
+													>
                             {student.profile_picture ? (
                               <img 
                                 src={student.profile_picture} 
@@ -890,31 +919,43 @@ export default function CreateInvoicePage() {
               {/* Select Item - if coming from fee items */}
               {selectedSession && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">Select Item</label>
-                  <select
-                    value={itemForm.fee_item || ''}
-                    onChange={(e) => {
-                      const feeItem = selectedSession.fee_items.find(item => item.id === parseInt(e.target.value));
-                      if (feeItem) {
-                        setItemForm({
-                          ...itemForm,
-                          fee_item: feeItem.id,
-                          name: feeItem.name,
-                          description: feeItem.description,
-                          rate: feeItem.amount,
-                        });
-                      }
-                    }}
-                    className="w-full px-2.5 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-                  >
-                    <option value="">Custom Item</option>
-                    {selectedSession.fee_items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name} (KES {parseFloat(item.amount).toLocaleString()})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+									<label className="block text-xs font-medium text-gray-700 mb-1">
+										Select Item *
+									</label>
+									<select
+										value={itemForm.fee_item || ''}
+										onChange={(e) => {
+											const feeItem = selectedSession?.fee_items.find(item => item.id === parseInt(e.target.value));
+											if (feeItem) {
+												setItemForm({
+													...itemForm,
+													fee_item: feeItem.id,
+													name: feeItem.name,
+													description: feeItem.description,
+													rate: feeItem.amount,
+												});
+											} else {
+												// Reset if custom item
+												setItemForm({
+													...itemForm,
+													fee_item: undefined,
+													name: '',
+													description: '',
+													rate: '0',
+												});
+											}
+										}}
+										className="w-full px-2.5 py-2 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-purple-600"
+										required
+									>
+										<option value="">-- Select Fee Item --</option>
+										{selectedSession?.fee_items.map((item) => (
+											<option key={item.id} value={item.id}>
+												{item.name} (KES {parseFloat(item.amount).toLocaleString()})
+											</option>
+										))}
+									</select>
+								</div>
               )}
 
               {/* Description */}

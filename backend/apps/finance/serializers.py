@@ -459,10 +459,10 @@ class InvoiceSerializer(serializers.ModelSerializer):
         return f"{obj.student.first_name} {obj.student.last_name}"
     
     def get_student_photo(self, obj):
-        if obj.student.photo:
+        if obj.student.profile_picture:
             request = self.context.get('request')
             if request:
-                return request.build_absolute_uri(obj.student.photo.url)
+                return request.build_absolute_uri(obj.student.profile_picture.url)
         return None
     
     def get_created_by_name(self, obj):

@@ -15,7 +15,7 @@ interface Student {
   last_name: string;
   admission_number: string;
   photo?: string;
-  classroom: number;
+  current_class:  number;
   classroom_name: string;
 }
 
@@ -104,10 +104,10 @@ export default function CreateInvoicePage() {
   }, [studentSearchTerm]);
 
   useEffect(() => {
-    if (selectedStudent) {
-      fetchFeeStructures(selectedStudent.classroom);
-    }
-  }, [selectedStudent]);
+		if (selectedStudent) {
+			fetchFeeStructures(selectedStudent.current_class); 
+		}
+	}, [selectedStudent]);
 
   useEffect(() => {
     if (selectedSession) {
@@ -151,23 +151,23 @@ export default function CreateInvoicePage() {
 		}
 	};
   const fetchFeeStructures = async (classroomId: number) => {
-		try {
-			setLoading(true);
-			// Fetch all fee structures and filter by classroom on frontend
-			const allStructures = await financeService.getFeeStructures({ is_active: true });
-			
-			// Filter structures that include this classroom
-			const filtered = allStructures.filter(structure => 
-				structure.classes.some(cls => cls.id === classroomId)
-			);
-			
-			setFeeStructures(filtered);
-		} catch (error) {
-			toast.error('Failed to load fee structures');
-		} finally {
-			setLoading(false);
-		}
-	};
+			try {
+				setLoading(true);
+				// Fetch all fee structures and filter by classroom on frontend
+				const allStructures = await financeService.getFeeStructures({ is_active: true });
+				
+				// Filter structures that include this classroom
+				const filtered = allStructures.filter(structure => 
+					structure.classes.some(cls => cls.id === classroomId)
+				);
+				
+				setFeeStructures(filtered);
+			} catch (error) {
+				toast.error('Failed to load fee structures');
+			} finally {
+				setLoading(false);
+			}
+		};
 
   const loadFeeItems = () => {
     if (!selectedSession) return;
@@ -305,27 +305,27 @@ export default function CreateInvoicePage() {
       setSubmitting(true);
 
       const invoice = await financeService.createInvoice({
-        student: selectedStudent.id,
-        classroom: selectedStudent.classroom,
-        academic_session: selectedSession.id,
-        fee_structure: selectedFeeStructure.id,
-        invoice_date: formData.invoice_date,
-        due_date: formData.due_date,
-        narration: formData.narration,
-        notes: formData.notes,
-        items: items.map(item => ({
-          fee_item: item.fee_item,
-          name: item.name,
-          description: item.description,
-          rate: parseFloat(item.rate),
-          quantity: parseFloat(item.quantity),
-          discount_type: item.discount_type,
-          discount_value: parseFloat(item.discount_value),
-          discount_reason: item.discount_reason,
-          tax: item.tax,
-          order: item.order,
-        })),
-      });
+				student: selectedStudent.id,
+				classroom: selectedStudent.current_class, 
+				academic_session: selectedSession.id,
+				fee_structure: selectedFeeStructure.id,
+				invoice_date: formData.invoice_date,
+				due_date: formData.due_date,
+				narration: formData.narration,
+				notes: formData.notes,
+				items: items.map(item => ({
+					fee_item: item.fee_item,
+					name: item.name,
+					description: item.description,
+					rate: parseFloat(item.rate),
+					quantity: parseFloat(item.quantity),
+					discount_type: item.discount_type,
+					discount_value: parseFloat(item.discount_value),
+					discount_reason: item.discount_reason,
+					tax: item.tax,
+					order: item.order,
+				})),
+			});
 
       toast.success('Invoice created successfully');
       router.push(`/school/finance/invoices/${invoice.id}`);

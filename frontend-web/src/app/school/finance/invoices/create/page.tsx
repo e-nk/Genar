@@ -151,23 +151,27 @@ export default function CreateInvoicePage() {
 		}
 	};
   const fetchFeeStructures = async (classroomId: number) => {
-			try {
-				setLoading(true);
-				// Fetch all fee structures and filter by classroom on frontend
-				const allStructures = await financeService.getFeeStructures({ is_active: true });
-				
-				// Filter structures that include this classroom
-				const filtered = allStructures.filter(structure => 
-					structure.classes.some(cls => cls.id === classroomId)
-				);
-				
-				setFeeStructures(filtered);
-			} catch (error) {
-				toast.error('Failed to load fee structures');
-			} finally {
-				setLoading(false);
+		try {
+			setLoading(true);
+			// Fetch all fee structures
+			const allStructures = await financeService.getFeeStructures({ is_active: true });
+			
+			// ⭐ Filter structures that include this classroom ID
+			const filtered = allStructures.filter(structure => 
+				structure.classes.includes(classroomId) // ⭐ Changed from .some() to .includes()
+			);
+			
+			setFeeStructures(filtered);
+			
+			if (filtered.length === 0) {
+				toast.info('No fee structures found for this class');
 			}
-		};
+		} catch (error) {
+			toast.error('Failed to load fee structures');
+		} finally {
+			setLoading(false);
+		}
+	};
 
   const loadFeeItems = () => {
     if (!selectedSession) return;

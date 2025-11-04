@@ -176,15 +176,12 @@ export interface FeeStructureOptionalItem {
 export interface FeeStructure {
   id: number;
   name: string;
+  description?: string;
   academic_year: number;
   academic_year_name: string;
   curriculum: number;
   curriculum_name: string;
-  classes: Array<{
-    id: number;
-    name: string;
-    code: string;
-  }>;
+  classes: number[]; 
   branch: number;
   branch_name: string;
   is_active: boolean;

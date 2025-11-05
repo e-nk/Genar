@@ -218,9 +218,16 @@ export default function LoginPage() {
         </div>
 
         <div className="relative z-10 flex flex-col justify-center items-center w-full px-12">
-          <div className="w-52 h-52 rounded-full bg-white flex items-center justify-center mb-12 shadow-2xl">
-            <Image src="/logo.png" alt="EskolHub Logo" width={130} height={130} priority />
-          </div>
+          <div className="relative w-52 h-52 rounded-full bg-white flex items-center justify-center mb-12 shadow-2xl overflow-hidden">
+						<Image
+							src="/logo.png"
+							alt="EskolHub Logo"
+							fill
+							className="object-contain p-6"
+							priority
+						/>
+					</div>
+
 
           <h1 className="text-5xl font-bold text-white text-center mb-2">
             Effortlessly Manage Your
@@ -245,7 +252,7 @@ export default function LoginPage() {
       <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#F5F5F5]">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex justify-center">
-            <Image src="/logo.png" alt="EskolHub Logo" width={80} height={80} />
+            <Image src="/logo.png" alt="EskolHub Logo" width={90} height={100} />
           </div>
 
           {/* Login Form */}

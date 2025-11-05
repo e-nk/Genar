@@ -40,13 +40,17 @@ export default function TakeAttendancePage() {
   }, []);
 
   const fetchClassrooms = async () => {
-    try {
-      const data = await api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms');
-      setClassrooms(data.classrooms);
-    } catch (error) {
-      toast.error('Failed to load classrooms');
-    }
-  };
+			try {
+					// 1. Update the expected type to match the backend: 'classes'
+					const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms');
+
+					// 2. Set the state using the correct key: data.classes
+					// 👇 FIX IS HERE:
+					setClassrooms(data.classes); // WAS: setClassrooms(data.classrooms);
+			} catch (error) {
+					toast.error('Failed to load classrooms');
+			}
+	};
 
   const handleCreateSession = async () => {
     if (!selectedClassroom) {

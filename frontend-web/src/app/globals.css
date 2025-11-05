@@ -101,7 +101,7 @@
 /* Base styles */
 @layer base {
   body {
-    @apply font-garamond text-school-primary-black bg-school-primary-white;
+    @apply font-poppins text-school-primary-black bg-school-primary-white;
   }
 }
 

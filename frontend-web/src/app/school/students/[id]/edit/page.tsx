@@ -78,8 +78,8 @@ export default function EditStudentPage() {
 
   const fetchClassrooms = async () => {
     try {
-      const data = await api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms');
-      setClassrooms(data.classrooms);
+      const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms');
+      setClassrooms(data.classes);
     } catch (error) {
       console.error('Failed to load classrooms');
     }

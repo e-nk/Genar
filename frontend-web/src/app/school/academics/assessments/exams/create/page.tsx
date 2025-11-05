@@ -123,12 +123,12 @@ export default function CreateExamPage() {
   const fetchInitialData = async () => {
     try {
       const [classroomsRes, curriculaRes, teachersRes] = await Promise.all([
-        api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms'),
+        api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms'),
         api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula'),
         api.get<{ employees: Employee[] }>('/api/school/employees'),
       ]);
 
-      setClassrooms(classroomsRes.classrooms);
+      setClassrooms(classroomsRes.classes);
       setCurricula(curriculaRes.curricula);
       setTeachers(teachersRes.employees);
     } catch (error: any) {

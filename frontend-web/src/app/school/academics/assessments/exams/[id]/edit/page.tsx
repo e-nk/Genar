@@ -113,12 +113,12 @@ export default function EditExamPage() {
     try {
       const [examRes, classroomsRes, curriculaRes, teachersRes] = await Promise.all([
         api.get(`/api/school/assessments/exams/${examId}`),
-        api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms'),
+        api.get<{ classess: Classroom[] }>('/api/school/academics/classrooms'),
         api.get<{ curricula: Curriculum[] }>('/api/school/academics/curricula'),
         api.get<{ employees: Employee[] }>('/api/school/employees'),
       ]);
 
-      setClassrooms(classroomsRes.classrooms);
+      setClassrooms(classroomsRes.classes);
       setCurricula(curriculaRes.curricula);
       setTeachers(teachersRes.employees);
 

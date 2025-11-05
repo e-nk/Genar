@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Users, BookOpen, User, Eye, Trash2 } from 'lucide-react';
+import { Plus, Users, BookOpen, User, Eye, Trash2, Code } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -32,10 +32,8 @@ export default function ClassroomsPage() {
 
 	const fetchClassrooms = async () => {
 			try {
-					// Change the type definition and the property access
 					const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms');
-					// 👇 CHANGE THIS LINE:
-					setClassrooms(data.classes); // WAS: setClassrooms(data.classrooms);
+					setClassrooms(data.classes); 
 			} catch (error) {
 					toast.error('Failed to load classrooms');
 			} finally {
@@ -67,116 +65,99 @@ export default function ClassroomsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    // Main container with standard padding, no max-width (full-width)
+    <div className="space-y-8 py-8 px-6">
+      
+      {/* Header - Styled with Brand Colors */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Classrooms</h1>
-          <p className="text-gray-600">
+          <h1 className="text-3xl font-bold text-school-primary-blue mb-1">Classrooms</h1>
+          <p className="text-school-primary-blue/70">
             Manage your school's classrooms and class groups
           </p>
         </div>
         <Button
           onClick={() => router.push('/school/academics/classrooms/create')}
-          className="bg-school-primary-blue hover:bg-school-primary-violet"
+          className="bg-school-primary-violet hover:bg-school-primary-blue transition-colors"
         >
           <Plus className="w-5 h-5 mr-2" />
           Add Classroom
         </Button>
       </div>
 
-      {/* Empty State */}
+      {/* Empty State - Styled with Brand Tints */}
       {classrooms.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
-          <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Users className="w-8 h-8 text-blue-600" />
+        <div className="bg-white rounded-xl border border-school-primary-brandtint200 p-8 text-center">
+          <div className="w-14 h-14 bg-school-primary-brandtint50 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Users className="w-7 h-7 text-school-primary-violet" />
           </div>
-          <h3 className="text-xl font-bold text-gray-900 mb-2">No Classrooms Yet</h3>
-          <p className="text-gray-600 mb-6 max-w-md mx-auto">
+          <h3 className="text-xl font-bold text-school-primary-black mb-2">No Classrooms Yet</h3>
+          <p className="text-school-primary-blue/70 mb-5 max-w-md mx-auto">
             Get started by creating your first classroom. You can assign teachers and add students to each classroom.
           </p>
           <Button
             onClick={() => router.push('/school/academics/classrooms/create')}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
+            className="bg-school-primary-violet hover:bg-school-primary-blue transition-colors"
           >
             <Plus className="w-5 h-5 mr-2" />
             Create Your First Classroom
           </Button>
         </div>
       ) : (
-        /* Classrooms Grid */
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        /* Classrooms Grid - High Density Card Layout */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
           {classrooms.map((classroom) => (
             <div
               key={classroom.id}
-              className="bg-white rounded-xl border border-gray-200 hover:shadow-lg transition-shadow overflow-hidden"
+              className="bg-white rounded-lg border border-gray-100 hover:shadow-lg transition-shadow overflow-hidden"
             >
-              {/* Header */}
-              <div className="p-6 border-b border-gray-200 bg-gradient-to-r from-blue-50 to-purple-50">
-                <div className="flex items-start justify-between mb-3">
+              {/* Header - Green Accent */}
+              <div className="p-4 bg-school-primary-green/90 border-b border-school-primary-green/50">
+                <div className="flex items-start justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="p-3 bg-white rounded-lg shadow-sm">
-                      <Users className="w-6 h-6 text-blue-600" />
+                    <div className="p-2 bg-white/50 rounded-md">
+                      <Users className="w-5 h-5 text-school-primary-violet" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-gray-900">{classroom.name}</h3>
-                      <p className="text-sm text-gray-500">{classroom.code}</p>
+                      <h3 className="text-base font-bold text-school-primary-black">{classroom.name}</h3>
+                      <p className="text-xs text-school-primary-blue/90">{classroom.code}</p>
                     </div>
                   </div>
                 </div>
+                {/* Curriculum and Level moved to the header for density */}
+                <p className="text-xs mt-3 pt-2 text-school-primary-black/80 border-t border-school-primary-green/50">
+                  Curriculum: <span className="font-semibold">{classroom.curriculum_name}</span> | Level: <span className="font-semibold">{classroom.level_name}</span>
+                </p>
               </div>
 
-              {/* Info */}
-              <div className="p-6 space-y-3">
-                <div className="flex items-center gap-2 text-sm">
-                  <BookOpen className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                  <div>
-                    <span className="text-gray-600">Curriculum: </span>
-                    <span className="font-medium text-gray-900">{classroom.curriculum_name}</span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 text-sm">
-                  <Users className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                  <div>
-                    <span className="text-gray-600">Level: </span>
-                    <span className="font-medium text-gray-900">{classroom.level_name}</span>
-                  </div>
-                </div>
-
+              {/* Info & Stats - Compacted */}
+              <div className="p-4 space-y-2 text-sm">
+                
+                {/* Teacher Info */}
                 {classroom.teacher_name && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <User className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                    <div>
-                      <span className="text-gray-600">Teacher: </span>
-                      <span className="font-medium text-gray-900">{classroom.teacher_name}</span>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-600">Class Teacher:</span>
+                    <span className="font-medium text-school-primary-black">{classroom.teacher_name}</span>
                   </div>
                 )}
-
+                
                 {/* Stats */}
-                <div className="flex items-center justify-between pt-3 border-t border-gray-200">
-                  <div className="text-center">
-                    <p className="text-2xl font-bold text-gray-900">{classroom.student_count}</p>
-                    <p className="text-xs text-gray-500">Students</p>
+                <div className="flex items-center gap-4 pt-3 mt-3 border-t border-gray-100">
+                  <div className="flex items-center gap-1 text-sm">
+                    <Users className="w-4 h-4 text-school-primary-violet/70" />
+                    <span className="text-gray-600 font-medium">{classroom.student_count} Students</span>
                   </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold text-gray-900">{classroom.capacity}</p>
-                    <p className="text-xs text-gray-500">Capacity</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-2xl font-bold text-gray-900">
-                      {Math.round((classroom.student_count / classroom.capacity) * 100)}%
-                    </p>
-                    <p className="text-xs text-gray-500">Full</p>
+                  <div className="flex items-center gap-1 text-sm">
+                    <Code className="w-4 h-4 text-school-primary-violet/70" />
+                    <span className="text-gray-600 font-medium">{classroom.capacity} Capacity</span>
                   </div>
                 </div>
 
-                {/* Progress Bar */}
+                {/* Progress Bar (Violet) */}
                 <div className="pt-2">
                   <div className="w-full bg-gray-200 rounded-full h-2">
                     <div
-                      className="bg-blue-600 h-2 rounded-full transition-all"
+                      className="bg-school-primary-violet h-2 rounded-full transition-all"
                       style={{
                         width: `${Math.min((classroom.student_count / classroom.capacity) * 100, 100)}%`
                       }}
@@ -185,22 +166,21 @@ export default function ClassroomsPage() {
                 </div>
               </div>
 
-              {/* Actions */}
-              <div className="p-4 bg-gray-50 border-t border-gray-200 flex gap-2">
+              {/* Actions - Primary Button Style */}
+              <div className="p-3 border-t border-gray-100 flex gap-2">
                 <Button
                   onClick={() => router.push(`/school/academics/classrooms/${classroom.id}`)}
-                  variant="outline"
+                  className="flex-1 bg-school-primary-violet hover:bg-school-primary-blue text-school-primary-white transition-colors"
                   size="sm"
-                  className="flex-1"
                 >
                   <Eye className="w-4 h-4 mr-2" />
-                  View
+                  View Details
                 </Button>
                 <Button
                   onClick={() => handleDelete(classroom)}
                   variant="outline"
                   size="sm"
-                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                  className="text-red-600 hover:text-red-700 hover:bg-red-50 border-gray-200"
                 >
                   <Trash2 className="w-4 h-4" />
                 </Button>

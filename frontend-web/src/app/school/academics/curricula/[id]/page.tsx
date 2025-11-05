@@ -198,7 +198,7 @@ export default function CurriculumDetailPage() {
         <Button
           variant="ghost"
           onClick={() => router.push('/school/academics/curricula')}
-          className="mb-4"
+          className="text-school-primary-white bg-school-primary-blue hover:bg-school-primary-green px-0 mb-4"
         >
           <ArrowLeft className="w-4 h-4 mr-2" />
           Back to Curricula

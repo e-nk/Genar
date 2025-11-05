@@ -36,26 +36,33 @@ export default function CreateCurriculumPage() {
     }
   };
 
+  // Consistent class for select fields, using brand violet for focus
+  const commonSelectClasses = "w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-violet focus:border-school-primary-violet";
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Curricula
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Add New Curriculum</h1>
-        <p className="text-gray-600">
-          Create a new curriculum structure for your school
+      
+      {/* Back Button - Styled for visual alignment with violet */}
+      <Button
+        variant="ghost"
+        onClick={() => router.back()}
+        className="text-school-primary-white bg-school-primary-blue hover:bg-school-primary-purple px-0"
+      >
+        <ArrowLeft className="w-5 h-5 mr-2" />
+        Back to Curricula List
+      </Button>
+
+      {/* Header - Green Accent Background */}
+      <div className="bg-school-primary-green/90 rounded-xl p-6 border border-school-primary-green/50 shadow-md">
+        <h1 className="text-3xl font-bold text-school-primary-black mb-2">Add New Curriculum</h1>
+        <p className="text-school-primary-blue/90">
+          Create a new curriculum structure by defining its name, code, session type, and academic level range.
         </p>
       </div>
 
-      {/* Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-200 space-y-6">
+      {/* Form Container - Clean and Professional */}
+      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-100 shadow-sm space-y-8">
+        
         {/* Name & Code */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
@@ -66,6 +73,8 @@ export default function CreateCurriculumPage() {
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="e.g., 8-4-4 PRIMARY"
               required
+              // Update focus ring to brand violet
+              className="focus:border-school-primary-violet focus:ring-school-primary-violet"
             />
           </div>
 
@@ -77,6 +86,8 @@ export default function CreateCurriculumPage() {
               onChange={(e) => setFormData({ ...formData, code: e.target.value })}
               placeholder="e.g., 002"
               required
+              // Update focus ring to brand violet
+              className="focus:border-school-primary-violet focus:ring-school-primary-violet"
             />
           </div>
         </div>
@@ -88,7 +99,7 @@ export default function CreateCurriculumPage() {
             id="session_name"
             value={formData.session_name}
             onChange={(e) => setFormData({ ...formData, session_name: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={commonSelectClasses} 
             required
           >
             <option value="term">Term</option>
@@ -107,7 +118,7 @@ export default function CreateCurriculumPage() {
             id="level_name"
             value={formData.level_name}
             onChange={(e) => setFormData({ ...formData, level_name: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className={commonSelectClasses} 
             required
           >
             <option value="standard">Standard</option>
@@ -129,7 +140,7 @@ export default function CreateCurriculumPage() {
               id="level_starts_from"
               value={formData.level_starts_from}
               onChange={(e) => setFormData({ ...formData, level_starts_from: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={commonSelectClasses} 
               required
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
@@ -144,7 +155,7 @@ export default function CreateCurriculumPage() {
               id="level_ends_at"
               value={formData.level_ends_at}
               onChange={(e) => setFormData({ ...formData, level_ends_at: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className={commonSelectClasses} 
               required
             >
               {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => (
@@ -155,7 +166,7 @@ export default function CreateCurriculumPage() {
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 justify-end pt-6 border-t border-gray-200">
+        <div className="flex gap-3 justify-end pt-6 border-t border-gray-100">
           <Button
             type="button"
             variant="outline"
@@ -166,7 +177,8 @@ export default function CreateCurriculumPage() {
           <Button
             type="submit"
             disabled={loading}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
+            // Primary action button using brand violet
+            className="bg-school-primary-violet hover:bg-school-primary-blue transition-colors"
           >
             {loading ? 'Creating...' : 'Create Curriculum'}
           </Button>

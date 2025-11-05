@@ -33,8 +33,8 @@ const config: Config = {
       },
       fontFamily: {
         // Brand guidelines fonts
-        // poppins: ['Poppins', 'serif'],  // Primary font
-				garamond: ['Didact Gothic', 'serif'],  // Primary font
+        poppins: ['Poppins', 'serif'],  // Primary font
+				//garamond: ['Didact Gothic', 'serif'],  // Primary font
       },
     },
   },

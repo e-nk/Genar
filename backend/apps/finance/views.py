@@ -1260,6 +1260,40 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         cache.set(cache_key, summary, 300)
         
         return Response(summary)
+    @action(detail=False, methods=['get'])
+    def student_pending(self, request):
+        """Get pending invoices for a specific student (for receipt creation)"""
+        student_id = request.query_params.get('student')
+        
+        if not student_id:
+            return Response(
+                {'error': 'Student ID is required'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        try:
+            # Get invoices with balance > 0
+            invoices = Invoice.objects.filter(
+                student_id=student_id,
+                branch=request.active_branch,
+                balance__gt=0  # ⭐ Only invoices with unpaid balance
+            ).select_related(
+                'student', 'classroom', 'academic_session', 'fee_structure'
+            ).order_by('invoice_date')  # Oldest first
+            
+            serializer = InvoiceSerializer(invoices, many=True)
+            
+            return Response({
+                'invoices': serializer.data,
+                'count': invoices.count()
+            })
+        
+        except Exception as e:
+            logger.error(f"Error fetching student invoices: {str(e)}")
+            return Response(
+                {'error': str(e)},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
 
 # ===== RECEIPT VIEWS =====

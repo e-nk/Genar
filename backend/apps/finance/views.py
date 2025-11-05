@@ -1260,9 +1260,10 @@ class InvoiceViewSet(viewsets.ModelViewSet):
         cache.set(cache_key, summary, 300)
         
         return Response(summary)
+    
     @action(detail=False, methods=['get'])
     def student_pending(self, request):
-        """Get pending invoices for a specific student (for receipt creation)"""
+        """Get pending invoices for a specific student with credit info"""
         student_id = request.query_params.get('student')
         
         if not student_id:
@@ -1272,22 +1273,35 @@ class InvoiceViewSet(viewsets.ModelViewSet):
             )
         
         try:
+            from apps.students.models import Student
+            
+            student = Student.objects.get(id=student_id, branch=request.active_branch)
+            
             # Get invoices with balance > 0
             invoices = Invoice.objects.filter(
                 student_id=student_id,
                 branch=request.active_branch,
-                balance__gt=0  # ⭐ Only invoices with unpaid balance
+                balance__gt=0
             ).select_related(
                 'student', 'classroom', 'academic_session', 'fee_structure'
-            ).order_by('invoice_date')  # Oldest first
+            ).order_by('invoice_date')
             
             serializer = InvoiceSerializer(invoices, many=True)
             
+            available_credit = student.get_available_credit()
+            
             return Response({
                 'invoices': serializer.data,
-                'count': invoices.count()
+                'count': invoices.count(),
+                'available_credit': str(available_credit),  
+                'has_credit': available_credit > 0
             })
         
+        except Student.DoesNotExist:
+            return Response(
+                {'error': 'Student not found'},
+                status=status.HTTP_404_NOT_FOUND
+            )
         except Exception as e:
             logger.error(f"Error fetching student invoices: {str(e)}")
             return Response(
@@ -1468,7 +1482,7 @@ class ReceiptViewSet(viewsets.ModelViewSet):
             'complete': queryset.filter(status='complete').count(),
             'total_received': queryset.aggregate(Sum('amount_received'))['amount_received__sum'] or 0,
             'total_cleared': queryset.aggregate(Sum('amount_cleared'))['amount_cleared__sum'] or 0,
-            'total_overpayment': queryset.aggregate(Sum('overpayment'))['overpayment__sum'] or 0,
+            'total_overpayment': queryset.aggregate(Sum('overpayment'))['overpayment__sum'] or 0, 
         }
         
         # Cache for 5 minutes

@@ -11,7 +11,11 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from datetime import timedelta
 from django.utils import timezone
 
+import logging
+from django.core.cache import cache
 
+# Get an instance of a logger
+logger = logging.getLogger(__name__)
 
 class Currency(models.Model):
     """
@@ -771,27 +775,40 @@ class Invoice(models.Model):
     def __str__(self):
         return f"{self.reference} - {self.student}"
     
+    # ------------------------------------------------------------------
+    ## 💾 Save Method Override
+    # ------------------------------------------------------------------
+
     def save(self, *args, **kwargs):
-        # Auto-generate reference
-        if not self.reference:
-            self.reference = self.generate_reference()
-        
-        # Auto-set due_date if not set
+        is_new = self.pk is None
+
+        # 1. Auto-generate reference and due date
+        if is_new:
+            if not self.reference:
+                self.reference = self.generate_reference()
+
         if not self.due_date:
             self.due_date = self.invoice_date + timedelta(days=30)
-        
-        # Calculate balance
+
+        # 2. Calculate balance
         self.balance = self.total - self.amount_paid
-        
-        # Update status
+
+        # 3. Update status
         if self.amount_paid == 0:
             self.status = 'unpaid'
         elif self.balance > 0:
             self.status = 'uncleared'
         else:
             self.status = 'paid'
-        
+
+        # 4. Save the Invoice instance
         super().save(*args, **kwargs)
+
+        # 5. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
+        if is_new:
+            self.post_to_accounts()
+
+        # 6. Clear Cache
         cache.delete(f'student_{self.student_id}_invoices')
     
     def generate_reference(self):
@@ -827,6 +844,51 @@ class Invoice(models.Model):
         self.total = self.subtotal - self.discount_amount + self.tax_amount
         self.balance = self.total - self.amount_paid
         self.save()
+        
+		# ------------------------------------------------------------------
+    ## ⭐ Chart of Accounts Posting
+    # ------------------------------------------------------------------
+
+    def post_to_accounts(self):
+        # NOTE: You MUST import BranchFinanceSettings for this to work
+        from .models import BranchFinanceSettings
+
+        """
+        Post invoice to chart of accounts.
+        The double-entry (Accrual Basis):
+        - Debit: Accounts Receivable (Increase Asset) by self.total
+        - Credit: Income Accounts (Increase Revenue) by line_total of each item
+        """
+        try:
+            # 1. Debit Accounts Receivable (AR)
+            settings_obj = BranchFinanceSettings.objects.get(branch=self.branch)
+            ar_account = settings_obj.default_receivable_account # Assumes settings has a ForeignKey to a ChartOfAccount model
+
+            if ar_account:
+                # Update AR balance (Debit) - AR is an Asset, a debit INCREASES its balance
+                ar_account.balance += self.total
+                ar_account.save(update_fields=['balance'])
+
+                logger.info(f"Invoice {self.reference}: Debited Accounts Receivable ({ar_account}) by {self.total}")
+
+            # 2. Credit Income Accounts
+            for item in self.items.all():
+                # Assumes InvoiceItem has a ForeignKey to FeeItem, and FeeItem has a ForeignKey to an Income Account (ChartOfAccount)
+                if item.fee_item and item.fee_item.income_account:
+                    income_account = item.fee_item.income_account
+                    # Income is a Revenue account, a credit INCREASES its balance
+                    income_account.balance += item.line_total
+                    income_account.save(update_fields=['balance'])
+                    
+                    logger.info(f"Invoice {self.reference}: Credited Income Account ({income_account}) by {item.line_total}")
+                else:
+                    logger.warning(f"Invoice {self.reference} item missing fee_item or income_account.")
+
+        except BranchFinanceSettings.DoesNotExist:
+            logger.warning(f"BranchFinanceSettings not found for branch {self.branch.pk}. Accounts not updated.")
+        except Exception as e:
+            # Use logger to track errors instead of just pass
+            logger.error(f"FATAL Error posting invoice {self.reference} to accounts: {str(e)}")
 
 
 # ===== INVOICE ITEM MODEL =====
@@ -954,18 +1016,6 @@ class Receipt(models.Model):
     def __str__(self):
         return f"{self.reference} - {self.student}"
     
-    def save(self, *args, **kwargs):
-        if not self.reference:
-            self.reference = self.generate_reference()
-        
-        self.overpayment = self.amount_received - self.amount_cleared
-        
-        if self.amount_cleared > 0:
-            self.status = 'complete'
-        
-        super().save(*args, **kwargs)
-        cache.delete(f'student_{self.student_id}_receipts')
-    
     def generate_reference(self):
         """Generate receipt reference"""
         try:
@@ -1007,6 +1057,85 @@ class Receipt(models.Model):
         
         invoice.amount_paid += amount
         invoice.save()
+        
+			# ------------------------------------------------------------------
+    ## ⭐ Chart of Accounts Posting
+    # ------------------------------------------------------------------
+
+    def post_to_accounts(self):
+        # NOTE: You MUST import BranchFinanceSettings for this to work
+        from .models import BranchFinanceSettings
+
+        """
+        Post receipt to chart of accounts.
+        The double-entry:
+        - Debit: Cash/Bank Account (Increase Asset) by amount_received
+        - Credit: Accounts Receivable (Decrease Asset) by amount_received
+        """
+        try:
+            # 1. Update Cash/Bank Account (Debit/Increase)
+            cash_account = self.payment_method.account # Assumes PaymentMethod has a ForeignKey to a ChartOfAccount model
+
+            # Update cash account balance
+            cash_account.balance += self.amount_received
+            cash_account.save(update_fields=['balance'])
+            
+            logger.info(f"Receipt {self.reference}: Debited Cash Account ({cash_account}) by {self.amount_received}")
+
+            # 2. Update Accounts Receivable (Credit/Decrease)
+            try:
+                settings_obj = BranchFinanceSettings.objects.get(branch=self.branch)
+                ar_account = settings_obj.default_receivable_account # Assumes settings has a ForeignKey to a ChartOfAccount model
+
+                if ar_account:
+                    # Update AR balance (Credit) - AR is an Asset, so a credit DECREASES its balance
+                    ar_account.balance -= self.amount_received # Use amount_received for the full AR movement
+                    ar_account.save(update_fields=['balance'])
+                    
+                    logger.info(f"Receipt {self.reference}: Credited Accounts Receivable ({ar_account}) by {self.amount_received}")
+
+            except BranchFinanceSettings.DoesNotExist:
+                logger.warning(f"BranchFinanceSettings not found for branch {self.branch.pk}. Accounts Receivable not updated.")
+            
+        except Exception as e:
+            # Use logger to track errors instead of just pass
+            logger.error(f"FATAL Error posting receipt {self.reference} to accounts: {str(e)}")
+        
+				# ------------------------------------------------------------------
+    ## 💾 Save Method Override
+    # ------------------------------------------------------------------
+
+    def save(self, *args, **kwargs):
+        is_new = self.pk is None
+
+        # 1. New Receipt Setup
+        if is_new:
+            if not self.reference:
+                self.reference = self.generate_reference()
+            # Set payment_date to current date if it's new and not explicitly set (optional based on your needs)
+            if not self.payment_date:
+                self.payment_date = timezone.now().date() 
+
+        # 2. Update status and overpayment
+        # Overpayment is the amount received minus the amount assigned/cleared
+        self.overpayment = self.amount_received - self.amount_cleared
+        
+        # Determine status: complete if all received funds have been cleared/assigned
+        if self.amount_cleared >= self.amount_received:
+            self.status = 'complete'
+        else:
+            self.status = 'pending' # Partial or no clearance yet
+
+        # 3. Save the Receipt instance
+        super().save(*args, **kwargs)
+
+        # 4. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
+        if is_new:
+            self.post_to_accounts()
+
+        # 5. Clear Cache
+        cache.delete(f'student_{self.student_id}_receipts')
+    
 
 
 # ===== RECEIPT ITEM MODEL =====

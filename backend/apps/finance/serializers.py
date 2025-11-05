@@ -643,14 +643,31 @@ class ReceiptItemSerializer(serializers.ModelSerializer):
         read_only=True
     )
     
+    invoice_items = serializers.SerializerMethodField()
+    
     class Meta:
         model = ReceiptItem
         fields = [
             'id', 'receipt', 'invoice', 'invoice_reference', 'invoice_total',
             'amount', 'is_credit', 'credit_from_receipt', 'credit_from_reference',
-            'notes', 'created_at'
+            'notes', 'invoice_items',  
+            'created_at'
         ]
         read_only_fields = ['id', 'created_at']
+    
+    def get_invoice_items(self, obj):
+        """Get the particulars/items from the invoice"""
+        from .models import InvoiceItem
+        
+        items = InvoiceItem.objects.filter(invoice=obj.invoice).order_by('order')
+        
+        return [{
+            'name': item.name,
+            'description': item.description,
+            'rate': str(item.rate),
+            'quantity': str(item.quantity),
+            'line_total': str(item.line_total),
+        } for item in items]
 
 
 # ===== RECEIPT SERIALIZER =====

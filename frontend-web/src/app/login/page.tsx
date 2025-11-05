@@ -204,7 +204,7 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen flex">
       {/* Left Side - Branded */}
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-school-primary-blue via-school-primary-violet to-school-primary-violet relative overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 bg-school-primary-purple relative overflow-hidden">
         <div className="absolute inset-0 opacity-[0.03]">
           <div className="absolute top-10 left-10">
             <Image src="/logo.png" alt="" width={120} height={120} className="opacity-50" />
@@ -305,7 +305,7 @@ export default function LoginPage() {
                 <Button
                   type="submit"
                   disabled={loading}
-                  className="w-full h-12 text-base bg-school-primary-blue hover:bg-school-primary-violet text-white font-medium rounded-md"
+                  className="w-full h-12 text-base bg-school-primary-purple hover:bg-school-primary-violet text-white font-medium rounded-md"
                 >
                   {loading ? "Signing in..." : "Sign In"}
                 </Button>

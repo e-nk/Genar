@@ -65,8 +65,8 @@ export default function SchoolLoginPage() {
           school_name: subdomain ? subdomain.charAt(0).toUpperCase() + subdomain.slice(1) : 'School',
           school_logo_url: null,
           school_favicon_url: null,
-          primary_color: '#0F1932',
-          secondary_color: '#24326B',
+          primary_color: '#623CA7',
+          secondary_color: '#D0E76A',
           accent_color: '#EFF6FF',
         });
       } finally {

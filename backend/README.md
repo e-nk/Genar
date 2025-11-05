@@ -1,5 +1,5 @@
 ### BACKEND REPO
-
+source env/bin/activate
 
 ### Create Your First Super Admin User
 from django.contrib.auth.models import User

@@ -18,7 +18,7 @@ const config: Config = {
 						blue: '#0F1932',       // Primary Blue
 						violet: '#24326B',			//main color even on logo
             white: '#EFF6FF',      //  Background White
-            black: '#000000',      // Black
+            black: '#0F1932',      // Black
 						murrey: '#82204A',
 						brandtint50: '#ebeff9',
 						brandtint100: '#dce3f4',

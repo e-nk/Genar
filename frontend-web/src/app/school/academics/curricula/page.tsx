@@ -67,7 +67,7 @@ export default function CurriculaPage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 ">
       {/* Header - Refined colors */}
       <div className="flex items-center justify-between">
         <div>

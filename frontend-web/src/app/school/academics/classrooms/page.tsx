@@ -65,8 +65,8 @@ export default function ClassroomsPage() {
   }
 
   return (
-    // Main container with standard padding, no max-width (full-width)
-    <div className="space-y-8 py-8 px-6">
+    // Main container with standard padding, no max-width (full-width) py-8 px-6
+    <div className="space-y-8 ">
       
       {/* Header - Styled with Brand Colors */}
       <div className="flex items-center justify-between">

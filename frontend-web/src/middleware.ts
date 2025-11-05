@@ -1,19 +1,32 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+// Define all primary platform hostnames (including the new .app)
+const PLATFORM_HOSTNAMES = [
+  'eskolhub.com',
+  'www.eskolhub.com',
+  'eskolhub.app', // New primary domain
+  'www.eskolhub.app', // New primary domain
+];
+
 export function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
   const { pathname } = request.nextUrl;
   
-  // Determine if it's a school subdomain
-  const isSchoolDomain = 
-    hostname.includes('.eskolhub.com') && 
-    hostname !== 'eskolhub.com' && 
-    hostname !== 'www.eskolhub.com';
+  // --- UPDATED LOGIC FOR DUAL DOMAIN SUPPORT ---
   
-  const isLocalSchool = hostname.includes('.localhost') && hostname !== 'localhost';
+  // 1. Determine if it's the root platform domain (production or local)
+  const isLocalhost = hostname.includes('localhost');
+  const isLocalPlatform = hostname === 'localhost' || hostname.startsWith('localhost:');
   
-  const isSchool = isSchoolDomain || isLocalSchool;
+  const isPlatformRoot = PLATFORM_HOSTNAMES.includes(hostname) || isLocalPlatform;
+
+  // 2. Determine if it's a school subdomain. 
+  // Any host that is not explicitly a platform root is considered a school subdomain 
+  // (e.g., school.eskolhub.com, school.eskolhub.app, or school.localhost)
+  const isSchool = !isPlatformRoot;
+  
+  // --- END UPDATED LOGIC ---
   
   // SCHOOL SUBDOMAIN RULES
   if (isSchool) {
@@ -47,7 +60,7 @@ export function middleware(request: NextRequest) {
     }
   }
   
-  // PLATFORM DOMAIN RULES (www.eskolhub.com or eskolhub.com)
+  // PLATFORM DOMAIN RULES (www.eskolhub.com, eskolhub.app, etc.)
   if (!isSchool) {
     // Block access to school routes on platform domain
     if (pathname.startsWith('/school/')) {

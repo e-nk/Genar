@@ -1357,23 +1357,52 @@ class ReceiptViewSet(viewsets.ModelViewSet):
         
         return queryset
     
-    def perform_create(self, serializer):
-        """Create receipt and send real-time notification"""
-        # Save the receipt to get the created instance
+    # def perform_create(self, serializer):
+    #     """Create receipt and send real-time notification"""
+    #     # Save the receipt to get the created instance
+    #     receipt = serializer.save()
+        
+    #     # Send WebSocket notification
+    #     send_finance_notification(
+    #         branch_id=receipt.branch_id,
+    #         event_type='receipt_generated',
+    #         data={
+    #             'receipt_id': receipt.id,
+    #             'reference': receipt.reference,
+    #             # Assuming .student is available on the receipt object
+    #             'student_name': f"{receipt.student.first_name} {receipt.student.last_name}",
+    #             'amount_received': str(receipt.amount_received), # Convert Decimal to string for JSON safety
+    #             'status': receipt.status,
+    #         }
+    #     )
+    def create(self, request, *args, **kwargs):
+        """Create receipt and return proper response"""
+        # Use ReceiptCreateSerializer for input validation
+        serializer = ReceiptCreateSerializer(data=request.data, context={'request': request})
+        serializer.is_valid(raise_exception=True)
+        
+        # Create the receipt
         receipt = serializer.save()
         
-        # Send WebSocket notification
+        # Send WebSocket notification if needed
         send_finance_notification(
             branch_id=receipt.branch_id,
-            event_type='receipt_generated',
+            event_type='receipt_created',
             data={
                 'receipt_id': receipt.id,
                 'reference': receipt.reference,
-                # Assuming .student is available on the receipt object
                 'student_name': f"{receipt.student.first_name} {receipt.student.last_name}",
-                'amount_received': str(receipt.amount_received), # Convert Decimal to string for JSON safety
+                'amount_received': str(receipt.amount_received),
                 'status': receipt.status,
             }
+        )
+        
+        # ✅ Use ReceiptSerializer for response
+        response_serializer = ReceiptSerializer(receipt, context={'request': request})
+        
+        return Response(
+            response_serializer.data,
+            status=status.HTTP_201_CREATED
         )
     
     @action(detail=True, methods=['post'])

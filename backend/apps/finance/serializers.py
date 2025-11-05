@@ -437,6 +437,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
     created_by_name = serializers.SerializerMethodField()
     
     items = InvoiceItemSerializer(many=True, read_only=True)
+    receipts = serializers.SerializerMethodField()
     
     class Meta:
         model = Invoice
@@ -446,7 +447,7 @@ class InvoiceSerializer(serializers.ModelSerializer):
             'academic_session', 'academic_session_name', 'fee_structure', 'fee_structure_name',
             'invoice_date', 'due_date', 'subtotal', 'discount_amount', 'tax_amount',
             'total', 'amount_paid', 'balance', 'status', 'narration', 'notes',
-            'branch', 'branch_name', 'created_by', 'created_by_name', 'items',
+            'branch', 'branch_name', 'created_by', 'created_by_name', 'items','receipts',
             'created_at', 'updated_at'
         ]
         read_only_fields = [
@@ -497,6 +498,30 @@ class InvoiceSerializer(serializers.ModelSerializer):
             })
         
         return data
+    def get_receipts(self, obj):
+        """Get all receipts that have items allocated to this invoice"""
+        from .models import ReceiptItem
+        
+        receipt_items = ReceiptItem.objects.filter(
+            invoice=obj
+        ).select_related('receipt', 'receipt__payment_method').order_by('-receipt__payment_date')
+        
+        receipts_data = []
+        seen_receipts = set()
+        
+        for item in receipt_items:
+            if item.receipt_id not in seen_receipts:
+                seen_receipts.add(item.receipt_id)
+                receipts_data.append({
+                    'id': item.receipt.id,
+                    'reference': item.receipt.reference,
+                    'amount_received': str(item.receipt.amount_received),
+                    'payment_method_name': item.receipt.payment_method.name,
+                    'payment_date': item.receipt.payment_date.isoformat(),
+                    'status': item.receipt.status,
+                })
+        
+        return receipts_data
 
 
 class InvoiceCreateSerializer(serializers.Serializer):

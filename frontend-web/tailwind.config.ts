@@ -13,8 +13,9 @@ const config: Config = {
         school: {
           // Primary colors
           primary: {
-            blue: '#0F1932',       // Primary Blue
 						purple: '#623CA7',    // Primary Purple
+						green: '#D0E76A',     // Primary Green
+						blue: '#0F1932',       // Primary Blue
 						violet: '#24326B',			//main color even on logo
             white: '#EFF6FF',      //  Background White
             black: '#000000',      // Black

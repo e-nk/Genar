@@ -2,6 +2,8 @@ from django.db import models
 from django.core.validators import MinValueValidator
 from apps.branches.models import Branch
 from apps.academics.models import Class
+from django.db.models import Sum
+from decimal import Decimal
 
 
 class Student(models.Model):
@@ -121,3 +123,50 @@ class Student(models.Model):
         if self.middle_name:
             return f"{self.first_name} {self.middle_name} {self.last_name}"
         return f"{self.first_name} {self.last_name}"
+    
+		# ------------------------------------------------------------------
+    ## 💰 Student Credit & Account Balance Methods
+    # ------------------------------------------------------------------
+
+    def get_available_credit(self):
+        """Get total available credit/overpayment for this student."""
+        # Defer import to prevent circular dependency if Receipt needs Student
+        from apps.finance.models import Receipt
+
+        total_overpayment = Receipt.objects.filter(
+            student=self,
+            branch=self.branch,
+            # overpayment__gt=0 is crucial to only count actual credits
+            overpayment__gt=0
+        ).aggregate(
+            total=Sum('overpayment')
+        )['total'] or Decimal('0.00')
+
+        return total_overpayment
+
+    def get_account_balance(self):
+        """
+        Get student's *actual* account balance.
+        (negative = credit/overpayment, positive = owes, zero = paid up)
+        """
+        # Defer import to prevent circular dependency if Invoice needs Student
+        from apps.finance.models import Invoice
+
+        # 1. Calculate the total *unpaid* balance from all invoices
+        # Note: 'balance' is assumed to be the remaining amount due on the Invoice
+        total_invoiced_balance = Invoice.objects.filter(
+            student=self,
+            branch=self.branch
+        ).aggregate(total=Sum('balance'))['total'] or Decimal('0.00')
+
+        # 2. Subtract any available credit/overpayment
+        available_credit = self.get_available_credit()
+
+        # The result is: Total Owed - Total Credit
+        # - If > 0, the student owes money.
+        # - If < 0, the student has a credit.
+        # - If = 0, the account is settled.
+        return total_invoiced_balance - available_credit
+    
+    
+		

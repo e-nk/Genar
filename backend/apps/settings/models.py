@@ -78,40 +78,45 @@ class SchoolOTPCode(models.Model):
 
 
 class SchoolSettings(models.Model):
-    """School-wide settings - branch-aware."""
-    
     branch = models.OneToOneField('branches.Branch', on_delete=models.CASCADE, related_name='settings')
     
-    # School Branding
-    school_logo = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
-    school_favicon = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
-    # Primary brand colors (existing - keep these)
-    primary_color = models.CharField(max_length=7, default='#24326B', help_text='Main brand color - used for primary actions, active states')
-    secondary_color = models.CharField(max_length=7, default='#0F1932', help_text='Secondary brand color - used for headers, backgrounds')
-    accent_color = models.CharField(max_length=7, default='#D0E76A', help_text='Accent color - used for highlights, hover states')
+    # === BRAND IDENTITY ===
+    school_logo = models.ImageField(storage=CloudflareR2Storage(), upload_to='school/branding/', null=True, blank=True)
+    school_favicon = models.ImageField(storage=CloudflareR2Storage(), upload_to='school/branding/', null=True, blank=True)
     
-    # Button colors
-    button_primary_bg = models.CharField(max_length=7, default='#24326B', help_text='Primary button background')
+    # === CORE BRAND COLORS ===
+    primary_color = models.CharField(max_length=7, default='#623CA7', help_text='Primary Purple - Main brand color')
+    secondary_color = models.CharField(max_length=7, default='#1E293B', help_text='Deep Navy - Headers and professional text')
+    accent_color = models.CharField(max_length=7, default='#D0E76A', help_text='Lime Green - Accents and highlights')
+    
+    # === BUTTON COLORS ===
+    button_primary_bg = models.CharField(max_length=7, default='#623CA7', help_text='Primary button background')
     button_primary_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Primary button text')
-    button_secondary_bg = models.CharField(max_length=7, default='#EFF6FF', help_text='Secondary button background')
-    button_secondary_text = models.CharField(max_length=7, default='#24326B', help_text='Secondary button text')
+    button_secondary_bg = models.CharField(max_length=7, default='#F1F5F9', help_text='Secondary button background')
+    button_secondary_text = models.CharField(max_length=7, default='#623CA7', help_text='Secondary button text')
     
-    # Text colors
-    heading_color = models.CharField(max_length=7, default='#0F1932', help_text='Main heading text color')
-    subheading_color = models.CharField(max_length=7, default='#4B5563', help_text='Subheading text color')
-    body_text_color = models.CharField(max_length=7, default='#6B7280', help_text='Body paragraph text color')
+    # === TYPOGRAPHY COLORS ===
+    heading_color = models.CharField(max_length=7, default='#1E293B', help_text='Main headings (H1, H2)')
+    subheading_color = models.CharField(max_length=7, default='#475569', help_text='Subheadings (H3, H4)')
+    body_text_color = models.CharField(max_length=7, default='#64748B', help_text='Body text and paragraphs')
     
-    # UI element colors
-    card_header_bg = models.CharField(max_length=7, default='#D0E76A', help_text='Card header background')
-    card_header_text = models.CharField(max_length=7, default='#0F1932', help_text='Card header text')
+    # === UI ELEMENT COLORS ===
+    card_header_bg = models.CharField(max_length=7, default='#D0E76A', help_text='Card header background - Green accent')
+    card_header_text = models.CharField(max_length=7, default='#1E293B', help_text='Card header text')
     
-     # Sidebar colors - EXPANDED
+    # === SIDEBAR COLORS (Complete Control) ===
     sidebar_bg = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar background')
-    sidebar_active_bg = models.CharField(max_length=7, default='#24326B', help_text='Sidebar active item background')
-    sidebar_active_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar active item text')
-    sidebar_inactive_text = models.CharField(max_length=7, default='#374151', help_text='Sidebar inactive item text')
-    sidebar_hover_bg = models.CharField(max_length=7, default='#F3F4F6', help_text='Sidebar hover background')
-    sidebar_border = models.CharField(max_length=7, default='#E5E7EB', help_text='Sidebar border color')
+    sidebar_border = models.CharField(max_length=7, default='#E2E8F0', help_text='Sidebar borders and dividers')
+    
+    # Active state (current page)
+    sidebar_active_bg = models.CharField(max_length=7, default='#623CA7', help_text='Active menu item background')
+    sidebar_active_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Active menu item text')
+    
+    # Inactive state (other pages)
+    sidebar_inactive_text = models.CharField(max_length=7, default='#475569', help_text='Inactive menu item text')
+    
+    # Hover state
+    sidebar_hover_bg = models.CharField(max_length=7, default='#F8FAFC', help_text='Hover background')
     
     # School Information
     school_motto = models.CharField(max_length=200, blank=True)
@@ -153,7 +158,6 @@ class SchoolSettings(models.Model):
     
     def __str__(self):
         return f"Settings for {self.branch.name}"
-
 
 class UserRole(models.Model):
     """Custom user roles and permissions - branch-aware."""

@@ -98,3 +98,5 @@ class SchoolBrandingSerializer(serializers.Serializer):
     sidebar_bg = serializers.CharField(max_length=7)
     sidebar_active_bg = serializers.CharField(max_length=7)
     sidebar_active_text = serializers.CharField(max_length=7)
+    sidebar_inactive_text = serializers.CharField(max_length=7) 
+    sidebar_hover_bg = serializers.CharField(max_length=7)       

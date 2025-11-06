@@ -457,6 +457,9 @@ class SchoolBrandingView(APIView):
                 'sidebar_bg': settings.sidebar_bg if settings else '#FFFFFF',
                 'sidebar_active_bg': settings.sidebar_active_bg if settings else '#24326B',
                 'sidebar_active_text': settings.sidebar_active_text if settings else '#FFFFFF',
+                'sidebar_inactive_text': settings.sidebar_inactive_text if settings else '#374151',
+                'sidebar_hover_bg': settings.sidebar_hover_bg if settings else '#F3F4F6',
+                'sidebar_border': settings.sidebar_border if settings else '#E5E7EB',
             }
             
             serializer = SchoolBrandingSerializer(branding_data)

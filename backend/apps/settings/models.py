@@ -104,9 +104,14 @@ class SchoolSettings(models.Model):
     # UI element colors
     card_header_bg = models.CharField(max_length=7, default='#D0E76A', help_text='Card header background')
     card_header_text = models.CharField(max_length=7, default='#0F1932', help_text='Card header text')
+    
+     # Sidebar colors - EXPANDED
     sidebar_bg = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar background')
     sidebar_active_bg = models.CharField(max_length=7, default='#24326B', help_text='Sidebar active item background')
     sidebar_active_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar active item text')
+    sidebar_inactive_text = models.CharField(max_length=7, default='#374151', help_text='Sidebar inactive item text')
+    sidebar_hover_bg = models.CharField(max_length=7, default='#F3F4F6', help_text='Sidebar hover background')
+    sidebar_border = models.CharField(max_length=7, default='#E5E7EB', help_text='Sidebar border color')
     
     # School Information
     school_motto = models.CharField(max_length=200, blank=True)

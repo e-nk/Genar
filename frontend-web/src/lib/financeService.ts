@@ -776,6 +776,16 @@ export const financeService = {
   }> => {
     return api.get('/api/school/finance/invoices/summary/');
   },
+
+	getStudentPendingInvoices: async (studentId: number): Promise<{ 
+		invoices: Invoice[]; 
+		count: number;
+		available_credit: string;  
+		has_credit: boolean;     
+	}> => {
+		return api.get(`/api/school/finance/invoices/student_pending/?student=${studentId}`);
+	},
+	
   
   // ===== RECEIPT METHODS =====
   

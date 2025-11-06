@@ -159,24 +159,25 @@ export default function CreateInvoicePage() {
 
  const fetchSchoolInfo = async () => {
 		try {
-			// Get branch info from finance settings or branch settings
+			const data = await api.get<any>('/api/school/settings');
 			const settings = await financeService.getFinanceSettings();
 			
 			setSchoolInfo({
 				name: settings.branch_name || localStorage.getItem('active_branch_name') || 'School Name',
-				logo: localStorage.getItem('school_logo') || '/logo.png', // Adjust path as needed
-				address: localStorage.getItem('school_address') || '',
-				phone: localStorage.getItem('school_phone') || '',
-				email: localStorage.getItem('school_email') || '',
+				logo: data.school_logo || null,
+				address: data.school_address || '',
+				phone: data.school_phone || '',
+				email: data.school_email || '',
 			});
 		} catch (error) {
+			console.error('Failed to load school info:', error);
 			// Fallback to localStorage
 			setSchoolInfo({
 				name: localStorage.getItem('active_branch_name') || 'School Name',
-				logo: localStorage.getItem('school_logo') || '/logo.png',
-				address: localStorage.getItem('school_address') || '',
-				phone: localStorage.getItem('school_phone') || '',
-				email: localStorage.getItem('school_email') || '',
+				logo: null,
+				address: '',
+				phone: '',
+				email: '',
 			});
 		}
 	};

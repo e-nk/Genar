@@ -426,7 +426,6 @@ class SchoolBrandingView(APIView):
         Get school branding based on X-Tenant header.
         Used by login page to show school logo/colors.
         """
-        # Get tenant from header
         tenant_identifier = request.META.get('HTTP_X_TENANT')
         
         if not tenant_identifier:
@@ -435,19 +434,29 @@ class SchoolBrandingView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
         
         try:
-            # Get main branch for this school
             main_branch = Branch.objects.get(is_main=True)
-            
-            # Get settings
             settings = SchoolSettings.objects.filter(branch=main_branch).first()
             
             branding_data = {
                 'school_name': main_branch.name.replace(' - Main', ''),
                 'school_logo_url': settings.school_logo.url if settings and settings.school_logo else None,
                 'school_favicon_url': settings.school_favicon.url if settings and settings.school_favicon else None,
-                'primary_color': settings.primary_color if settings else '#0F1932',
-                'secondary_color': settings.secondary_color if settings else '#24326B',
-                'accent_color': settings.accent_color if settings else '#EFF6FF',
+                # All branding colors with fallbacks
+                'primary_color': settings.primary_color if settings else '#24326B',
+                'secondary_color': settings.secondary_color if settings else '#0F1932',
+                'accent_color': settings.accent_color if settings else '#D0E76A',
+                'button_primary_bg': settings.button_primary_bg if settings else '#24326B',
+                'button_primary_text': settings.button_primary_text if settings else '#FFFFFF',
+                'button_secondary_bg': settings.button_secondary_bg if settings else '#EFF6FF',
+                'button_secondary_text': settings.button_secondary_text if settings else '#24326B',
+                'heading_color': settings.heading_color if settings else '#0F1932',
+                'subheading_color': settings.subheading_color if settings else '#4B5563',
+                'body_text_color': settings.body_text_color if settings else '#6B7280',
+                'card_header_bg': settings.card_header_bg if settings else '#D0E76A',
+                'card_header_text': settings.card_header_text if settings else '#0F1932',
+                'sidebar_bg': settings.sidebar_bg if settings else '#FFFFFF',
+                'sidebar_active_bg': settings.sidebar_active_bg if settings else '#24326B',
+                'sidebar_active_text': settings.sidebar_active_text if settings else '#FFFFFF',
             }
             
             serializer = SchoolBrandingSerializer(branding_data)

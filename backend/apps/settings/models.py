@@ -85,9 +85,28 @@ class SchoolSettings(models.Model):
     # School Branding
     school_logo = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
     school_favicon = models.ImageField(storage=CloudflareR2Storage(),upload_to='school/branding/', null=True, blank=True)
-    primary_color = models.CharField(max_length=7, default='#0F1932')
-    secondary_color = models.CharField(max_length=7, default='#24326B')
-    accent_color = models.CharField(max_length=7, default='#EFF6FF')
+    # Primary brand colors (existing - keep these)
+    primary_color = models.CharField(max_length=7, default='#24326B', help_text='Main brand color - used for primary actions, active states')
+    secondary_color = models.CharField(max_length=7, default='#0F1932', help_text='Secondary brand color - used for headers, backgrounds')
+    accent_color = models.CharField(max_length=7, default='#D0E76A', help_text='Accent color - used for highlights, hover states')
+    
+    # Button colors
+    button_primary_bg = models.CharField(max_length=7, default='#24326B', help_text='Primary button background')
+    button_primary_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Primary button text')
+    button_secondary_bg = models.CharField(max_length=7, default='#EFF6FF', help_text='Secondary button background')
+    button_secondary_text = models.CharField(max_length=7, default='#24326B', help_text='Secondary button text')
+    
+    # Text colors
+    heading_color = models.CharField(max_length=7, default='#0F1932', help_text='Main heading text color')
+    subheading_color = models.CharField(max_length=7, default='#4B5563', help_text='Subheading text color')
+    body_text_color = models.CharField(max_length=7, default='#6B7280', help_text='Body paragraph text color')
+    
+    # UI element colors
+    card_header_bg = models.CharField(max_length=7, default='#D0E76A', help_text='Card header background')
+    card_header_text = models.CharField(max_length=7, default='#0F1932', help_text='Card header text')
+    sidebar_bg = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar background')
+    sidebar_active_bg = models.CharField(max_length=7, default='#24326B', help_text='Sidebar active item background')
+    sidebar_active_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Sidebar active item text')
     
     # School Information
     school_motto = models.CharField(max_length=200, blank=True)

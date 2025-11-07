@@ -715,7 +715,9 @@ class StudentReportCardView(APIView):
         """Get full report card for a student."""
         try:
             summary = StudentExamSummary.objects.select_related(
-                'student', 'exam__classroom', 'exam__assessment_type', 'exam__academic_term'
+                'student', 
+                'exam__classroom', 
+                'exam__assessment_type'
             ).get(id=summary_id)
             
             # Get all subject results
@@ -738,6 +740,10 @@ class StudentReportCardView(APIView):
                     'is_absent': result.is_absent,
                 })
             
+            # Get exam info - fetch term_name from the exam serializer data or construct it
+            from .serializers import ExamSerializer
+            exam_data = ExamSerializer(summary.exam).data
+            
             report_data = {
                 'student': {
                     'id': summary.student.id,
@@ -748,7 +754,7 @@ class StudentReportCardView(APIView):
                     'id': summary.exam.id,
                     'name': summary.exam.name,
                     'classroom': summary.exam.classroom.name,
-                    'term': summary.exam.academic_term.name if summary.exam.academic_term else 'N/A',
+                    'term': exam_data.get('term_name', 'N/A'),
                     'start_date': summary.exam.start_date,
                     'end_date': summary.exam.end_date,
                 },

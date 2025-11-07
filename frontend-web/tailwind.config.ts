@@ -11,37 +11,40 @@ const config: Config = {
       colors: {
         // School colors namespace
         school: {
-          // Primary colors
+          // Primary colors - Purple-based palette
           primary: {
-						purple: '#623CA7',    // Primary Purple
-						green: '#D0E76A',     // Primary Green
-						blue: '#0F1932',       // Primary Blue
-						violet: '#24326B',			//main color even on logo
-            white: '#EFF6FF',      //  Background White
-            black: '#0F1932',      // Black
-						murrey: '#82204A',
-						brandtint50: '#ebeff9',
-						brandtint100: '#dce3f4',
-						brandtint200: '#b8c7ea',
-						brandtint300: '#91a7de',
-						brandtint400: '#6e8bd3',
-						brandtint500: '#4b6fc9',
-						brandtint600: '#3558b1',
-						brandtint700: '#2a478d',
-						brandtint800: '#20356a',
+            purple: '#623CA7',     // PRIMARY - Main brand color
+            green: '#D0E76A',      // ACCENT - Highlights and success
+            navy: '#1E293B',       // SECONDARY - Professional text
+            violet: '#7C3AED',     // Alternative purple shade
+            slate: '#475569',      // Subheadings
+            gray: '#64748B',       // Body text
+            
+            // Legacy support (keep for backward compatibility)
+            blue: '#1E293B',       // Now maps to navy
+            white: '#EFF6FF',      // Background white
+            black: '#1E293B',      // Maps to navy
+            
+            // Brand tints (purple-based)
+            brandtint50: '#F5F3FF',
+            brandtint100: '#EDE9FE',
+            brandtint200: '#DDD6FE',
+            brandtint300: '#C4B5FD',
+            brandtint400: '#A78BFA',
+            brandtint500: '#623CA7',  // Main purple
+            brandtint600: '#5B21B6',
+            brandtint700: '#4C1D95',
+            brandtint800: '#2E1065',
           },
         },
       },
       fontFamily: {
-        // Brand guidelines fonts
-        poppins: ['Poppins', 'serif'],  // Primary font
+        poppins: ['Poppins', 'sans-serif'],  // Primary font
 				//garamond: ['Didact Gothic', 'serif'],  // Primary font
       },
     },
   },
-  plugins: [
-    
-  ],
+  plugins: [],
 }
 
 export default config

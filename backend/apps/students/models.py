@@ -143,17 +143,27 @@ class Student(models.Model):
         )['total'] or Decimal('0.00')
 
         return total_overpayment
+    
+
+    def update_account_balance(self):
+        """
+        Calculates the net balance and saves it to the persistent account_balance field.
+        This must be called whenever an Invoice or Receipt is created, updated, or deleted.
+        """
+        new_balance = self.get_account_balance()
+        # Ensure Decimal type before saving
+        self.account_balance = new_balance
+        self.save(update_fields=['account_balance'])
 
     def get_account_balance(self):
         """
         Get student's *actual* account balance.
-        (negative = credit/overpayment, positive = owes, zero = paid up)
+        (negative = owes, positive = credit/overpayment, zero = paid up)
         """
         # Defer import to prevent circular dependency if Invoice needs Student
         from apps.finance.models import Invoice
 
         # 1. Calculate the total *unpaid* balance from all invoices
-        # Note: 'balance' is assumed to be the remaining amount due on the Invoice
         total_invoiced_balance = Invoice.objects.filter(
             student=self,
             branch=self.branch
@@ -162,11 +172,12 @@ class Student(models.Model):
         # 2. Subtract any available credit/overpayment
         available_credit = self.get_available_credit()
 
-        # The result is: Total Owed - Total Credit
-        # - If > 0, the student owes money.
-        # - If < 0, the student has a credit.
-        # - If = 0, the account is settled.
-        return total_invoiced_balance - available_credit
+        # Calculation where POSITIVE result means OWES
+        net_balance_owed = total_invoiced_balance - available_credit
+
+        # 3. Negate the result to match the field/UI convention: (Negative = Owes)
+        return -net_balance_owed
+    
     
     
 		

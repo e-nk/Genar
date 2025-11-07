@@ -11,6 +11,10 @@ from django.core.validators import MinValueValidator, MaxValueValidator
 from datetime import timedelta
 from django.utils import timezone
 
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+from apps.students.models import Student
+
 import logging
 from django.core.cache import cache
 
@@ -803,12 +807,16 @@ class Invoice(models.Model):
 
         # 4. Save the Invoice instance
         super().save(*args, **kwargs)
+        
+				# 5. ⭐ NEW: Update Student Account Balance
+        # The balance changes when an invoice is created, or when its balance is updated by a receipt
+        self.student.update_account_balance()
 
-        # 5. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
+        # 6. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
         if is_new:
             self.post_to_accounts()
 
-        # 6. Clear Cache
+        # 7. Clear Cache
         cache.delete(f'student_{self.student_id}_invoices')
     
     def generate_reference(self):
@@ -1128,12 +1136,16 @@ class Receipt(models.Model):
 
         # 3. Save the Receipt instance
         super().save(*args, **kwargs)
+        
+				# 4. ⭐ NEW: Update Student Account Balance
+        # This is CRITICAL if the receipt involves an overpayment (credit)
+        self.student.update_account_balance()
 
-        # 4. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
+        # 5. ⭐ POST TO CHART OF ACCOUNTS (Only upon initial creation)
         if is_new:
             self.post_to_accounts()
 
-        # 5. Clear Cache
+        # 6. Clear Cache
         cache.delete(f'student_{self.student_id}_receipts')
     
 
@@ -1166,3 +1178,20 @@ class ReceiptItem(models.Model):
     
     def __str__(self):
         return f"{self.receipt.reference} → {self.invoice.reference}"
+    
+
+
+@receiver(post_delete, sender=Invoice)
+def update_balance_on_invoice_delete(sender, instance, **kwargs):
+    """
+    Recalculates student balance when an invoice is deleted, 
+    as the outstanding debt is removed.
+    """
+    # Use instance.student_id to check if student still exists, 
+    # and re-fetch student to ensure we have the latest version
+    try:
+        student = Student.objects.get(pk=instance.student_id)
+        student.update_account_balance()
+    except Student.DoesNotExist:
+        # Student was likely deleted, no action needed
+        pass

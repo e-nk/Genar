@@ -706,6 +706,72 @@ class StudentSummaryUpdateView(APIView):
             return Response({
                 'error': 'Summary not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        
+class StudentReportCardView(APIView):
+    """Get individual student report card."""
+    permission_classes = [IsAuthenticated]
+    
+    def get(self, request, summary_id):
+        """Get full report card for a student."""
+        try:
+            summary = StudentExamSummary.objects.select_related(
+                'student', 'exam__classroom', 'exam__assessment_type', 'exam__academic_term'
+            ).get(id=summary_id)
+            
+            # Get all subject results
+            subject_results = StudentExamResult.objects.filter(
+                exam=summary.exam,
+                student=summary.student
+            ).select_related('exam_subject__subject').order_by('exam_subject__subject__name')
+            
+            # Build subject scores
+            scores = []
+            for result in subject_results:
+                scores.append({
+                    'subject_name': result.exam_subject.subject.name,
+                    'subject_code': result.exam_subject.subject.code,
+                    'max_marks': result.exam_subject.max_marks,
+                    'marks_obtained': float(result.marks_obtained) if result.marks_obtained else None,
+                    'grade': result.grade,
+                    'grade_points': float(result.grade_points) if result.grade_points else None,
+                    'remarks': result.remarks,
+                    'is_absent': result.is_absent,
+                })
+            
+            report_data = {
+                'student': {
+                    'id': summary.student.id,
+                    'admission_number': summary.student.admission_number,
+                    'full_name': summary.student.full_name,
+                },
+                'exam': {
+                    'id': summary.exam.id,
+                    'name': summary.exam.name,
+                    'classroom': summary.exam.classroom.name,
+                    'term': summary.exam.academic_term.name if summary.exam.academic_term else 'N/A',
+                    'start_date': summary.exam.start_date,
+                    'end_date': summary.exam.end_date,
+                },
+                'summary': {
+                    'total_marks_obtained': float(summary.total_marks_obtained),
+                    'total_max_marks': float(summary.total_max_marks),
+                    'average_percentage': float(summary.average_percentage),
+                    'average_grade': summary.average_grade,
+                    'average_points': float(summary.average_points) if summary.average_points else 0,
+                    'class_rank': summary.class_rank,
+                    'total_students': summary.total_students,
+                    'class_teacher_comment': summary.class_teacher_comment,
+                    'principal_comment': summary.principal_comment,
+                },
+                'subject_results': scores,
+            }
+            
+            return Response(report_data)
+            
+        except StudentExamSummary.DoesNotExist:
+            return Response({
+                'error': 'Student report not found'
+            }, status=status.HTTP_404_NOT_FOUND)
 
 
 class ExamExportView(APIView):

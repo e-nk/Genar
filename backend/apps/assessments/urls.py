@@ -17,6 +17,7 @@ urlpatterns = [
     
     # Summary Updates
     path('summaries/<int:summary_id>/', views.StudentSummaryUpdateView.as_view(), name='summary-update'),
+		path('summaries/<int:summary_id>/report/', views.StudentReportCardView.as_view(), name='student-report-card'),
     
     # Results Entry
     path('exam-subjects/<int:exam_subject_id>/results/', views.ExamSubjectResultsView.as_view(), name='exam-subject-results'),

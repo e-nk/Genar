@@ -66,9 +66,15 @@ export const navigationConfig: NavItem[] = [
       },
 			{
 				name: 'Assessments',
-				href: '/school/assessments',
+				href: '/school/academics/assessments',
 				icon: ClipboardCheck,
 				permissions: ['view_assessment'],
+			},
+			{
+				name: 'Reports',
+				href: '/school/academics/assessments/reports',
+				icon: TrendingUp,
+				permissions: ['view_reports'],
 			}
     ],
   },

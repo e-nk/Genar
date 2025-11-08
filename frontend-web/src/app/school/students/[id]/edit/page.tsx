@@ -52,22 +52,22 @@ export default function EditStudentPage() {
     try {
       const data = await api.get<any>(`/api/school/students/${studentId}`);
       setFormData({
-        first_name: data.first_name || '',
-        middle_name: data.middle_name || '',
-        last_name: data.last_name || '',
-        gender: data.gender || '',
-        religion: data.religion || '',
-        date_of_birth: data.date_of_birth || '',
-        birth_certificate_number: data.birth_certificate_number || '',
-        country: data.country || 'Kenya',
-        admission_number: data.admission_number || '',
-        current_class: data.current_class?.toString() || '',
-        admission_date: data.admission_date || '',
-        mode_of_learning: data.mode_of_learning || 'day',
-        unique_personal_id: data.unique_personal_id || '',
-        status: data.status || 'active',
-        health_concerns: data.health_concerns || '',
-        note: data.note || '',
+        first_name: data.student.first_name || '',
+        middle_name: data.student.middle_name || '',
+        last_name: data.student.last_name || '',
+        gender: data.student.gender || '',
+        religion: data.student.religion || '',
+        date_of_birth: data.student.date_of_birth || '',
+        birth_certificate_number: data.student.birth_certificate_number || '',
+        country: data.student.country || 'Kenya',
+        admission_number: data.student.admission_number || '',
+        current_class: data.student.current_class?.toString() || '',
+        admission_date: data.student.admission_date || '',
+        mode_of_learning: data.student.mode_of_learning || 'day',
+        unique_personal_id: data.student.unique_personal_id || '',
+        status: data.student.status || 'active',
+        health_concerns: data.student.health_concerns || '',
+        note: data.student.note || '',
       });
     } catch (error) {
       toast.error('Failed to load student');
@@ -109,7 +109,7 @@ export default function EditStudentPage() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading student...</p>
         </div>
       </div>
@@ -117,66 +117,87 @@ export default function EditStudentPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
+    <div className="space-y-6 max-w-[1400px] mx-auto">
+      {/* Back Button */}
+      <Button
+        variant="ghost"
+        onClick={() => router.back()}
+        size="sm"
+      >
+        <ArrowLeft className="w-4 h-4 mr-2" />
+        Back
+      </Button>
+
+      {/* Compact Header */}
+      <div 
+        className="rounded-lg border overflow-hidden"
+        style={{ borderColor: '#bcd654' }}
+      >
+        <div 
+          className="p-5"
+          style={{ backgroundColor: '#D0E76A' }}
         >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Edit Student</h1>
-        <p className="text-gray-600">Update student information</p>
+          <h1 className="text-xl font-bold text-gray-900">Edit Student</h1>
+          <p className="text-sm text-gray-700 mt-1">Update student information</p>
+        </div>
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-200 space-y-8">
+      <form onSubmit={handleSubmit} className="bg-white rounded-lg border border-gray-200 p-6 space-y-6">
         {/* Personal Information */}
         <div>
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Personal Information</h2>
+          <h2 className="text-base font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
+            Personal Information
+          </h2>
           
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <Label htmlFor="first_name">First Name *</Label>
+              <Label htmlFor="first_name" className="text-sm font-medium text-gray-700 mb-1 block">
+                First Name <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="first_name"
                 value={formData.first_name}
                 onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
                 required
+                className="focus:ring-school-primary-purple"
               />
             </div>
 
             <div>
-              <Label htmlFor="middle_name">Middle Name</Label>
+              <Label htmlFor="middle_name" className="text-sm font-medium text-gray-700 mb-1 block">
+                Middle Name
+              </Label>
               <Input
                 id="middle_name"
                 value={formData.middle_name}
                 onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
+                className="focus:ring-school-primary-purple"
               />
             </div>
 
             <div>
-              <Label htmlFor="last_name">Last Name *</Label>
+              <Label htmlFor="last_name" className="text-sm font-medium text-gray-700 mb-1 block">
+                Last Name <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="last_name"
                 value={formData.last_name}
                 onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
                 required
+                className="focus:ring-school-primary-purple"
               />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-6">
             <div>
-              <Label htmlFor="gender">Gender *</Label>
+              <Label htmlFor="gender" className="text-sm font-medium text-gray-700 mb-1 block">
+                Gender <span className="text-red-500">*</span>
+              </Label>
               <select
                 id="gender"
                 value={formData.gender}
                 onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
                 required
               >
                 <option value="">Select gender...</option>
@@ -187,111 +208,134 @@ export default function EditStudentPage() {
             </div>
 
             <div>
-              <Label htmlFor="date_of_birth">Date of Birth *</Label>
+              <Label htmlFor="date_of_birth" className="text-sm font-medium text-gray-700 mb-1 block">
+                Date of Birth <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="date_of_birth"
                 type="date"
                 value={formData.date_of_birth}
                 onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
                 required
+                className="focus:ring-school-primary-purple"
               />
             </div>
 
             <div>
-              <Label htmlFor="religion">Religion</Label>
-              <select
+              <Label htmlFor="religion" className="text-sm font-medium text-gray-700 mb-1 block">
+                Religion
+              </Label>
+              <Input
                 id="religion"
                 value={formData.religion}
                 onChange={(e) => setFormData({ ...formData, religion: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">Select religion...</option>
-                <option value="adventist">Adventist</option>
-                <option value="atheist">Atheist</option>
-                <option value="catholic">Catholic</option>
-                <option value="christian">Christian</option>
-                <option value="hindu">Hindu</option>
-                <option value="muslim">Muslim</option>
-                <option value="other">Other</option>
-              </select>
+                placeholder="e.g., Christian, Muslim, Hindu"
+                className="focus:ring-school-primary-purple"
+              />
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
             <div>
-              <Label htmlFor="birth_certificate_number">Birth Certificate Number</Label>
+              <Label htmlFor="birth_certificate_number" className="text-sm font-medium text-gray-700 mb-1 block">
+                Birth Certificate Number
+              </Label>
               <Input
                 id="birth_certificate_number"
                 value={formData.birth_certificate_number}
                 onChange={(e) => setFormData({ ...formData, birth_certificate_number: e.target.value })}
+                className="focus:ring-school-primary-purple"
               />
             </div>
 
             <div>
-              <Label htmlFor="country">Country *</Label>
+              <Label htmlFor="country" className="text-sm font-medium text-gray-700 mb-1 block">
+                Country <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="country"
                 value={formData.country}
                 onChange={(e) => setFormData({ ...formData, country: e.target.value })}
                 required
+                className="focus:ring-school-primary-purple"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="unique_personal_id" className="text-sm font-medium text-gray-700 mb-1 block">
+                Unique Personal ID
+              </Label>
+              <Input
+                id="unique_personal_id"
+                value={formData.unique_personal_id}
+                onChange={(e) => setFormData({ ...formData, unique_personal_id: e.target.value })}
+                placeholder="National ID or other unique identifier"
+                className="focus:ring-school-primary-purple"
               />
             </div>
           </div>
         </div>
 
         {/* Academic Information */}
-        <div className="pt-6 border-t border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Academic Information</h2>
+        <div>
+          <h2 className="text-base font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
+            Academic Information
+          </h2>
           
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <Label htmlFor="admission_number">Admission Number *</Label>
+              <Label htmlFor="admission_number" className="text-sm font-medium text-gray-700 mb-1 block">
+                Admission Number <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="admission_number"
                 value={formData.admission_number}
                 onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                placeholder="e.g., ADM2024001"
                 required
-                disabled
+                className="focus:ring-school-primary-purple"
               />
-              <p className="text-xs text-gray-500 mt-1">Admission number cannot be changed</p>
             </div>
 
             <div>
-              <Label htmlFor="admission_date">Admission Date *</Label>
+              <Label htmlFor="admission_date" className="text-sm font-medium text-gray-700 mb-1 block">
+                Admission Date <span className="text-red-500">*</span>
+              </Label>
               <Input
                 id="admission_date"
                 type="date"
                 value={formData.admission_date}
                 onChange={(e) => setFormData({ ...formData, admission_date: e.target.value })}
                 required
+                className="focus:ring-school-primary-purple"
               />
             </div>
 
             <div>
-              <Label htmlFor="current_class">Current Classroom</Label>
+              <Label htmlFor="current_class" className="text-sm font-medium text-gray-700 mb-1 block">
+                Current Classroom
+              </Label>
               <select
                 id="current_class"
                 value={formData.current_class}
                 onChange={(e) => setFormData({ ...formData, current_class: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
               >
-                <option value="">No classroom assigned</option>
-                {classrooms.map(classroom => (
+                <option value="">Not assigned</option>
+                {classrooms.map((classroom) => (
                   <option key={classroom.id} value={classroom.id}>
-                    {classroom.name}
+                    {classroom.name} ({classroom.code})
                   </option>
                 ))}
               </select>
             </div>
 
             <div>
-              <Label htmlFor="mode_of_learning">Mode of Learning *</Label>
+              <Label htmlFor="mode_of_learning" className="text-sm font-medium text-gray-700 mb-1 block">
+                Mode of Learning <span className="text-red-500">*</span>
+              </Label>
               <select
                 id="mode_of_learning"
                 value={formData.mode_of_learning}
                 onChange={(e) => setFormData({ ...formData, mode_of_learning: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
                 required
               >
                 <option value="day">Day</option>
@@ -300,22 +344,14 @@ export default function EditStudentPage() {
             </div>
 
             <div>
-              <Label htmlFor="unique_personal_id">Unique Personal ID</Label>
-              <Input
-                id="unique_personal_id"
-                value={formData.unique_personal_id}
-                onChange={(e) => setFormData({ ...formData, unique_personal_id: e.target.value })}
-                placeholder="National ID, Passport, etc."
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="status">Status *</Label>
+              <Label htmlFor="status" className="text-sm font-medium text-gray-700 mb-1 block">
+                Status <span className="text-red-500">*</span>
+              </Label>
               <select
                 id="status"
                 value={formData.status}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
                 required
               >
                 <option value="active">Active</option>
@@ -323,59 +359,65 @@ export default function EditStudentPage() {
                 <option value="suspended">Suspended</option>
                 <option value="graduated">Graduated</option>
                 <option value="transferred">Transferred</option>
-                <option value="alumni">Alumni</option>
-                <option value="deceased">Deceased</option>
               </select>
             </div>
           </div>
         </div>
 
         {/* Additional Information */}
-        <div className="pt-6 border-t border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Additional Information</h2>
+        <div>
+          <h2 className="text-base font-semibold text-gray-900 mb-4 pb-2 border-b border-gray-200">
+            Additional Information
+          </h2>
           
-          <div className="space-y-6">
+          <div className="space-y-4">
             <div>
-              <Label htmlFor="health_concerns">Health Concerns</Label>
+              <Label htmlFor="health_concerns" className="text-sm font-medium text-gray-700 mb-1 block">
+                Health Concerns
+              </Label>
               <textarea
                 id="health_concerns"
                 value={formData.health_concerns}
                 onChange={(e) => setFormData({ ...formData, health_concerns: e.target.value })}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Any allergies, medical conditions, or health concerns..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
+                placeholder="Any health issues, allergies, or medical conditions..."
               />
             </div>
 
             <div>
-              <Label htmlFor="note">Notes</Label>
+              <Label htmlFor="note" className="text-sm font-medium text-gray-700 mb-1 block">
+                Notes
+              </Label>
               <textarea
                 id="note"
                 value={formData.note}
                 onChange={(e) => setFormData({ ...formData, note: e.target.value })}
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Any additional notes about the student..."
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple text-sm"
+                placeholder="Additional notes about the student..."
               />
             </div>
           </div>
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 justify-end pt-6 border-t border-gray-200">
+        <div className="flex gap-3 justify-end pt-4 border-t border-gray-200">
           <Button
             type="button"
             variant="outline"
             onClick={() => router.back()}
+            size="sm"
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={saving}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
+            size="sm"
+            className="bg-school-primary-purple hover:bg-school-primary-purple/90"
           >
-            {saving ? 'Saving...' : 'Update Student'}
+            {saving ? 'Updating...' : 'Update Student'}
           </Button>
         </div>
       </form>

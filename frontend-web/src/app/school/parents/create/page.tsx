@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Users, Mail, Phone, MapPin, Briefcase, Save } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { toast } from 'sonner';
 
 export default function CreateParentPage() {
@@ -15,14 +16,14 @@ export default function CreateParentPage() {
 
   const [formData, setFormData] = useState({
     first_name: '',
-    middle_name: '',
     last_name: '',
-    gender: '',
     email: '',
-    phone_number: '',
-    alternative_phone: '',
-    address: '',
+    phone: '',
+    relationship: '',
     occupation: '',
+    workplace: '',
+    address: '',
+    national_id: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -31,168 +32,262 @@ export default function CreateParentPage() {
 
     try {
       await api.post('/api/school/parents/create', formData);
-      toast.success('Parent added successfully');
-      router.push('/school/people/parents');
+      toast.success('Parent created successfully');
+      router.push('/school/parents');
     } catch (error: any) {
-      toast.error(error.message || 'Failed to add parent');
+      toast.error(error.message || 'Failed to create parent');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+  };
+
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
+    <div className="space-y-5 max-w-[1000px] mx-auto">
+      {/* Back Button */}
+      <Button
+        variant="ghost"
+        onClick={() => router.back()}
+        className="text-gray-700 hover:text-gray-900 px-0"
+      >
+        <ArrowLeft className="w-4 h-4 mr-2" />
+        Back to Parents
+      </Button>
+
       {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Parents
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Add New Parent</h1>
-        <p className="text-gray-600">Enter parent or guardian information</p>
+      <div className="rounded-lg border overflow-hidden" style={{ borderColor: '#bcd654' }}>
+        <div className="p-5" style={{ backgroundColor: '#D0E76A' }}>
+          <div className="flex items-center gap-4">
+            <div className="p-3 rounded-lg" style={{ backgroundColor: '#bcd654' }}>
+              <Users className="w-7 h-7 text-gray-800" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold text-gray-900">Add New Parent/Guardian</h1>
+              <p className="text-sm text-gray-700">Enter parent or guardian information</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-200 space-y-8">
+      <form onSubmit={handleSubmit} className="space-y-5">
         {/* Personal Information */}
-        <div>
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Personal Information</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div>
-              <Label htmlFor="first_name">First Name *</Label>
-              <Input
-                id="first_name"
-                value={formData.first_name}
-                onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                required
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="middle_name">Middle Name</Label>
-              <Input
-                id="middle_name"
-                value={formData.middle_name}
-                onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="last_name">Last Name *</Label>
-              <Input
-                id="last_name"
-                value={formData.last_name}
-                onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                required
-              />
-            </div>
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+              <Users className="w-4 h-4" />
+              Personal Information
+            </h3>
           </div>
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="first_name" className="text-sm font-medium mb-2 block">
+                  First Name <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="first_name"
+                  name="first_name"
+                  value={formData.first_name}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter first name"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
 
-          <div className="mt-6">
-            <Label htmlFor="gender">Gender *</Label>
-            <select
-              id="gender"
-              value={formData.gender}
-              onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              required
-            >
-              <option value="">Select gender...</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
-            </select>
+              <div>
+                <Label htmlFor="last_name" className="text-sm font-medium mb-2 block">
+                  Last Name <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="last_name"
+                  name="last_name"
+                  value={formData.last_name}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter last name"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="relationship" className="text-sm font-medium mb-2 block">
+                  Relationship <span className="text-red-500">*</span>
+                </Label>
+                <select
+                  id="relationship"
+                  name="relationship"
+                  value={formData.relationship}
+                  onChange={handleChange}
+                  required
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
+                >
+                  <option value="">Select relationship</option>
+                  <option value="father">Father</option>
+                  <option value="mother">Mother</option>
+                  <option value="guardian">Guardian</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <Label htmlFor="national_id" className="text-sm font-medium mb-2 block">
+                  National ID
+                </Label>
+                <Input
+                  id="national_id"
+                  name="national_id"
+                  value={formData.national_id}
+                  onChange={handleChange}
+                  placeholder="Enter national ID"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Contact Information */}
-        <div className="pt-6 border-t border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div>
-              <Label htmlFor="phone_number">Phone Number *</Label>
-              <Input
-                id="phone_number"
-                type="tel"
-                value={formData.phone_number}
-                onChange={(e) => setFormData({ ...formData, phone_number: e.target.value })}
-                placeholder="+254 700 000 000"
-                required
-              />
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+              <Phone className="w-4 h-4" />
+              Contact Information
+            </h3>
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="email" className="text-sm font-medium mb-2 block">
+                  <span className="flex items-center gap-2">
+                    <Mail className="w-4 h-4" />
+                    Email
+                  </span>
+                </Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="parent@example.com"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="phone" className="text-sm font-medium mb-2 block">
+                  <span className="flex items-center gap-2">
+                    <Phone className="w-4 h-4" />
+                    Phone Number <span className="text-red-500">*</span>
+                  </span>
+                </Label>
+                <Input
+                  id="phone"
+                  name="phone"
+                  type="tel"
+                  value={formData.phone}
+                  onChange={handleChange}
+                  required
+                  placeholder="+254 700 000 000"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
             </div>
 
             <div>
-              <Label htmlFor="alternative_phone">Alternative Phone</Label>
-              <Input
-                id="alternative_phone"
-                type="tel"
-                value={formData.alternative_phone}
-                onChange={(e) => setFormData({ ...formData, alternative_phone: e.target.value })}
-                placeholder="+254 700 000 000"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                placeholder="parent@example.com"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <Label htmlFor="address">Address</Label>
-              <textarea
+              <Label htmlFor="address" className="text-sm font-medium mb-2 block">
+                <span className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4" />
+                  Address
+                </span>
+              </Label>
+              <Textarea
                 id="address"
+                name="address"
                 value={formData.address}
-                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                onChange={handleChange}
+                placeholder="Enter full address"
                 rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                placeholder="Full address..."
+                className="focus:ring-school-primary-purple resize-none"
               />
             </div>
           </div>
         </div>
 
-        {/* Professional Information */}
-        <div className="pt-6 border-t border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-4">Professional Information</h2>
-          
-          <div>
-            <Label htmlFor="occupation">Occupation</Label>
-            <Input
-              id="occupation"
-              value={formData.occupation}
-              onChange={(e) => setFormData({ ...formData, occupation: e.target.value })}
-              placeholder="e.g., Teacher, Engineer, Business Owner"
-            />
+        {/* Employment Information */}
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
+            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+              <Briefcase className="w-4 h-4" />
+              Employment Information
+            </h3>
+          </div>
+          <div className="p-5 space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="occupation" className="text-sm font-medium mb-2 block">
+                  Occupation
+                </Label>
+                <Input
+                  id="occupation"
+                  name="occupation"
+                  value={formData.occupation}
+                  onChange={handleChange}
+                  placeholder="e.g., Engineer, Teacher"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="workplace" className="text-sm font-medium mb-2 block">
+                  Workplace
+                </Label>
+                <Input
+                  id="workplace"
+                  name="workplace"
+                  value={formData.workplace}
+                  onChange={handleChange}
+                  placeholder="Enter workplace name"
+                  className="focus:ring-school-primary-purple"
+                />
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 justify-end pt-6 border-t border-gray-200">
+        <div className="flex gap-3 justify-end">
           <Button
             type="button"
             variant="outline"
             onClick={() => router.back()}
+            disabled={loading}
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={loading}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
+            className="bg-school-primary-purple hover:bg-school-primary-purple/90"
           >
-            {loading ? 'Adding Parent...' : 'Add Parent'}
+            {loading ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                Creating...
+              </>
+            ) : (
+              <>
+                <Save className="w-4 h-4 mr-2" />
+                Create Parent
+              </>
+            )}
           </Button>
         </div>
       </form>

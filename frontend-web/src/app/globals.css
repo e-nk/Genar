@@ -5,43 +5,6 @@
 @config "../../tailwind.config.ts";
 
 
-/* ===================================
-   THEME VARIABLES (Purple-Based)
-   =================================== */
-:root {
-  /* Brand Colors */
-  --brand-primary: #623CA7;      /* Primary Purple */
-  --brand-secondary: #1E293B;    /* Deep Navy */
-  --brand-accent: #D0E76A;       /* Lime Green */
-  
-  /* Button Colors */
-  --btn-primary-bg: #623CA7;      /* Purple button */
-  --btn-primary-text: #FFFFFF;    /* White text */
-  --btn-secondary-bg: #F1F5F9;    /* Light gray */
-  --btn-secondary-text: #623CA7;  /* Purple text */
-  
-  /* Typography Colors */
-  --heading-color: #1E293B;       /* Deep navy */
-  --subheading-color: #475569;    /* Slate */
-  --body-text-color: #64748B;     /* Gray */
-  
-  /* UI Element Colors */
-  --card-header-bg: #D0E76A;      /* Green accent */
-  --card-header-text: #1E293B;    /* Dark text */
-  
-  /* Sidebar Colors */
-  --sidebar-bg: #FFFFFF;              /* White background */
-  --sidebar-border: #E2E8F0;          /* Light border */
-  --sidebar-active-bg: #623CA7;       /* Purple active */
-  --sidebar-active-text: #FFFFFF;     /* White text */
-  --sidebar-inactive-text: #475569;   /* Slate text */
-  --sidebar-hover-bg: #F8FAFC;        /* Light hover */
-}
-
-/* ===================================
-   FONT DECLARATIONS
-   =================================== */
-
 
 /* Font declarations for DidactGothic-Regular */
 @font-face {

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import SchoolTopNav from './SchoolTopNav';
 import SchoolSidebar from './SchoolSidebar';
-import { ThemeProvider } from '@/contexts/ThemeContext';
 
 interface User {
   id: number;
@@ -48,7 +47,7 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading...</p>
         </div>
       </div>
@@ -60,26 +59,14 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
   }
 
   return (
-    <ThemeProvider>
-      <div className="min-h-screen bg-gray-50">
-        {/* Top Navigation */}
-        <SchoolTopNav />
-        
-        {/* Main Layout Container */}
-        <div className="flex h-[calc(100vh-5rem)]">
-          {/* Sidebar - Fixed, No Scroll */}
-          <div className="flex-shrink-0">
-            <SchoolSidebar />
-          </div>
-          
-          {/* Main Content Area - Scrollable with proper spacing */}
-          <main className="flex-1 overflow-y-auto">
-            <div className="w-full max-w-[1600px] mx-auto px-6 lg:px-8 py-6 lg:py-8">
-              {children}
-            </div>
-          </main>
-        </div>
-      </div>
-    </ThemeProvider>
-  );
+		<div className="min-h-screen bg-gray-50">
+			<SchoolTopNav />
+			<div className="flex">
+				<SchoolSidebar />
+				<main className="flex-1 p-8 max-w-[1600px] mx-auto">  {/* ADD max-w and mx-auto */}
+					{children}
+				</main>
+			</div>
+		</div>
+	);
 }

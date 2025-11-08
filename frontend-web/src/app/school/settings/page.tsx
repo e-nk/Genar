@@ -7,38 +7,62 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { useTheme } from '@/contexts/ThemeContext';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { 
+  Settings, 
   Palette, 
   Building2, 
-  Shield,
-  Upload,
-  RefreshCw,
-  Save,
-  AlertTriangle,
   Image as ImageIcon,
-  Info
+  Smartphone,
+  Check,
+  Shield,
+  Upload
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { SchoolSettings } from '@/types/branding';
 import AuthenticatorSetup from '@/components/school/AuthenticatorSetup';
+
+interface SchoolSettings {
+  id: number;
+  // Branding
+  school_logo: string | null;
+  school_logo_url: string | null;
+  school_favicon: string | null;
+  school_favicon_url: string | null;
+  primary_color: string;
+  secondary_color: string;
+  accent_color: string;
+  // School Info
+  school_motto: string;
+  school_vision: string;
+  school_mission: string;
+  school_website: string;
+  school_email: string;
+  school_phone: string;
+  school_address: string;
+  // Academic
+  term_system: string;
+  grading_system: string;
+  academic_year_start_month: number;
+  // Fees
+  late_payment_penalty: string;
+  early_payment_discount: string;
+  // Communication
+  sms_sender_name: string;
+  email_from_address: string;
+  // Notifications
+  notify_fee_due: boolean;
+  notify_attendance: boolean;
+  notify_discipline: boolean;
+  // Security
+  require_2fa: boolean;
+  allow_authenticator: boolean;
+}
 
 export default function SchoolSettingsPage() {
   const router = useRouter();
-  const { refreshBranding } = useTheme();
   const [settings, setSettings] = useState<SchoolSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState<'branding' | 'info' | 'security'>('branding');
-  const [showResetDialog, setShowResetDialog] = useState(false);
+  const [activeTab, setActiveTab] = useState<'branding' | 'info' | 'academic' | 'security'>('branding');
   
   // Logo upload states
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -61,6 +85,7 @@ export default function SchoolSettingsPage() {
       const data = await api.get<SchoolSettings>('/api/school/settings');
       setSettings(data);
       
+      // Set logo previews from existing URLs
       if (data.school_logo_url) {
         setLogoPreview(data.school_logo_url);
       }
@@ -77,46 +102,26 @@ export default function SchoolSettingsPage() {
   
   const handleLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
-      return;
+    if (file) {
+      setLogoFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setLogoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
-
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Image must be less than 5MB');
-      return;
-    }
-
-    setLogoFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setLogoPreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
   };
-
+  
   const handleFaviconChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file');
-      return;
+    if (file) {
+      setFaviconFile(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setFaviconPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
-
-    if (file.size > 1 * 1024 * 1024) {
-      toast.error('Favicon must be less than 1MB');
-      return;
-    }
-
-    setFaviconFile(file);
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setFaviconPreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
   };
   
   const handleSubmit = async (e: React.FormEvent) => {
@@ -128,16 +133,7 @@ export default function SchoolSettingsPage() {
     try {
       const formData = new FormData();
       
-      Object.entries(settings).forEach(([key, value]) => {
-        if (key === 'school_logo' || key === 'school_favicon' || 
-            key === 'school_logo_url' || key === 'school_favicon_url') {
-          return;
-        }
-        if (value !== null && value !== undefined) {
-          formData.append(key, String(value));
-        }
-      });
-      
+      // Add files if uploaded
       if (logoFile) {
         formData.append('school_logo', logoFile);
       }
@@ -145,14 +141,35 @@ export default function SchoolSettingsPage() {
         formData.append('school_favicon', faviconFile);
       }
       
-      const token = sessionStorage.getItem('auth_token');
-      const tenant = window.location.hostname.split('.')[0];
+      // Add other fields based on active tab
+      if (activeTab === 'branding') {
+        formData.append('primary_color', settings.primary_color);
+        formData.append('secondary_color', settings.secondary_color);
+        formData.append('accent_color', settings.accent_color);
+      } else if (activeTab === 'info') {
+        formData.append('school_motto', settings.school_motto);
+        formData.append('school_vision', settings.school_vision);
+        formData.append('school_mission', settings.school_mission);
+        formData.append('school_website', settings.school_website);
+        formData.append('school_email', settings.school_email);
+        formData.append('school_phone', settings.school_phone);
+        formData.append('school_address', settings.school_address);
+      } else if (activeTab === 'academic') {
+        formData.append('term_system', settings.term_system);
+        formData.append('grading_system', settings.grading_system);
+        formData.append('academic_year_start_month', settings.academic_year_start_month.toString());
+      } else if (activeTab === 'security') {
+        formData.append('require_2fa', settings.require_2fa.toString());
+        formData.append('allow_authenticator', settings.allow_authenticator.toString());
+      }
       
+      // Use fetch directly for FormData
+      const token = sessionStorage.getItem('auth_token');
       const response = await fetch('https://api.eskolhub.com/api/school/settings/', {
         method: 'PATCH',
         headers: {
           'Authorization': `Token ${token}`,
-          'X-Tenant': tenant,
+          'X-Tenant': window.location.hostname.split('.')[0],
         },
         body: formData,
       });
@@ -164,10 +181,9 @@ export default function SchoolSettingsPage() {
       const data = await response.json();
       setSettings(data);
       
-      await refreshBranding();
-      
       toast.success('Settings updated successfully!');
       
+      // Clear file states
       setLogoFile(null);
       setFaviconFile(null);
       
@@ -178,35 +194,12 @@ export default function SchoolSettingsPage() {
       setSaving(false);
     }
   };
-
-  const handleResetConfirm = () => {
-    if (!settings) return;
-    
-    setSettings({
-      ...settings,
-      primary_color: '#623CA7',
-      secondary_color: '#4C1D95',
-      accent_color: '#D0E76A',
-      button_primary_bg: '#623CA7',
-      button_primary_text: '#FFFFFF',
-      button_secondary_bg: '#F1F5F9',
-      button_secondary_text: '#623CA7',
-      heading_color: '#1E293B',
-      subheading_color: '#475569',
-      body_text_color: '#64748B',
-      card_header_bg: '#D0E76A',
-      card_header_text: '#1E293B',
-    });
-    
-    setShowResetDialog(false);
-    toast.success('Colors reset to defaults. Click Save to apply changes.');
-  };
   
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading settings...</p>
         </div>
       </div>
@@ -215,24 +208,25 @@ export default function SchoolSettingsPage() {
   
   if (!settings) return null;
   
+  const tabs = [
+    { id: 'branding', label: 'Branding', icon: Palette },
+    { id: 'info', label: 'School Info', icon: Building2 },
+    { id: 'security', label: 'Security', icon: Shield },
+  ];
+  
   return (
-    <>
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900">School Settings</h1>
-          <p className="text-gray-600 mt-1">Manage your school's configuration and preferences</p>
-        </div>
-
-        {/* Tabs */}
-        <div className="bg-white rounded-lg border border-gray-200 mb-6">
-          <div className="flex border-b border-gray-200">
+    <div className="flex gap-8">
+			{/* Sidebar */}
+      <div className="w-64 flex-shrink-0">
+        <div className="bg-white rounded-xl border border-gray-200 p-4 sticky top-24">
+          <h3 className="text-sm font-semibold text-gray-900 mb-4 px-2">Settings</h3>
+          <nav className="space-y-1">
             <button
               onClick={() => setActiveTab('branding')}
-              className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors border-b-2 ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
                 activeTab === 'branding'
-                  ? 'border-school-primary-purple text-school-primary-purple'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
               }`}
             >
               <Palette className="w-5 h-5" />
@@ -241,10 +235,10 @@ export default function SchoolSettingsPage() {
             
             <button
               onClick={() => setActiveTab('info')}
-              className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors border-b-2 ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
                 activeTab === 'info'
-                  ? 'border-school-primary-purple text-school-primary-purple'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
               }`}
             >
               <Building2 className="w-5 h-5" />
@@ -253,444 +247,234 @@ export default function SchoolSettingsPage() {
             
             <button
               onClick={() => setActiveTab('security')}
-              className={`flex items-center gap-2 px-6 py-4 font-medium transition-colors border-b-2 ${
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-base transition-colors text-left ${
                 activeTab === 'security'
-                  ? 'border-school-primary-purple text-school-primary-purple'
-                  : 'border-transparent text-gray-600 hover:text-gray-900'
+                  ? 'bg-school-primary-blue text-white'
+                  : 'text-gray-700 hover:bg-gray-100'
               }`}
             >
               <Shield className="w-5 h-5" />
               Security
             </button>
-          </div>
+          </nav>
         </div>
-
-        <form onSubmit={handleSubmit}>
+      </div>    
+      
+      {/* Content */}
+			<div className="flex-1">
+        {loading ? (
+          <div className="flex items-center justify-center min-h-[60vh]">
+            <div className="text-center">
+              <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+              <p className="text-gray-600">Loading settings...</p>
+            </div>
+          </div>
+        ) : (
+      <form onSubmit={handleSubmit}>
+        <div className="bg-white rounded-xl p-8 border border-gray-200">
           {/* Branding Tab */}
           {activeTab === 'branding' && (
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Left Column - Colors */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* Logos */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Logos & Assets</h3>
-                  <div className="grid grid-cols-2 gap-6">
-                    {/* School Logo */}
-                    <div>
-                      <Label className="mb-3 block font-medium">School Logo</Label>
-                      <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-school-primary-purple transition-colors">
-                        {logoPreview ? (
-                          <div className="space-y-3">
-                            <img src={logoPreview} alt="Logo" className="h-20 mx-auto object-contain" />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => { setLogoFile(null); setLogoPreview(null); }}
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        ) : (
-                          <>
-                            <ImageIcon className="w-10 h-10 text-gray-400 mx-auto mb-2" />
-                            <p className="text-sm text-gray-600 mb-1">Upload logo</p>
-                            <p className="text-xs text-gray-500">PNG, JPG up to 5MB</p>
-                          </>
-                        )}
-                        <input type="file" accept="image/*" onChange={handleLogoChange} className="hidden" id="logo-upload" />
-                        <label htmlFor="logo-upload" className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer text-sm font-medium transition-colors">
-                          <Upload className="w-4 h-4" />
-                          Choose File
-                        </label>
+            <div className="space-y-8">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-1">School Branding</h2>
+                <p className="text-gray-600">Customize your school's visual identity</p>
+              </div>
+              
+              {/* Logo Upload */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <Label className="text-base font-semibold mb-3 block">School Logo</Label>
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-school-primary-violet transition-colors">
+                    {logoPreview ? (
+                      <div className="space-y-4">
+                        <img
+                          src={logoPreview}
+                          alt="School Logo"
+                          className="max-h-32 mx-auto object-contain"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => document.getElementById('logo-upload')?.click()}
+                        >
+                          Change Logo
+                        </Button>
                       </div>
-                    </div>
-
-                    {/* Favicon */}
-                    <div>
-                      <Label className="mb-3 block font-medium">Favicon</Label>
-                      <div className="border-2 border-dashed border-gray-300 rounded-lg p-4 text-center hover:border-school-primary-purple transition-colors">
-                        {faviconPreview ? (
-                          <div className="space-y-3">
-                            <img src={faviconPreview} alt="Favicon" className="h-16 mx-auto object-contain" />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() => { setFaviconFile(null); setFaviconPreview(null); }}
-                            >
-                              Remove
-                            </Button>
-                          </div>
-                        ) : (
-                          <>
-                            <ImageIcon className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-                            <p className="text-sm text-gray-600 mb-1">Upload favicon</p>
-                            <p className="text-xs text-gray-500">PNG, ICO up to 1MB</p>
-                          </>
-                        )}
-                        <input type="file" accept="image/*" onChange={handleFaviconChange} className="hidden" id="favicon-upload" />
-                        <label htmlFor="favicon-upload" className="mt-3 inline-flex items-center gap-2 px-3 py-1.5 bg-gray-100 hover:bg-gray-200 rounded-lg cursor-pointer text-sm font-medium transition-colors">
-                          <Upload className="w-4 h-4" />
-                          Choose File
-                        </label>
+                    ) : (
+                      <div className="space-y-4">
+                        <ImageIcon className="w-16 h-16 text-gray-400 mx-auto" />
+                        <div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => document.getElementById('logo-upload')?.click()}
+                          >
+                            <Upload className="w-4 h-4 mr-2" />
+                            Upload Logo
+                          </Button>
+                          <p className="text-sm text-gray-500 mt-2">PNG, JPG up to 5MB</p>
+                        </div>
                       </div>
-                    </div>
+                    )}
+                    <input
+                      id="logo-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoChange}
+                      className="hidden"
+                    />
                   </div>
                 </div>
-
-                {/* Brand Colors */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <div className="flex items-center justify-between mb-4">
-                    <div>
-                      <h3 className="text-lg font-semibold text-gray-900">Brand Colors</h3>
-                      <p className="text-sm text-gray-600">Define your school's color palette</p>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShowResetDialog(true)}
-                    >
-                      <RefreshCw className="w-4 h-4 mr-2" />
-                      Reset
-                    </Button>
-                  </div>
-
-                  <div className="space-y-4">
-                    <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex gap-3">
-                      <Info className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
-                      <p className="text-sm text-blue-900">
-                        Primary color sets your sidebar background. Secondary color can be used for alternative UI elements.
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-4">
-                      {/* Primary Color */}
-                      <div>
-                        <Label htmlFor="primary_color" className="mb-2 block text-sm font-medium">Primary</Label>
-                        <div className="flex gap-2">
-                          <input
-                            id="primary_color"
-                            type="color"
-                            value={settings.primary_color}
-                            onChange={(e) => setSettings({...settings, primary_color: e.target.value})}
-                            className="w-14 h-10 rounded border border-gray-300 cursor-pointer"
-                          />
-                          <Input
-                            value={settings.primary_color}
-                            onChange={(e) => setSettings({...settings, primary_color: e.target.value})}
-                            className="flex-1 font-mono text-sm"
-                          />
+                
+                {/* Favicon Upload */}
+                <div>
+                  <Label className="text-base font-semibold mb-3 block">Favicon</Label>
+                  <div className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:border-school-primary-violet transition-colors">
+                    {faviconPreview ? (
+                      <div className="space-y-4">
+                        <img
+                          src={faviconPreview}
+                          alt="Favicon"
+                          className="max-h-16 mx-auto object-contain"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => document.getElementById('favicon-upload')?.click()}
+                        >
+                          Change Favicon
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        <ImageIcon className="w-12 h-12 text-gray-400 mx-auto" />
+                        <div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => document.getElementById('favicon-upload')?.click()}
+                          >
+                            <Upload className="w-4 h-4 mr-2" />
+                            Upload Favicon
+                          </Button>
+                          <p className="text-sm text-gray-500 mt-2">ICO, PNG 32x32px</p>
                         </div>
                       </div>
-
-                      {/* Secondary Color */}
-                      <div>
-                        <Label htmlFor="secondary_color" className="mb-2 block text-sm font-medium">Secondary</Label>
-                        <div className="flex gap-2">
-                          <input
-                            id="secondary_color"
-                            type="color"
-                            value={settings.secondary_color}
-                            onChange={(e) => setSettings({...settings, secondary_color: e.target.value})}
-                            className="w-14 h-10 rounded border border-gray-300 cursor-pointer"
-                          />
-                          <Input
-                            value={settings.secondary_color}
-                            onChange={(e) => setSettings({...settings, secondary_color: e.target.value})}
-                            className="flex-1 font-mono text-sm"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Accent Color */}
-                      <div>
-                        <Label htmlFor="accent_color" className="mb-2 block text-sm font-medium">Accent</Label>
-                        <div className="flex gap-2">
-                          <input
-                            id="accent_color"
-                            type="color"
-                            value={settings.accent_color}
-                            onChange={(e) => setSettings({...settings, accent_color: e.target.value})}
-                            className="w-14 h-10 rounded border border-gray-300 cursor-pointer"
-                          />
-                          <Input
-                            value={settings.accent_color}
-                            onChange={(e) => setSettings({...settings, accent_color: e.target.value})}
-                            className="flex-1 font-mono text-sm"
-                          />
-                        </div>
-                      </div>
-                    </div>
+                    )}
+                    <input
+                      id="favicon-upload"
+                      type="file"
+                      accept="image/*"
+                      onChange={handleFaviconChange}
+                      className="hidden"
+                    />
                   </div>
                 </div>
-
-                {/* Button Colors */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Button Colors</h3>
-                  <div className="grid grid-cols-2 gap-6">
-                    {/* Primary Buttons */}
-                    <div>
-                      <Label className="mb-3 block font-medium">Primary Buttons</Label>
-                      <div className="space-y-3">
-                        <div>
-                          <Label htmlFor="button_primary_bg" className="mb-1.5 block text-xs">Background</Label>
-                          <div className="flex gap-2">
-                            <input
-                              type="color"
-                              value={settings.button_primary_bg}
-                              onChange={(e) => setSettings({...settings, button_primary_bg: e.target.value})}
-                              className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                            />
-                            <Input
-                              value={settings.button_primary_bg}
-                              onChange={(e) => setSettings({...settings, button_primary_bg: e.target.value})}
-                              className="flex-1 font-mono text-xs"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <Label htmlFor="button_primary_text" className="mb-1.5 block text-xs">Text</Label>
-                          <div className="flex gap-2">
-                            <input
-                              type="color"
-                              value={settings.button_primary_text}
-                              onChange={(e) => setSettings({...settings, button_primary_text: e.target.value})}
-                              className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                            />
-                            <Input
-                              value={settings.button_primary_text}
-                              onChange={(e) => setSettings({...settings, button_primary_text: e.target.value})}
-                              className="flex-1 font-mono text-xs"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Secondary Buttons */}
-                    <div>
-                      <Label className="mb-3 block font-medium">Secondary Buttons</Label>
-                      <div className="space-y-3">
-                        <div>
-                          <Label htmlFor="button_secondary_bg" className="mb-1.5 block text-xs">Background</Label>
-                          <div className="flex gap-2">
-                            <input
-                              type="color"
-                              value={settings.button_secondary_bg}
-                              onChange={(e) => setSettings({...settings, button_secondary_bg: e.target.value})}
-                              className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                            />
-                            <Input
-                              value={settings.button_secondary_bg}
-                              onChange={(e) => setSettings({...settings, button_secondary_bg: e.target.value})}
-                              className="flex-1 font-mono text-xs"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <Label htmlFor="button_secondary_text" className="mb-1.5 block text-xs">Text</Label>
-                          <div className="flex gap-2">
-                            <input
-                              type="color"
-                              value={settings.button_secondary_text}
-                              onChange={(e) => setSettings({...settings, button_secondary_text: e.target.value})}
-                              className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                            />
-                            <Input
-                              value={settings.button_secondary_text}
-                              onChange={(e) => setSettings({...settings, button_secondary_text: e.target.value})}
-                              className="flex-1 font-mono text-xs"
-                            />
-                          </div>
-                        </div>
-                      </div>
+              </div>
+              
+              {/* Color Pickers */}
+              <div>
+                <Label className="text-base font-semibold mb-4 block">Brand Colors</Label>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  <div>
+                    <Label htmlFor="primary_color" className="mb-2 block">Primary Color</Label>
+                    <div className="flex gap-3 items-center">
+                      <input
+                        id="primary_color"
+                        type="color"
+                        value={settings.primary_color}
+                        onChange={(e) => setSettings({...settings, primary_color: e.target.value})}
+                        className="w-20 h-12 rounded border border-gray-300 cursor-pointer"
+                      />
+                      <Input
+                        value={settings.primary_color}
+                        onChange={(e) => setSettings({...settings, primary_color: e.target.value})}
+                        placeholder="#0F1932"
+                        className="flex-1"
+                      />
                     </div>
                   </div>
-                </div>
-
-                {/* Typography Colors */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Typography</h3>
-                  <div className="grid grid-cols-3 gap-4">
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium">Headings</Label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={settings.heading_color}
-                          onChange={(e) => setSettings({...settings, heading_color: e.target.value})}
-                          className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                        />
-                        <Input
-                          value={settings.heading_color}
-                          onChange={(e) => setSettings({...settings, heading_color: e.target.value})}
-                          className="flex-1 font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium">Subheadings</Label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={settings.subheading_color}
-                          onChange={(e) => setSettings({...settings, subheading_color: e.target.value})}
-                          className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                        />
-                        <Input
-                          value={settings.subheading_color}
-                          onChange={(e) => setSettings({...settings, subheading_color: e.target.value})}
-                          className="flex-1 font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium">Body Text</Label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={settings.body_text_color}
-                          onChange={(e) => setSettings({...settings, body_text_color: e.target.value})}
-                          className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                        />
-                        <Input
-                          value={settings.body_text_color}
-                          onChange={(e) => setSettings({...settings, body_text_color: e.target.value})}
-                          className="flex-1 font-mono text-xs"
-                        />
-                      </div>
+                  
+                  <div>
+                    <Label htmlFor="secondary_color" className="mb-2 block">Secondary Color</Label>
+                    <div className="flex gap-3 items-center">
+                      <input
+                        id="secondary_color"
+                        type="color"
+                        value={settings.secondary_color}
+                        onChange={(e) => setSettings({...settings, secondary_color: e.target.value})}
+                        className="w-20 h-12 rounded border border-gray-300 cursor-pointer"
+                      />
+                      <Input
+                        value={settings.secondary_color}
+                        onChange={(e) => setSettings({...settings, secondary_color: e.target.value})}
+                        placeholder="#24326B"
+                        className="flex-1"
+                      />
                     </div>
                   </div>
-                </div>
-
-                {/* Card Headers */}
-                <div className="bg-white rounded-lg border border-gray-200 p-6">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Card Headers</h3>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium">Background</Label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={settings.card_header_bg}
-                          onChange={(e) => setSettings({...settings, card_header_bg: e.target.value})}
-                          className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                        />
-                        <Input
-                          value={settings.card_header_bg}
-                          onChange={(e) => setSettings({...settings, card_header_bg: e.target.value})}
-                          className="flex-1 font-mono text-xs"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium">Text</Label>
-                      <div className="flex gap-2">
-                        <input
-                          type="color"
-                          value={settings.card_header_text}
-                          onChange={(e) => setSettings({...settings, card_header_text: e.target.value})}
-                          className="w-12 h-9 rounded border border-gray-300 cursor-pointer"
-                        />
-                        <Input
-                          value={settings.card_header_text}
-                          onChange={(e) => setSettings({...settings, card_header_text: e.target.value})}
-                          className="flex-1 font-mono text-xs"
-                        />
-                      </div>
+                  
+                  <div>
+                    <Label htmlFor="accent_color" className="mb-2 block">Accent Color</Label>
+                    <div className="flex gap-3 items-center">
+                      <input
+                        id="accent_color"
+                        type="color"
+                        value={settings.accent_color}
+                        onChange={(e) => setSettings({...settings, accent_color: e.target.value})}
+                        className="w-20 h-12 rounded border border-gray-300 cursor-pointer"
+                      />
+                      <Input
+                        value={settings.accent_color}
+                        onChange={(e) => setSettings({...settings, accent_color: e.target.value})}
+                        placeholder="#EFF6FF"
+                        className="flex-1"
+                      />
                     </div>
                   </div>
                 </div>
               </div>
-
-              {/* Right Column - Preview */}
-              <div className="lg:col-span-1">
-                <div className="bg-white rounded-lg border border-gray-200 p-6 sticky top-24">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Live Preview</h3>
-                  <div className="space-y-4">
-                    {/* Sidebar Preview */}
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium text-gray-600">Sidebar</Label>
-                      <div 
-                        className="rounded-lg p-3 text-white"
-                        style={{ backgroundColor: settings.primary_color }}
-                      >
-                        <div className="space-y-2">
-                          <div className="px-3 py-2 rounded-lg text-sm bg-white/20 font-medium">
-                            Active Item
-                          </div>
-                          <div className="px-3 py-2 rounded-lg text-sm text-white/80">
-                            Inactive Item
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Card Preview */}
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium text-gray-600">Card</Label>
-                      <div className="rounded-lg border border-gray-200 overflow-hidden">
-                        <div 
-                          className="p-3"
-                          style={{
-                            backgroundColor: settings.card_header_bg,
-                            color: settings.card_header_text
-                          }}
-                        >
-                          <h4 className="font-semibold text-sm">Card Header</h4>
-                        </div>
-                        <div className="p-3 space-y-2">
-                          <h5 className="font-semibold text-sm" style={{ color: settings.heading_color }}>
-                            Heading
-                          </h5>
-                          <p className="text-xs" style={{ color: settings.body_text_color }}>
-                            Body text example
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Buttons Preview */}
-                    <div>
-                      <Label className="mb-2 block text-sm font-medium text-gray-600">Buttons</Label>
-                      <div className="space-y-2">
-                        <button
-                          type="button"
-                          className="w-full px-3 py-2 rounded-lg text-sm font-medium"
-                          style={{
-                            backgroundColor: settings.button_primary_bg,
-                            color: settings.button_primary_text
-                          }}
-                        >
-                          Primary Button
-                        </button>
-                        <button
-                          type="button"
-                          className="w-full px-3 py-2 rounded-lg text-sm font-medium"
-                          style={{
-                            backgroundColor: settings.button_secondary_bg,
-                            color: settings.button_secondary_text
-                          }}
-                        >
-                          Secondary Button
-                        </button>
-                      </div>
-                    </div>
+              
+              {/* Preview */}
+              <div className="bg-gray-50 rounded-lg p-6 border border-gray-200">
+                <Label className="text-base font-semibold mb-4 block">Preview</Label>
+                <div 
+                  className="rounded-lg p-6 text-center"
+                  style={{
+                    backgroundColor: settings.primary_color,
+                    color: '#ffffff'
+                  }}
+                >
+                  <div className="inline-block">
+                    {logoPreview && (
+                      <img src={logoPreview} alt="Preview" className="h-16 mb-4" />
+                    )}
+                    <h3 className="text-2xl font-bold">Your School Name</h3>
+                    <Button
+                      type="button"
+                      style={{
+                        backgroundColor: settings.secondary_color
+                      }}
+                      className="mt-4"
+                    >
+                      Sample Button
+                    </Button>
                   </div>
                 </div>
               </div>
             </div>
           )}
-
+          
           {/* School Info Tab */}
           {activeTab === 'info' && (
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-6">School Information</h3>
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-1">School Information</h2>
+                <p className="text-gray-600">Basic information about your school</p>
+              </div>
+              
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="md:col-span-2">
                   <Label htmlFor="school_motto">School Motto</Label>
@@ -708,8 +492,8 @@ export default function SchoolSettingsPage() {
                     id="school_vision"
                     value={settings.school_vision}
                     onChange={(e) => setSettings({...settings, school_vision: e.target.value})}
-                    placeholder="Our vision..."
-                    rows={4}
+                    placeholder="Our vision for the future..."
+                    rows={3}
                   />
                 </div>
                 
@@ -720,7 +504,28 @@ export default function SchoolSettingsPage() {
                     value={settings.school_mission}
                     onChange={(e) => setSettings({...settings, school_mission: e.target.value})}
                     placeholder="Our mission..."
-                    rows={4}
+                    rows={3}
+                  />
+                </div>
+                
+                <div>
+                  <Label htmlFor="school_email">School Email</Label>
+                  <Input
+                    id="school_email"
+                    type="email"
+                    value={settings.school_email}
+                    onChange={(e) => setSettings({...settings, school_email: e.target.value})}
+                    placeholder="info@school.com"
+                  />
+                </div>
+                
+                <div>
+                  <Label htmlFor="school_phone">School Phone</Label>
+                  <Input
+                    id="school_phone"
+                    value={settings.school_phone}
+                    onChange={(e) => setSettings({...settings, school_phone: e.target.value})}
+                    placeholder="+254 700 000000"
                   />
                 </div>
                 
@@ -731,130 +536,138 @@ export default function SchoolSettingsPage() {
                     type="url"
                     value={settings.school_website}
                     onChange={(e) => setSettings({...settings, school_website: e.target.value})}
-                    placeholder="https://www.yourschool.com"
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="school_email">Email</Label>
-                  <Input
-                    id="school_email"
-                    type="email"
-                    value={settings.school_email}
-                    onChange={(e) => setSettings({...settings, school_email: e.target.value})}
-                    placeholder="info@yourschool.com"
-                  />
-                </div>
-                
-                <div>
-                  <Label htmlFor="school_phone">Phone</Label>
-                  <Input
-                    id="school_phone"
-                    value={settings.school_phone}
-                    onChange={(e) => setSettings({...settings, school_phone: e.target.value})}
-                    placeholder="+1 (555) 123-4567"
+                    placeholder="https://school.com"
                   />
                 </div>
                 
                 <div className="md:col-span-2">
-                  <Label htmlFor="school_address">Address</Label>
+                  <Label htmlFor="school_address">Physical Address</Label>
                   <Textarea
                     id="school_address"
                     value={settings.school_address}
                     onChange={(e) => setSettings({...settings, school_address: e.target.value})}
-                    placeholder="123 Education Street, City, State, ZIP"
-                    rows={3}
+                    placeholder="123 School Street, City, Country"
+                    rows={2}
                   />
                 </div>
               </div>
             </div>
           )}
-
-          {/* Security Tab */}
-          {activeTab === 'security' && (
-            <div className="bg-white rounded-lg border border-gray-200 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-6">Security Settings</h3>
+          
+          {/* Academic Tab */}
+          {activeTab === 'academic' && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900 mb-1">Academic Settings</h2>
+                <p className="text-gray-600">Configure academic year and grading systems</p>
+              </div>
               
-              <div className="space-y-4 mb-6">
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div>
-                    <h4 className="font-semibold text-gray-900">Require Two-Factor Authentication</h4>
-                    <p className="text-sm text-gray-600">Force all users to enable 2FA</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.require_2fa}
-                    onChange={(e) => setSettings({...settings, require_2fa: e.target.checked})}
-                    className="w-5 h-5 rounded border-gray-300"
-                  />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                  <Label htmlFor="term_system">Term System</Label>
+                  <select
+                    id="term_system"
+                    value={settings.term_system}
+                    onChange={(e) => setSettings({...settings, term_system: e.target.value})}
+                    className="w-full h-10 px-3 border border-gray-300 rounded-md"
+                  >
+                    <option value="3_terms">3 Terms</option>
+                    <option value="2_semesters">2 Semesters</option>
+                  </select>
                 </div>
-
-                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
-                  <div>
-                    <h4 className="font-semibold text-gray-900">Allow Authenticator Apps</h4>
-                    <p className="text-sm text-gray-600">Enable Google Authenticator, Authy, etc.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    checked={settings.allow_authenticator}
-                    onChange={(e) => setSettings({...settings, allow_authenticator: e.target.checked})}
-                    className="w-5 h-5 rounded border-gray-300"
-                  />
+                
+                <div>
+                  <Label htmlFor="grading_system">Grading System</Label>
+                  <select
+                    id="grading_system"
+                    value={settings.grading_system}
+                    onChange={(e) => setSettings({...settings, grading_system: e.target.value})}
+                    className="w-full h-10 px-3 border border-gray-300 rounded-md"
+                  >
+                    <option value="percentage">Percentage</option>
+                    <option value="gpa">GPA</option>
+                    <option value="letter">Letter Grades</option>
+                  </select>
+                </div>
+                
+                <div>
+                  <Label htmlFor="academic_year_start_month">Academic Year Start Month</Label>
+                  <select
+                    id="academic_year_start_month"
+                    value={settings.academic_year_start_month}
+                    onChange={(e) => setSettings({...settings, academic_year_start_month: parseInt(e.target.value)})}
+                    className="w-full h-10 px-3 border border-gray-300 rounded-md"
+                  >
+                    {Array.from({length: 12}, (_, i) => (
+                      <option key={i + 1} value={i + 1}>
+                        {new Date(2000, i, 1).toLocaleString('default', { month: 'long' })}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
-
-              {settings.allow_authenticator && <AuthenticatorSetup />}
             </div>
           )}
+          
+          {/* Security Tab */}
+					{activeTab === 'security' && (
+						<div className="space-y-8">
+							<div>
+								<h2 className="text-2xl font-bold text-gray-900 mb-1">Security Settings</h2>
+								<p className="text-gray-600">Configure authentication and security options</p>
+							</div>
+							
+							{/* 2FA Settings */}
+							<div className="space-y-4">
+								<label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
+									<input
+										type="checkbox"
+										checked={settings.require_2fa}
+										onChange={(e) => setSettings({...settings, require_2fa: e.target.checked})}
+										className="mt-1"
+									/>
+									<div>
+										<div className="font-semibold text-gray-900">Require 2FA for All Users</div>
+										<div className="text-sm text-gray-600">Force all users to enable two-factor authentication</div>
+									</div>
+								</label>
+								
+								<label className="flex items-start gap-3 p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50">
+									<input
+										type="checkbox"
+										checked={settings.allow_authenticator}
+										onChange={(e) => setSettings({...settings, allow_authenticator: e.target.checked})}
+										className="mt-1"
+									/>
+									<div>
+										<div className="font-semibold text-gray-900">Allow Authenticator Apps</div>
+										<div className="text-sm text-gray-600">Enable Google Authenticator and other TOTP apps</div>
+									</div>
+								</label>
+							</div>
 
-          {/* Save Button - Fixed at bottom */}
-          <div className="flex items-center justify-end gap-4 mt-6 sticky bottom-0 bg-white p-4 rounded-lg border border-gray-200 shadow-lg">
+							{/* Authenticator Setup */}
+							<div className="border-t border-gray-200 pt-8">
+								<h3 className="text-xl font-bold text-gray-900 mb-4">Your Authenticator App</h3>
+								<AuthenticatorSetup/>
+							</div>
+						</div>
+					)}
+          
+          {/* Save Button */}
+          <div className="flex justify-end pt-6 border-t border-gray-200 mt-8">
             <Button
-              type="button"
-              variant="outline"
-              onClick={() => router.back()}
+              type="submit"
+              disabled={saving}
+              className="bg-school-primary-violet hover:bg-school-primary-blue px-8"
             >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={saving}>
-              {saving ? (
-                <>
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <Save className="w-4 h-4 mr-2" />
-                  Save Changes
-                </>
-              )}
+              {saving ? 'Saving...' : 'Save Changes'}
             </Button>
           </div>
-        </form>
-      </div>
-
-      {/* Reset Confirmation Dialog */}
-      <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-orange-500" />
-              Reset Colors to Default?
-            </DialogTitle>
-            <DialogDescription>
-              This will reset all color customizations to the default purple theme. This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowResetDialog(false)}>
-              Cancel
-            </Button>
-            <Button onClick={handleResetConfirm}>
-              Reset Colors
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+        </div>
+      </form>
+		)}			
+    </div>
+		</div>
   );
 }

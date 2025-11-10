@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Search, User } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,10 +22,12 @@ interface CurriculumLevel {
   name: string;
 }
 
-interface Teacher {
+interface Employee {
   id: number;
   first_name: string;
   last_name: string;
+  full_name: string;
+  employee_id: string;
   email: string;
 }
 
@@ -34,7 +36,9 @@ export default function CreateClassroomPage() {
   const [loading, setLoading] = useState(false);
   const [curricula, setCurricula] = useState<Curriculum[]>([]);
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
-  const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [teachers, setTeachers] = useState<Employee[]>([]);
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
   
   const [formData, setFormData] = useState({
     curriculum: '',
@@ -78,10 +82,9 @@ export default function CreateClassroomPage() {
 
   const fetchTeachers = async () => {
     try {
-      // TODO: Replace with actual teachers endpoint when available
-      // const data = await api.get<{ teachers: Teacher[] }>('/api/school/staff/teachers');
-      // setTeachers(data.teachers);
-      setTeachers([]); // Placeholder for now
+      const data = await api.get<{ employees: Employee[] }>('/api/school/employees');
+      // Filter for teachers only (you can add role filtering if needed)
+      setTeachers(data.employees);
     } catch (error) {
       console.error('Failed to load teachers');
     }
@@ -109,29 +112,51 @@ export default function CreateClassroomPage() {
     }
   };
 
+  const filteredTeachers = teachers.filter(teacher => {
+    if (!teacherSearch) return true;
+    const query = teacherSearch.toLowerCase();
+    return (
+      teacher.full_name.toLowerCase().includes(query) ||
+      teacher.employee_id.toLowerCase().includes(query) ||
+      teacher.email.toLowerCase().includes(query)
+    );
+  });
+
+  const selectedTeacher = teachers.find(t => t.id.toString() === formData.class_teacher);
+
   return (
     <div className="max-w-2xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Classrooms
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Add New Classroom</h1>
-        <p className="text-gray-600">
+      {/* Back Button */}
+      <Button
+        variant="ghost"
+        onClick={() => router.back()}
+        className="text-gray-700 hover:text-gray-900 hover:bg-gray-100 px-2"
+      >
+        <ArrowLeft className="w-4 h-4 mr-2" />
+        Back to Classrooms
+      </Button>
+
+      {/* Header - Lime Green */}
+      <div 
+        className="rounded-xl p-6 border shadow-sm"
+        style={{ 
+          backgroundColor: '#D0E76A',
+          borderColor: '#bcd654'
+        }}
+      >
+        <h1 className="text-2xl font-bold text-gray-900 mb-2">Add New Classroom</h1>
+        <p className="text-gray-800">
           Create a new classroom for your students
         </p>
       </div>
 
       {/* Form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-200 space-y-6">
+      <form onSubmit={handleSubmit} className="bg-white rounded-xl p-8 border border-gray-100 shadow-sm space-y-6">
         {/* Curriculum Selection */}
         <div>
-          <Label htmlFor="curriculum">Curriculum *</Label>
+          <Label htmlFor="curriculum" className="text-sm font-medium mb-2 block">
+            Curriculum <span className="text-red-500">*</span>
+          </Label>
           <select
             id="curriculum"
             value={formData.curriculum}
@@ -139,10 +164,10 @@ export default function CreateClassroomPage() {
               setFormData({ 
                 ...formData, 
                 curriculum: e.target.value,
-                curriculum_level: '' // Reset level when curriculum changes
+                curriculum_level: ''
               });
             }}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
             required
           >
             <option value="">Select curriculum...</option>
@@ -156,12 +181,14 @@ export default function CreateClassroomPage() {
 
         {/* Level Selection */}
         <div>
-          <Label htmlFor="curriculum_level">Level *</Label>
+          <Label htmlFor="curriculum_level" className="text-sm font-medium mb-2 block">
+            Level <span className="text-red-500">*</span>
+          </Label>
           <select
             id="curriculum_level"
             value={formData.curriculum_level}
             onChange={(e) => setFormData({ ...formData, curriculum_level: e.target.value })}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
             required
             disabled={!formData.curriculum}
           >
@@ -173,59 +200,127 @@ export default function CreateClassroomPage() {
             ))}
           </select>
           {!formData.curriculum && (
-            <p className="text-xs text-gray-500 mt-1">Select a curriculum first</p>
+            <p className="text-xs text-gray-500 mt-1.5">Select a curriculum first</p>
           )}
         </div>
 
         {/* Classroom Name & Code */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div>
-            <Label htmlFor="name">Classroom Name *</Label>
+            <Label htmlFor="name" className="text-sm font-medium mb-2 block">
+              Classroom Name <span className="text-red-500">*</span>
+            </Label>
             <Input
               id="name"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="e.g., CBC Grade 1 A"
               required
+              className="focus:ring-school-primary-purple"
             />
           </div>
 
           <div>
-            <Label htmlFor="code">Code *</Label>
+            <Label htmlFor="code" className="text-sm font-medium mb-2 block">
+              Code <span className="text-red-500">*</span>
+            </Label>
             <Input
               id="code"
               value={formData.code}
               onChange={(e) => setFormData({ ...formData, code: e.target.value })}
               placeholder="e.g., CBC-G1A"
               required
+              className="focus:ring-school-primary-purple"
             />
           </div>
         </div>
 
         {/* Teacher & Capacity */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <Label htmlFor="class_teacher">Class Teacher (Optional)</Label>
-            <select
-              id="class_teacher"
-              value={formData.class_teacher}
-              onChange={(e) => setFormData({ ...formData, class_teacher: e.target.value })}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">No teacher assigned</option>
-              {teachers.map(teacher => (
-                <option key={teacher.id} value={teacher.id}>
-                  {teacher.first_name} {teacher.last_name}
-                </option>
-              ))}
-            </select>
+          {/* Searchable Teacher Dropdown */}
+          <div className="relative">
+            <Label htmlFor="class_teacher" className="text-sm font-medium mb-2 block">
+              Class Teacher (Optional)
+            </Label>
+            <div className="relative">
+              <div 
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg cursor-pointer hover:border-school-primary-purple transition-colors flex items-center justify-between"
+                onClick={() => setShowTeacherDropdown(!showTeacherDropdown)}
+              >
+                {selectedTeacher ? (
+                  <span className="text-sm text-gray-900">
+                    {selectedTeacher.full_name} ({selectedTeacher.employee_id})
+                  </span>
+                ) : (
+                  <span className="text-sm text-gray-400">Select a teacher...</span>
+                )}
+                <User className="w-4 h-4 text-gray-400" />
+              </div>
+
+              {showTeacherDropdown && (
+                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg max-h-64 overflow-hidden">
+                  {/* Search Input */}
+                  <div className="p-2 border-b border-gray-200">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                      <input
+                        type="text"
+                        value={teacherSearch}
+                        onChange={(e) => setTeacherSearch(e.target.value)}
+                        placeholder="Search by name or employee ID..."
+                        className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
+                        onClick={(e) => e.stopPropagation()}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Teacher List */}
+                  <div className="max-h-48 overflow-y-auto">
+                    <div
+                      className="px-3 py-2 hover:bg-gray-100 cursor-pointer text-sm text-gray-600"
+                      onClick={() => {
+                        setFormData({ ...formData, class_teacher: '' });
+                        setShowTeacherDropdown(false);
+                        setTeacherSearch('');
+                      }}
+                    >
+                      No teacher assigned
+                    </div>
+                    {filteredTeachers.length === 0 ? (
+                      <div className="px-3 py-4 text-sm text-gray-500 text-center">
+                        No teachers found
+                      </div>
+                    ) : (
+                      filteredTeachers.map(teacher => (
+                        <div
+                          key={teacher.id}
+                          className="px-3 py-2 hover:bg-purple-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+                          onClick={() => {
+                            setFormData({ ...formData, class_teacher: teacher.id.toString() });
+                            setShowTeacherDropdown(false);
+                            setTeacherSearch('');
+                          }}
+                        >
+                          <p className="text-sm font-medium text-gray-900">{teacher.full_name}</p>
+                          <p className="text-xs text-gray-600">
+                            ID: {teacher.employee_id} • {teacher.email}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
             {teachers.length === 0 && (
-              <p className="text-xs text-gray-500 mt-1">No teachers available yet</p>
+              <p className="text-xs text-gray-500 mt-1.5">No teachers available yet</p>
             )}
           </div>
 
           <div>
-            <Label htmlFor="capacity">Capacity *</Label>
+            <Label htmlFor="capacity" className="text-sm font-medium mb-2 block">
+              Capacity <span className="text-red-500">*</span>
+            </Label>
             <Input
               id="capacity"
               type="number"
@@ -234,28 +329,49 @@ export default function CreateClassroomPage() {
               placeholder="40"
               required
               min="1"
+              className="focus:ring-school-primary-purple"
             />
           </div>
         </div>
 
         {/* Actions */}
-        <div className="flex gap-3 justify-end pt-6 border-t border-gray-200">
+        <div className="flex gap-4 pt-4 border-t border-gray-200">
           <Button
             type="button"
             variant="outline"
             onClick={() => router.back()}
+            disabled={loading}
+            className="flex-1"
           >
             Cancel
           </Button>
           <Button
             type="submit"
             disabled={loading}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
+            className="flex-1 bg-school-primary-purple hover:bg-school-primary-purple/90"
           >
-            {loading ? 'Creating...' : 'Create Classroom'}
+            {loading ? (
+              <>
+                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                Creating...
+              </>
+            ) : (
+              'Create Classroom'
+            )}
           </Button>
         </div>
       </form>
+
+      {/* Click outside to close dropdown */}
+      {showTeacherDropdown && (
+        <div 
+          className="fixed inset-0 z-40" 
+          onClick={() => {
+            setShowTeacherDropdown(false);
+            setTeacherSearch('');
+          }}
+        />
+      )}
     </div>
   );
 }

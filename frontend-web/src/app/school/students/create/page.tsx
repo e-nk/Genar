@@ -1,45 +1,82 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, User, Mail, Phone, Calendar, MapPin, Users, Save } from 'lucide-react';
+// Icons needed for the new design structure
+import { ArrowLeft, User, Calendar, Save, BookOpen, Activity } from 'lucide-react'; 
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { Textarea } from '@/components/ui/textarea'; // Keep Textarea for Health Concerns and Notes
 import { toast } from 'sonner';
+
+// --- Interface Definitions (Copied from old version) ---
+interface Classroom {
+  id: number;
+  name: string;
+  code: string;
+}
+
+const schoolPrimaryPurpleClass = "focus:ring-school-primary-purple";
+const selectStyleClasses = `w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 ${schoolPrimaryPurpleClass}`;
 
 export default function CreateStudentPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]); 
 
+  // --- RESTORED EXACT STATE FIELDS from old version ---
   const [formData, setFormData] = useState({
     first_name: '',
     middle_name: '',
     last_name: '',
-    email: '',
-    phone: '',
-    date_of_birth: '',
     gender: '',
-    address: '',
-    enrollment_date: '',
+    religion: '',
+    date_of_birth: '',
+    birth_certificate_number: '',
+    country: 'Kenya',
+    admission_number: '',
+    current_class: '',
+    admission_date: '',
+    mode_of_learning: 'day',
+    unique_personal_id: '',
     status: 'active',
-    emergency_contact_name: '',
-    emergency_contact_phone: '',
-    medical_info: '',
+    health_concerns: '',
+    note: '',
   });
+
+  useEffect(() => {
+    fetchClassrooms();
+  }, []);
+
+  const fetchClassrooms = async () => {
+    try {
+      const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms');
+      setClassrooms(data.classes);
+    } catch (error) {
+      console.error('Failed to load classrooms');
+      toast.error('Failed to load available classrooms');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     try {
-      await api.post('/api/school/students/create', formData);
-      toast.success('Student created successfully');
+      const submitData = {
+        ...formData,
+        // Ensure current_class is null or a number
+        current_class: formData.current_class ? parseInt(formData.current_class) : null,
+      };
+
+      // NOTE: Using the exact API path from your new code for consistency
+      await api.post('/api/school/students/create', submitData);
+      toast.success('Student added successfully');
       router.push('/school/students');
     } catch (error: any) {
-      toast.error(error.message || 'Failed to create student');
+      toast.error(error.message || 'Failed to add student');
     } finally {
       setLoading(false);
     }
@@ -51,7 +88,7 @@ export default function CreateStudentPage() {
 
   return (
     <div className="space-y-5 max-w-[1000px] mx-auto">
-      {/* Back Button */}
+      {/* Back Button - Design maintained */}
       <Button
         variant="ghost"
         onClick={() => router.back()}
@@ -61,7 +98,7 @@ export default function CreateStudentPage() {
         Back to Students
       </Button>
 
-      {/* Header */}
+      {/* Header - Design maintained */}
       <div className="rounded-lg border overflow-hidden" style={{ borderColor: '#bcd654' }}>
         <div className="p-5" style={{ backgroundColor: '#D0E76A' }}>
           <div className="flex items-center gap-4">
@@ -69,7 +106,7 @@ export default function CreateStudentPage() {
               <User className="w-7 h-7 text-gray-800" />
             </div>
             <div>
-              <h1 className="text-xl font-bold text-gray-900">Add New Student</h1>
+              <h1 className="text-xl font-bold text-gray-900">Enroll New Student</h1>
               <p className="text-sm text-gray-700">Enter student information to create a new record</p>
             </div>
           </div>
@@ -78,7 +115,8 @@ export default function CreateStudentPage() {
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-5">
-        {/* Personal Information */}
+        
+        {/* 1. Personal Information */}
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
             <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
@@ -87,6 +125,7 @@ export default function CreateStudentPage() {
             </h3>
           </div>
           <div className="p-5 space-y-4">
+            {/* Row 1: Names */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="first_name" className="text-sm font-medium mb-2 block">
@@ -99,7 +138,7 @@ export default function CreateStudentPage() {
                   onChange={handleChange}
                   required
                   placeholder="Enter first name"
-                  className="focus:ring-school-primary-purple"
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
 
@@ -113,7 +152,7 @@ export default function CreateStudentPage() {
                   value={formData.middle_name}
                   onChange={handleChange}
                   placeholder="Enter middle name"
-                  className="focus:ring-school-primary-purple"
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
 
@@ -128,16 +167,17 @@ export default function CreateStudentPage() {
                   onChange={handleChange}
                   required
                   placeholder="Enter last name"
-                  className="focus:ring-school-primary-purple"
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Row 2: DOB, Gender, Religion */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="date_of_birth" className="text-sm font-medium mb-2 flex items-center gap-2">
                   <Calendar className="w-4 h-4" />
-                  Date of Birth
+                  Date of Birth <span className="text-red-500">*</span>
                 </Label>
                 <Input
                   id="date_of_birth"
@@ -145,20 +185,22 @@ export default function CreateStudentPage() {
                   type="date"
                   value={formData.date_of_birth}
                   onChange={handleChange}
-                  className="focus:ring-school-primary-purple"
+                  required
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
 
               <div>
                 <Label htmlFor="gender" className="text-sm font-medium mb-2 block">
-                  Gender
+                  Gender <span className="text-red-500">*</span>
                 </Label>
                 <select
                   id="gender"
                   name="gender"
                   value={formData.gender}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
+                  required
+                  className={selectStyleClasses}
                 >
                   <option value="">Select gender</option>
                   <option value="male">Male</option>
@@ -166,172 +208,228 @@ export default function CreateStudentPage() {
                   <option value="other">Other</option>
                 </select>
               </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Contact Information */}
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
-            <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-              <Phone className="w-4 h-4" />
-              Contact Information
-            </h3>
-          </div>
-          <div className="p-5 space-y-4">
+              <div>
+                <Label htmlFor="religion" className="text-sm font-medium mb-2 block">
+                  Religion
+                </Label>
+                <select
+                  id="religion"
+                  name="religion"
+                  value={formData.religion}
+                  onChange={handleChange}
+                  className={selectStyleClasses}
+                >
+                  <option value="">Select religion...</option>
+                  <option value="adventist">Adventist</option>
+                  <option value="atheist">Atheist</option>
+                  <option value="catholic">Catholic</option>
+                  <option value="christian">Christian</option>
+                  <option value="hindu">Hindu</option>
+                  <option value="muslim">Muslim</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Row 3: Birth Cert, Country */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="email" className="text-sm font-medium mb-2 flex items-center gap-2">
-                  <Mail className="w-4 h-4" />
-                  Email
+                <Label htmlFor="birth_certificate_number" className="text-sm font-medium mb-2 block">
+                  Birth Certificate Number
                 </Label>
                 <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  value={formData.email}
+                  id="birth_certificate_number"
+                  name="birth_certificate_number"
+                  value={formData.birth_certificate_number}
                   onChange={handleChange}
-                  placeholder="student@example.com"
-                  className="focus:ring-school-primary-purple"
+                  placeholder="Enter birth certificate number"
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
 
               <div>
-                <Label htmlFor="phone" className="text-sm font-medium mb-2 flex items-center gap-2">
-                  <Phone className="w-4 h-4" />
-                  Phone Number
+                <Label htmlFor="country" className="text-sm font-medium mb-2 block">
+                  Country <span className="text-red-500">*</span>
                 </Label>
                 <Input
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  value={formData.phone}
+                  id="country"
+                  name="country"
+                  value={formData.country}
                   onChange={handleChange}
-                  placeholder="+254 700 000 000"
-                  className="focus:ring-school-primary-purple"
+                  required
+                  placeholder="e.g., Kenya"
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
             </div>
-
-            <div>
-              <Label htmlFor="address" className="text-sm font-medium mb-2 flex items-center gap-2">
-                <MapPin className="w-4 h-4" />
-                Address
-              </Label>
-              <Textarea
-                id="address"
-                name="address"
-                value={formData.address}
-                onChange={handleChange}
-                placeholder="Enter full address"
-                rows={3}
-                className="focus:ring-school-primary-purple resize-none"
-              />
-            </div>
+            
           </div>
         </div>
 
-        {/* Enrollment Information */}
+        {/* 2. Enrollment/Academic Information (Combined Contact/Enrollment from old form) */}
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
             <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-              <Calendar className="w-4 h-4" />
-              Enrollment Details
+              <BookOpen className="w-4 h-4" />
+              Academic Enrollment
             </h3>
           </div>
           <div className="p-5 space-y-4">
+            
+            {/* Row 1: Admission Number, Admission Date */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label htmlFor="enrollment_date" className="text-sm font-medium mb-2 block">
-                  Enrollment Date
+                <Label htmlFor="admission_number" className="text-sm font-medium mb-2 block">
+                  Admission Number <span className="text-red-500">*</span>
                 </Label>
                 <Input
-                  id="enrollment_date"
-                  name="enrollment_date"
+                  id="admission_number"
+                  name="admission_number"
+                  value={formData.admission_number}
+                  onChange={handleChange}
+                  required
+                  placeholder="e.g., ADM2024001"
+                  className={schoolPrimaryPurpleClass}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="admission_date" className="text-sm font-medium mb-2 block">
+                  Admission Date <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="admission_date"
+                  name="admission_date"
                   type="date"
-                  value={formData.enrollment_date}
+                  value={formData.admission_date}
                   onChange={handleChange}
-                  className="focus:ring-school-primary-purple"
+                  required
+                  className={schoolPrimaryPurpleClass}
+                />
+              </div>
+            </div>
+
+            {/* Row 2: Current Class, Mode of Learning */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="current_class" className="text-sm font-medium mb-2 block">
+                  Current Classroom
+                </Label>
+                <select
+                  id="current_class"
+                  name="current_class"
+                  value={formData.current_class}
+                  onChange={handleChange}
+                  className={selectStyleClasses}
+                >
+                  <option value="">No classroom assigned</option>
+                  {classrooms.map(classroom => (
+                    <option key={classroom.id} value={classroom.id}>
+                      {classroom.name} ({classroom.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <Label htmlFor="mode_of_learning" className="text-sm font-medium mb-2 block">
+                  Mode of Learning <span className="text-red-500">*</span>
+                </Label>
+                <select
+                  id="mode_of_learning"
+                  name="mode_of_learning"
+                  value={formData.mode_of_learning}
+                  onChange={handleChange}
+                  required
+                  className={selectStyleClasses}
+                >
+                  <option value="day">Day</option>
+                  <option value="boarding">Boarding</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Row 3: Unique Personal ID, Status */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="unique_personal_id" className="text-sm font-medium mb-2 block">
+                  Unique Personal ID (e.g., National ID)
+                </Label>
+                <Input
+                  id="unique_personal_id"
+                  name="unique_personal_id"
+                  value={formData.unique_personal_id}
+                  onChange={handleChange}
+                  placeholder="National ID, Passport, etc."
+                  className={schoolPrimaryPurpleClass}
                 />
               </div>
 
               <div>
                 <Label htmlFor="status" className="text-sm font-medium mb-2 block">
-                  Status
+                  Status <span className="text-red-500">*</span>
                 </Label>
                 <select
                   id="status"
                   name="status"
                   value={formData.status}
                   onChange={handleChange}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
+                  required
+                  className={selectStyleClasses}
                 >
                   <option value="active">Active</option>
                   <option value="inactive">Inactive</option>
+                  <option value="suspended">Suspended</option>
+                  <option value="transferred">Transferred</option>
                 </select>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Emergency Contact */}
+        {/* 3. Additional Information (Health Concerns & Notes) */}
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
           <div className="px-5 py-3 border-b border-gray-200" style={{ backgroundColor: '#D0E76A' }}>
             <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              Emergency Contact
+              <Activity className="w-4 h-4" />
+              Additional Information
             </h3>
           </div>
           <div className="p-5 space-y-4">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="emergency_contact_name" className="text-sm font-medium mb-2 block">
-                  Contact Name
-                </Label>
-                <Input
-                  id="emergency_contact_name"
-                  name="emergency_contact_name"
-                  value={formData.emergency_contact_name}
-                  onChange={handleChange}
-                  placeholder="Enter emergency contact name"
-                  className="focus:ring-school-primary-purple"
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="emergency_contact_phone" className="text-sm font-medium mb-2 block">
-                  Contact Phone
-                </Label>
-                <Input
-                  id="emergency_contact_phone"
-                  name="emergency_contact_phone"
-                  type="tel"
-                  value={formData.emergency_contact_phone}
-                  onChange={handleChange}
-                  placeholder="+254 700 000 000"
-                  className="focus:ring-school-primary-purple"
-                />
-              </div>
+            <div>
+              <Label htmlFor="health_concerns" className="text-sm font-medium mb-2 block">
+                Health Concerns
+              </Label>
+              <Textarea
+                id="health_concerns"
+                name="health_concerns"
+                value={formData.health_concerns}
+                onChange={handleChange}
+                placeholder="Any allergies, medical conditions, or health concerns..."
+                rows={3}
+                className={`focus:ring-school-primary-purple resize-none`}
+              />
             </div>
 
             <div>
-              <Label htmlFor="medical_info" className="text-sm font-medium mb-2 block">
-                Medical Information
+              <Label htmlFor="note" className="text-sm font-medium mb-2 block">
+                Notes
               </Label>
               <Textarea
-                id="medical_info"
-                name="medical_info"
-                value={formData.medical_info}
+                id="note"
+                name="note"
+                value={formData.note}
                 onChange={handleChange}
-                placeholder="Any medical conditions, allergies, or special needs..."
+                placeholder="Any additional notes about the student..."
                 rows={3}
-                className="focus:ring-school-primary-purple resize-none"
+                className={`focus:ring-school-primary-purple resize-none`}
               />
             </div>
           </div>
         </div>
 
-        {/* Actions */}
+        {/* Actions - Maintained */}
         <div className="flex gap-3 justify-end">
           <Button
             type="button"
@@ -349,12 +447,12 @@ export default function CreateStudentPage() {
             {loading ? (
               <>
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                Creating...
+                Adding Student...
               </>
             ) : (
               <>
                 <Save className="w-4 h-4 mr-2" />
-                Create Student
+                Add Student
               </>
             )}
           </Button>

@@ -54,13 +54,13 @@ export interface SchoolSettings extends SchoolBranding {
 
 // Default branding values
 export const DEFAULT_BRANDING: SchoolBranding = {
-  primary_color: '#623CA7',      // Primary Purple (top gradient)
-  secondary_color: '#4C1D95',    // Darker Purple (bottom gradient)
+  primary_color: '#0F1932',      
+  secondary_color: '#24326B',    
   accent_color: '#D0E76A',       // Lime Green
-  button_primary_bg: '#623CA7',
+  button_primary_bg: '#24326B',
   button_primary_text: '#FFFFFF',
   button_secondary_bg: '#F1F5F9',
-  button_secondary_text: '#623CA7',
+  button_secondary_text: '#24326B',
   heading_color: '#1E293B',
   subheading_color: '#475569',
   body_text_color: '#64748B',

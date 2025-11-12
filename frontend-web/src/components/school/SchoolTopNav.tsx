@@ -60,6 +60,7 @@ const sidebarMenus: Record<string, MenuSection> = {
     permissions: ['view_academics', 'view_classroom', 'view_assessment'],
     items: [
       { label: 'Curricula', href: '/school/academics/curricula', permissions: ['view_academics'] },
+			{ label: 'Academic Years', href: '/school/academics/academic-years', permissions: ['view_academic_year', 'create_academic_year'] },
       { label: 'Classrooms', href: '/school/academics/classrooms', permissions: ['view_classroom'] },
       { label: 'Attendance', href: '/school/academics/attendance', permissions: ['view_attendance', 'take_attendance'] },
 			{ label: 'Assessments', href: '/school/academics/assessments', permissions: ['view_assessment'] },
@@ -93,7 +94,6 @@ const sidebarMenus: Record<string, MenuSection> = {
     items: [
       { label: 'School Settings', href: '/school/settings', permissions: [] },
       { label: 'Branches', href: '/school/settings/branches', permissions: ['view_branch', 'create_branch'] },
-			{ label: 'Academic Years', href: '/school/settings/academic-years', permissions: ['view_academic_year', 'create_academic_year'] },
       { label: 'Roles & Permissions', href: '/school/settings/roles', permissions: ['view_role', 'manage_role'] },
     ],
   },
@@ -102,6 +102,9 @@ const sidebarMenus: Record<string, MenuSection> = {
 const getSubItemIcon = (label: string) => {
   switch (label) {
     case 'Curricula':
+			return BookOpenText;
+		case 'Academic Years':
+      return Calendar;
     case 'Subjects':
       return BookOpenText;
     case 'Classrooms':

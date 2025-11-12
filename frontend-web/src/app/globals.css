@@ -10,15 +10,15 @@
    =================================== */
 :root {
   /* Brand Colors */
-  --brand-primary: #623CA7;      /* Primary Purple */
+  --brand-primary: #0F1932;    /* Primary navy */
   --brand-secondary: #1E293B;    /* Deep Navy */
   --brand-accent: #D0E76A;       /* Lime Green */
   
   /* Button Colors */
-  --btn-primary-bg: #623CA7;      /* Purple button */
+  --btn-primary-bg: #24326B;      /* Purple button */
   --btn-primary-text: #FFFFFF;    /* White text */
   --btn-secondary-bg: #F1F5F9;    /* Light gray */
-  --btn-secondary-text: #623CA7;  /* Purple text */
+  --btn-secondary-text: #24326B;  /* Navy text */
   
   /* Typography Colors */
   --heading-color: #1E293B;       /* Deep navy */
@@ -32,7 +32,7 @@
   /* Sidebar Colors */
   --sidebar-bg: #FFFFFF;              /* White background */
   --sidebar-border: #E2E8F0;          /* Light border */
-  --sidebar-active-bg: #623CA7;       /* Purple active */
+  --sidebar-active-bg: #0F1932;       /* Navy active */
   --sidebar-active-text: #FFFFFF;     /* White text */
   --sidebar-inactive-text: #475569;   /* Slate text */
   --sidebar-hover-bg: #F8FAFC;        /* Light hover */

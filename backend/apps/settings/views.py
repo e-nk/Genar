@@ -446,14 +446,14 @@ class SchoolBrandingView(APIView):
                 'school_logo_url': settings.school_logo.url if settings and settings.school_logo else None,
                 'school_favicon_url': settings.school_favicon.url if settings and settings.school_favicon else None,
                 # Core brand colors (only these exist now)
-                'primary_color': settings.primary_color if settings else '#623CA7',
-                'secondary_color': settings.secondary_color if settings else '#4C1D95',
+                'primary_color': settings.primary_color if settings else '#1E293B',
+                'secondary_color': settings.secondary_color if settings else '#24326B',
                 'accent_color': settings.accent_color if settings else '#D0E76A',
                 # Button colors
-                'button_primary_bg': settings.button_primary_bg if settings else '#623CA7',
+                'button_primary_bg': settings.button_primary_bg if settings else '#24326B',
                 'button_primary_text': settings.button_primary_text if settings else '#FFFFFF',
                 'button_secondary_bg': settings.button_secondary_bg if settings else '#F1F5F9',
-                'button_secondary_text': settings.button_secondary_text if settings else '#623CA7',
+                'button_secondary_text': settings.button_secondary_text if settings else '#24326B',
                 # Typography colors
                 'heading_color': settings.heading_color if settings else '#1E293B',
                 'subheading_color': settings.subheading_color if settings else '#475569',

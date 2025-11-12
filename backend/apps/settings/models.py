@@ -85,15 +85,15 @@ class SchoolSettings(models.Model):
     school_favicon = models.ImageField(storage=CloudflareR2Storage(), upload_to='school/branding/', null=True, blank=True)
     
     # === CORE BRAND COLORS (These create the sidebar gradient) ===
-    primary_color = models.CharField(max_length=7, default='#623CA7', help_text='Primary color - Top of sidebar gradient, buttons, active states')
-    secondary_color = models.CharField(max_length=7, default='#4C1D95', help_text='Secondary color - Bottom of sidebar gradient, deeper shade')
+    primary_color = models.CharField(max_length=7, default='#1E293B', help_text='Primary color - Top of sidebar gradient, buttons, active states')
+    secondary_color = models.CharField(max_length=7, default='#24326B', help_text='Secondary color - Bottom of sidebar gradient, deeper shade')
     accent_color = models.CharField(max_length=7, default='#D0E76A', help_text='Accent color - Card headers, highlights, success states')
     
     # === BUTTON COLORS ===
-    button_primary_bg = models.CharField(max_length=7, default='#623CA7', help_text='Primary button background')
+    button_primary_bg = models.CharField(max_length=7, default='#24326B', help_text='Primary button background')
     button_primary_text = models.CharField(max_length=7, default='#FFFFFF', help_text='Primary button text')
     button_secondary_bg = models.CharField(max_length=7, default='#F1F5F9', help_text='Secondary button background')
-    button_secondary_text = models.CharField(max_length=7, default='#623CA7', help_text='Secondary button text')
+    button_secondary_text = models.CharField(max_length=7, default='#24326B', help_text='Secondary button text')
     
     # === TYPOGRAPHY COLORS ===
     heading_color = models.CharField(max_length=7, default='#1E293B', help_text='Main headings')

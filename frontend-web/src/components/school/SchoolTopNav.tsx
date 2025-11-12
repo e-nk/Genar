@@ -23,6 +23,7 @@ import {
   Shield,
   UserCircle,
   UserPlus,
+	Building,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -61,6 +62,7 @@ const sidebarMenus: Record<string, MenuSection> = {
     items: [
       { label: 'Curricula', href: '/school/academics/curricula', permissions: ['view_academics'] },
 			{ label: 'Academic Years', href: '/school/academics/academic-years', permissions: ['view_academic_year', 'create_academic_year'] },
+			{ label: 'Streams', href: '/school/academics/streams', permissions: ['view_stream', 'create_stream'] },
       { label: 'Classrooms', href: '/school/academics/classrooms', permissions: ['view_classroom'] },
       { label: 'Attendance', href: '/school/academics/attendance', permissions: ['view_attendance', 'take_attendance'] },
 			{ label: 'Assessments', href: '/school/academics/assessments', permissions: ['view_assessment'] },
@@ -105,6 +107,8 @@ const getSubItemIcon = (label: string) => {
 			return BookOpenText;
 		case 'Academic Years':
       return Calendar;
+		case 'Streams':
+			return Building;
     case 'Subjects':
       return BookOpenText;
     case 'Classrooms':

@@ -21,7 +21,8 @@ import {
 	CreditCard,
 	Folder,
 	Wallet,
-	Receipt
+	Receipt,
+	Building
 } from 'lucide-react';
 
 export interface NavItem {
@@ -52,6 +53,18 @@ export const navigationConfig: NavItem[] = [
         icon: BookOpen,
         permissions: ['view_academics'],
       },
+			{
+				name: 'Academic Years',
+				href: '/school/academics/academic-years',
+        icon: Calendar,
+        permissions: ['view_academic_year', 'create_academic_year'],
+      },
+			{
+				name: 'Streams',
+				href: '/school/academics/streams',
+				icon: Building,
+				permissions: ['view_stream', 'create_stream'],
+			},
       {
         name: 'Classrooms',
         href: '/school/academics/classrooms',

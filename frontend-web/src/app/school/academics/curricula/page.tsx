@@ -105,7 +105,7 @@ export default function CurriculaPage() {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-blue border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading curricula...</p>
         </div>
       </div>
@@ -143,7 +143,7 @@ export default function CurriculaPage() {
                 onClick={() => handleViewModeChange('3-column')}
                 className={`p-2 rounded transition-colors ${
                   viewMode === '3-column'
-                    ? 'bg-school-primary-purple text-white'
+                    ? 'bg-school-primary-blue text-white'
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
                 title="3 Column Grid"
@@ -154,7 +154,7 @@ export default function CurriculaPage() {
                 onClick={() => handleViewModeChange('4-column')}
                 className={`p-2 rounded transition-colors ${
                   viewMode === '4-column'
-                    ? 'bg-school-primary-purple text-white'
+                    ? 'bg-school-primary-blue text-white'
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
                 title="4 Column Grid"
@@ -165,7 +165,7 @@ export default function CurriculaPage() {
                 onClick={() => handleViewModeChange('list')}
                 className={`p-2 rounded transition-colors ${
                   viewMode === 'list'
-                    ? 'bg-school-primary-purple text-white'
+                    ? 'bg-school-primary-blue text-white'
                     : 'text-gray-600 hover:bg-gray-100'
                 }`}
                 title="List View"
@@ -176,7 +176,7 @@ export default function CurriculaPage() {
 
             <Button
               onClick={() => router.push('/school/academics/curricula/create')}
-              className="bg-school-primary-purple hover:bg-school-primary-purple/90"
+              className="bg-school-primary-blue hover:bg-school-primary-blue/90"
             >
               <Plus className="w-4 h-4 mr-2" />
               Add Curriculum
@@ -199,7 +199,7 @@ export default function CurriculaPage() {
             </p>
             <Button
               onClick={() => router.push('/school/academics/curricula/create')}
-              className="bg-school-primary-purple hover:bg-school-primary-purple/90"
+              className="bg-school-primary-blue hover:bg-school-primary-blue/90"
             >
               <Plus className="w-4 h-4 mr-2" />
               Create Your First Curriculum
@@ -259,7 +259,7 @@ export default function CurriculaPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => router.push(`/school/academics/curricula/${curriculum.id}`)}
-                        className="text-school-primary-purple border-school-primary-purple/20 hover:bg-school-primary-purple/5"
+                        className="text-school-primary-blue border-school-primary-blue/20 hover:bg-school-primary-blue/5"
                       >
                         <Eye className="w-4 h-4 mr-1.5" />
                         View
@@ -366,7 +366,7 @@ export default function CurriculaPage() {
                         variant="outline"
                         size="sm"
                         onClick={() => router.push(`/school/academics/curricula/${curriculum.id}`)}
-                        className="flex-1 text-school-primary-purple border-school-primary-purple/20 hover:bg-school-primary-purple/5"
+                        className="flex-1 text-school-primary-navy border-school-primary-blue/20 hover:bg-school-primary-purple"
                       >
                         <Eye className="w-4 h-4 mr-1.5" />
                         View

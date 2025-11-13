@@ -1216,10 +1216,10 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowAllocateModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
             {/* Header */}
             <div
-              className="px-5 py-4 flex items-center justify-between"
+              className="px-5 py-4 flex items-center justify-between flex-shrink-0"
               style={{ backgroundColor: '#D0E76A' }}
             >
               <h2 className="text-lg font-semibold text-gray-900">Allocate Classroom</h2>
@@ -1233,7 +1233,7 @@ export default function ClassroomDetailPage() {
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-6 space-y-6" style={{ minHeight: '300px' }}>
               {/* Classroom Select */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1300,10 +1300,10 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowCrossBranchModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
             {/* Header */}
             <div
-              className="px-5 py-4 flex items-center justify-between"
+              className="px-5 py-4 flex items-center justify-between flex-shrink-0"
               style={{ backgroundColor: '#D0E76A' }}
             >
               <h2 className="text-lg font-semibold text-gray-900">Cross-Branch Assign</h2>
@@ -1317,7 +1317,7 @@ export default function ClassroomDetailPage() {
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6">
+            <div className="flex-1 overflow-y-auto p-6" style={{ minHeight: '300px' }}>
               {/* Classroom Select */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -1370,10 +1370,10 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowSubjectsModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
             {/* Header */}
             <div
-              className="px-5 py-4 flex items-center justify-between"
+              className="px-5 py-4 flex items-center justify-between flex-shrink-0"
               style={{ backgroundColor: '#D0E76A' }}
             >
               <h2 className="text-lg font-semibold text-gray-900">Subjects</h2>
@@ -1387,7 +1387,7 @@ export default function ClassroomDetailPage() {
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 space-y-4" style={{ minHeight: '350px' }}>
               {/* Action Selector */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">

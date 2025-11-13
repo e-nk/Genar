@@ -10,6 +10,7 @@ from .models import (
     GradingPreset, GradingPresetSubject, AssessmentType,
     SubjectGrading, Term, Stream
 )
+from apps.students.models import Student, StudentSubject
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
@@ -1998,4 +1999,262 @@ class StreamDetailView(APIView):
         except Stream.DoesNotExist:
             return Response({
                 'error': 'Stream not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== CLASSROOM BATCH ACTIONS =====
+
+class ClassroomRemoveStudentsView(APIView):
+    """Remove students from a classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Remove multiple students from classroom."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can remove students'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+
+            student_ids = request.data.get('student_ids', [])
+
+            if not student_ids:
+                return Response({
+                    'error': 'No students selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Remove students from classroom
+            students = Student.objects.filter(
+                id__in=student_ids,
+                current_classroom=classroom
+            )
+
+            count = students.count()
+            students.update(current_classroom=None)
+
+            logger.info(f"Removed {count} students from classroom {classroom.name}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully removed {count} student(s) from classroom'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomAllocateStudentsView(APIView):
+    """Allocate students to another classroom (for promotion)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Allocate students to this classroom."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can allocate students'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+
+            student_ids = request.data.get('student_ids', [])
+
+            if not student_ids:
+                return Response({
+                    'error': 'No students selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Allocate students to new classroom
+            students = Student.objects.filter(
+                id__in=student_ids,
+                branch=request.active_branch
+            )
+
+            count = students.count()
+            students.update(current_classroom=classroom)
+
+            logger.info(f"Allocated {count} students to classroom {classroom.name}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully allocated {count} student(s) to classroom'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomCrossBranchAssignView(APIView):
+    """Assign students to classroom across branches."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Assign students to this classroom from another branch."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can assign students across branches'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            # Note: We don't filter by branch here since it's cross-branch
+            classroom = Class.objects.get(id=classroom_id)
+
+            student_ids = request.data.get('student_ids', [])
+
+            if not student_ids:
+                return Response({
+                    'error': 'No students selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get students from the current branch
+            students = Student.objects.filter(
+                id__in=student_ids,
+                branch=request.active_branch
+            )
+
+            count = students.count()
+
+            # Assign to new classroom (which may be in a different branch)
+            students.update(
+                current_classroom=classroom,
+                branch=classroom.branch
+            )
+
+            logger.info(f"Assigned {count} students across branch to classroom {classroom.name}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully assigned {count} student(s) across branch'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomAddSubjectsView(APIView):
+    """Add subjects to students in a classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Add subjects to multiple students."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can manage student subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+
+            student_ids = request.data.get('student_ids', [])
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not student_ids:
+                return Response({
+                    'error': 'No students selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Validate students
+            students = Student.objects.filter(
+                id__in=student_ids,
+                current_classroom=classroom
+            )
+
+            # Validate subjects belong to classroom's curriculum
+            subjects = Subject.objects.filter(
+                id__in=subject_ids,
+                curriculum=classroom.curriculum
+            )
+
+            # Add subjects to students
+            created_count = 0
+            for student in students:
+                for subject in subjects:
+                    _, created = StudentSubject.objects.get_or_create(
+                        student=student,
+                        subject=subject
+                    )
+                    if created:
+                        created_count += 1
+
+            logger.info(f"Added {created_count} subject assignments for {students.count()} students")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully added subjects to {students.count()} student(s)'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomRemoveSubjectsView(APIView):
+    """Remove subjects from students in a classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Remove subjects from multiple students."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can manage student subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+
+            student_ids = request.data.get('student_ids', [])
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not student_ids:
+                return Response({
+                    'error': 'No students selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Remove subject assignments
+            deleted_count, _ = StudentSubject.objects.filter(
+                student_id__in=student_ids,
+                subject_id__in=subject_ids
+            ).delete()
+
+            logger.info(f"Removed {deleted_count} subject assignments")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully removed subjects from students'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
             }, status=status.HTTP_404_NOT_FOUND)

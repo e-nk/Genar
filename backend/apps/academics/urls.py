@@ -68,6 +68,14 @@ urlpatterns = [
 		path('classrooms/', views.ClassroomListView.as_view(), name='classroom-list'),
 		path('classrooms/create/', views.ClassroomCreateView.as_view(), name='classroom-create'),
 		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
+
+		# Classroom Batch Actions
+		path('classrooms/<int:classroom_id>/remove-students/', views.ClassroomRemoveStudentsView.as_view(), name='classroom-remove-students'),
+		path('classrooms/<int:classroom_id>/allocate-students/', views.ClassroomAllocateStudentsView.as_view(), name='classroom-allocate-students'),
+		path('classrooms/<int:classroom_id>/assign-cross-branch/', views.ClassroomCrossBranchAssignView.as_view(), name='classroom-cross-branch-assign'),
+		path('classrooms/<int:classroom_id>/add-subjects/', views.ClassroomAddSubjectsView.as_view(), name='classroom-add-subjects'),
+		path('classrooms/<int:classroom_id>/remove-subjects/', views.ClassroomRemoveSubjectsView.as_view(), name='classroom-remove-subjects'),
+
 		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
     path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),
 ]

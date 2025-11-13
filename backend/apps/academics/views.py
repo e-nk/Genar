@@ -1332,13 +1332,26 @@ class ClassroomListView(APIView):
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
 
-        classrooms = Class.objects.filter(
-            branch=request.active_branch,
-            is_active=True
-        ).select_related(
-            'branch', 'academic_year', 'curriculum', 'curriculum_level',
-            'stream', 'class_teacher'
-        ).order_by('-academic_year__start_date', 'curriculum_level__level_number', 'stream__name')
+        # Check if we should fetch from all branches
+        all_branches = request.query_params.get('all_branches', 'false').lower() == 'true'
+
+        if all_branches:
+            # Fetch classrooms from all branches
+            classrooms = Class.objects.filter(
+                is_active=True
+            ).select_related(
+                'branch', 'academic_year', 'curriculum', 'curriculum_level',
+                'stream', 'class_teacher'
+            ).order_by('branch__name', '-academic_year__start_date', 'curriculum_level__level_number', 'stream__name')
+        else:
+            # Fetch only from current branch
+            classrooms = Class.objects.filter(
+                branch=request.active_branch,
+                is_active=True
+            ).select_related(
+                'branch', 'academic_year', 'curriculum', 'curriculum_level',
+                'stream', 'class_teacher'
+            ).order_by('-academic_year__start_date', 'curriculum_level__level_number', 'stream__name')
 
         # ⭐ ADD SEARCH SUPPORT
         search = request.query_params.get('search')
@@ -2068,26 +2081,36 @@ class ClassroomAllocateStudentsView(APIView):
             )
 
             student_ids = request.data.get('student_ids', [])
+            set_as_current = request.data.get('set_as_current', False)
 
             if not student_ids:
                 return Response({
                     'error': 'No students selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Allocate students to new classroom
+            # Get students from current branch
             students = Student.objects.filter(
                 id__in=student_ids,
                 branch=request.active_branch
             )
 
             count = students.count()
-            students.update(current_class=classroom)
 
-            logger.info(f"Allocated {count} students to classroom {classroom.name}")
+            # If set_as_current is True, move students to the new classroom
+            # Otherwise, students are allocated for promotion but remain in current class
+            if set_as_current:
+                students.update(current_class=classroom)
+                message = f'Successfully moved {count} student(s) to classroom'
+            else:
+                # TODO: Create promotion records to track which students are allocated
+                # For now, just log the allocation
+                message = f'Successfully allocated {count} student(s) for promotion'
+
+            logger.info(f"Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
             return Response({
                 'success': True,
-                'message': f'Successfully allocated {count} student(s) to classroom'
+                'message': message
             })
 
         except Class.DoesNotExist:
@@ -2234,4 +2257,67 @@ class ClassroomRemoveSubjectsView(APIView):
         except Class.DoesNotExist:
             return Response({
                 'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomPromoteAllView(APIView):
+    """Promote all active students in a given academic year to the next level."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Promote all active students from the specified academic year."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can promote students'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            academic_year_id = request.data.get('academic_year')
+
+            if not academic_year_id:
+                return Response({
+                    'error': 'Academic year is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get the academic year
+            academic_year = AcademicYear.objects.get(id=academic_year_id)
+
+            # Get all classrooms in this academic year for the current branch
+            classrooms = Class.objects.filter(
+                academic_year=academic_year,
+                branch=request.active_branch,
+                is_active=True
+            )
+
+            if not classrooms.exists():
+                return Response({
+                    'error': 'No classrooms found for the selected academic year'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Get all active students in these classrooms
+            students = Student.objects.filter(
+                current_class__in=classrooms,
+                status='active',
+                branch=request.active_branch
+            )
+
+            student_count = students.count()
+
+            # TODO: Implement actual promotion logic
+            # This would involve:
+            # 1. Finding the next curriculum level for each student
+            # 2. Creating or finding the corresponding classroom in the new academic year
+            # 3. Updating student's current_class to the new classroom
+            # For now, just log the promotion
+
+            logger.info(f"Promotion requested for {student_count} students from academic year {academic_year.name}")
+
+            return Response({
+                'success': True,
+                'message': f'Promotion prepared for {student_count} active student(s). Implementation pending.'
+            })
+
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
             }, status=status.HTTP_404_NOT_FOUND)

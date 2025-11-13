@@ -2,18 +2,28 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { 
-  ArrowLeft, 
-  Users, 
-  BookOpen, 
-  User, 
+import {
+  ArrowLeft,
+  Users,
+  User,
   Edit,
   Building,
   Hash,
   Search,
-  Filter,
   Eye,
   UserCircle,
+  MessageSquare,
+  ChevronDown,
+  Download,
+  Trash2,
+  UserPlus,
+  X,
+  Check,
+  Zap,
+  BookOpen,
+  UserMinus,
+  GitBranch,
+  ThumbsUp,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -25,12 +35,19 @@ interface Classroom {
   name: string;
   code: string;
   branch_name: string;
+  academic_year: number;
+  academic_year_name: string;
   curriculum_name: string;
+  curriculum_code: string;
   level_name: string;
+  stream_name: string;
+  stream_abbreviation: string;
   teacher_name: string | null;
-  capacity: number;
-  student_count: number;
+  active_students_count: number;
+  total_students_count: number;
   is_active: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 interface Student {
@@ -42,6 +59,41 @@ interface Student {
   profile_picture: string | null;
   account_balance: number;
   mode_of_learning: string;
+  country: string;
+  religion: string;
+  date_of_birth: string;
+  unique_personal_identification: string;
+}
+
+interface StudentWithContacts extends Student {
+  parent1_name?: string;
+  parent1_phone?: string;
+  parent1_email?: string;
+  parent2_name?: string;
+  parent2_phone?: string;
+  parent2_email?: string;
+}
+
+interface AcademicYear {
+  id: number;
+  name: string;
+  curriculum: number;
+  curriculum_name: string;
+  curriculum_code: string;
+  is_active: boolean;
+}
+
+interface CurriculumLevel {
+  id: number;
+  name: string;
+  abbreviation: string;
+  level_number: number;
+}
+
+interface Stream {
+  id: number;
+  name: string;
+  abbreviation: string;
 }
 
 export default function ClassroomDetailPage() {
@@ -54,14 +106,41 @@ export default function ClassroomDetailPage() {
   const [loading, setLoading] = useState(true);
   const [studentsLoading, setStudentsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [genderFilter, setGenderFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
-  const [showFilters, setShowFilters] = useState(false);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [showBatchActionsMenu, setShowBatchActionsMenu] = useState(false);
+  const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
+
+  // Update modal state
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
+  const [levels, setLevels] = useState<CurriculumLevel[]>([]);
+  const [streams, setStreams] = useState<Stream[]>([]);
+  const [selectedYear, setSelectedYear] = useState<number | null>(null);
+  const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
+  const [selectedStream, setSelectedStream] = useState<number | null>(null);
+  const [updating, setUpdating] = useState(false);
 
   useEffect(() => {
     fetchClassroom();
     fetchStudents();
   }, [classroomId]);
+
+  // Pre-select level and stream when modal data is loaded
+  useEffect(() => {
+    if (showUpdateModal && classroom && levels.length > 0 && streams.length > 0) {
+      // Find and select the current level
+      const currentLevel = levels.find(l => l.name === classroom.level_name);
+      if (currentLevel) {
+        setSelectedLevel(currentLevel.id);
+      }
+
+      // Find and select the current stream
+      const currentStream = streams.find(s => s.name === classroom.stream_name);
+      if (currentStream) {
+        setSelectedStream(currentStream.id);
+      }
+    }
+  }, [showUpdateModal, classroom, levels, streams]);
 
   const fetchClassroom = async () => {
     try {
@@ -79,9 +158,7 @@ export default function ClassroomDetailPage() {
     try {
       const params = new URLSearchParams();
       params.append('classroom', classroomId);
-      if (genderFilter) params.append('gender', genderFilter);
-      if (statusFilter) params.append('status', statusFilter);
-      
+
       const data = await api.get<{ students: Student[]; count: number }>(
         `/api/school/students?${params.toString()}`
       );
@@ -93,11 +170,100 @@ export default function ClassroomDetailPage() {
     }
   };
 
-  useEffect(() => {
-    if (!loading) {
-      fetchStudents();
+  const fetchAcademicYears = async () => {
+    try {
+      const data = await api.get<{ academic_years: AcademicYear[] }>('/api/school/academics/academic-years/');
+      setAcademicYears(data.academic_years.filter(y => y.is_active));
+    } catch (error) {
+      toast.error('Failed to load academic years');
     }
-  }, [genderFilter, statusFilter]);
+  };
+
+  const fetchLevelsForCurriculum = async (curriculumId: number) => {
+    try {
+      const data = await api.get<{ levels: CurriculumLevel[] }>(`/api/school/academics/curricula/${curriculumId}/levels/`);
+      setLevels(data.levels);
+    } catch (error) {
+      toast.error('Failed to load curriculum levels');
+    }
+  };
+
+  const fetchStreams = async () => {
+    try {
+      const data = await api.get<{ streams: Stream[] }>('/api/school/academics/streams/');
+      setStreams(data.streams);
+    } catch (error) {
+      toast.error('Failed to load streams');
+    }
+  };
+
+  const handleUpdateClick = async () => {
+    setShowActionsMenu(false);
+
+    // Fetch all necessary data
+    await Promise.all([fetchAcademicYears(), fetchStreams()]);
+
+    // Wait a bit for academicYears to be set before we proceed
+    setTimeout(async () => {
+      if (classroom) {
+        setSelectedYear(classroom.academic_year);
+
+        // Fetch the curriculum from academicYears
+        const year = academicYears.find(y => y.id === classroom.academic_year);
+        if (year && year.curriculum) {
+          await fetchLevelsForCurriculum(year.curriculum);
+          // After levels are loaded, we need to find and set the selected level
+          // This will be done after the modal opens
+        }
+      }
+      setShowUpdateModal(true);
+    }, 100);
+  };
+
+  const handleYearChange = async (yearId: number) => {
+    setSelectedYear(yearId);
+    setSelectedLevel(null);
+    setLevels([]);
+
+    const year = academicYears.find(y => y.id === yearId);
+    if (year && year.curriculum) {
+      await fetchLevelsForCurriculum(year.curriculum);
+    }
+  };
+
+  const handleUpdateClassroom = async () => {
+    if (!selectedYear || !selectedLevel || !selectedStream) {
+      toast.error('Please select academic year, level, and stream');
+      return;
+    }
+
+    setUpdating(true);
+
+    try {
+      const response = await api.patch(`/api/school/academics/classrooms/${classroomId}/`, {
+        academic_year: selectedYear,
+        curriculum_level: selectedLevel,
+        stream: selectedStream
+      });
+
+      toast.success('Classroom updated successfully');
+      closeUpdateModal();
+      fetchClassroom(); // Refresh classroom data
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || 'Failed to update classroom';
+      toast.error(errorMessage);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const closeUpdateModal = () => {
+    setShowUpdateModal(false);
+    setSelectedYear(null);
+    setSelectedLevel(null);
+    setSelectedStream(null);
+    setLevels([]);
+  };
 
   const filteredStudents = students.filter(student => {
     if (!searchQuery) return true;
@@ -119,17 +285,180 @@ export default function ClassroomDetailPage() {
     return colors[status] || 'bg-gray-100 text-gray-700';
   };
 
-  const clearFilters = () => {
-    setGenderFilter('');
-    setStatusFilter('');
-    setSearchQuery('');
+  const handleSmsClick = () => {
+    toast.info('SMS feature coming soon!');
+  };
+
+  const convertToCSV = (data: string[][]): string => {
+    return data.map(row =>
+      row.map(cell => {
+        // Escape quotes and wrap in quotes if contains comma, newline, or quote
+        const cellStr = String(cell || '');
+        if (cellStr.includes(',') || cellStr.includes('\n') || cellStr.includes('"')) {
+          return `"${cellStr.replace(/"/g, '""')}"`;
+        }
+        return cellStr;
+      }).join(',')
+    ).join('\n');
+  };
+
+  const downloadCSV = (csvContent: string, filename: string) => {
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', filename);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleDownloadStudents = async () => {
+    setShowActionsMenu(false);
+
+    try {
+      // Use the students we already have loaded
+      if (students.length === 0) {
+        toast.error('No students to download');
+        return;
+      }
+
+      const headers = [
+        'Admission Number',
+        'Name',
+        'Gender',
+        'Mode of Learning',
+        'Country',
+        'Religion',
+        'Date of Birth',
+        'Unique Personal Identification',
+        'Status',
+        'Classroom'
+      ];
+
+      const rows = students.map(student => [
+        student.admission_number,
+        student.full_name,
+        student.gender,
+        student.mode_of_learning,
+        student.country || '',
+        student.religion || '',
+        student.date_of_birth || '',
+        student.unique_personal_identification || '',
+        student.status,
+        classroom?.name || ''
+      ]);
+
+      const csvData = [headers, ...rows];
+      const csvContent = convertToCSV(csvData);
+      const filename = `${classroom?.name || 'classroom'}_students_${new Date().toISOString().split('T')[0]}.csv`;
+
+      downloadCSV(csvContent, filename);
+      toast.success(`Downloaded ${students.length} student${students.length !== 1 ? 's' : ''}`);
+    } catch (error) {
+      toast.error('Failed to download students');
+    }
+  };
+
+  const handleDownloadStudentsWithContacts = async () => {
+    setShowActionsMenu(false);
+    toast.info('Download students in the classroom with parents\' contacts');
+
+    try {
+      // Fetch students with parent contacts
+      const params = new URLSearchParams();
+      params.append('classroom', classroomId);
+      params.append('include_parents', 'true');
+
+      const data = await api.get<{ students: StudentWithContacts[]; count: number }>(
+        `/api/school/students?${params.toString()}`
+      );
+
+      if (data.students.length === 0) {
+        toast.error('No students to download');
+        return;
+      }
+
+      const headers = [
+        'Admission Number',
+        'Name',
+        'Gender',
+        'Mode of Learning',
+        'Country',
+        'Religion',
+        'Date of Birth',
+        'Unique Personal Identification',
+        'Classroom',
+        'Status',
+        'Parent1 Name',
+        'Parent1 Phone',
+        'Parent1 Email',
+        'Parent2 Name',
+        'Parent2 Phone',
+        'Parent2 Email'
+      ];
+
+      const rows = data.students.map(student => [
+        student.admission_number,
+        student.full_name,
+        student.gender,
+        student.mode_of_learning,
+        student.country || '',
+        student.religion || '',
+        student.date_of_birth || '',
+        student.unique_personal_identification || '',
+        classroom?.name || '',
+        student.status,
+        student.parent1_name || '',
+        student.parent1_phone || '',
+        student.parent1_email || '',
+        student.parent2_name || '',
+        student.parent2_phone || '',
+        student.parent2_email || ''
+      ]);
+
+      const csvData = [headers, ...rows];
+      const csvContent = convertToCSV(csvData);
+      const filename = `${classroom?.name || 'classroom'}_students_with_contacts_${new Date().toISOString().split('T')[0]}.csv`;
+
+      downloadCSV(csvContent, filename);
+      toast.success(`Downloaded ${data.students.length} student${data.students.length !== 1 ? 's' : ''} with parent contacts`);
+    } catch (error) {
+      toast.error('Failed to download students with contacts');
+    }
+  };
+
+  const handleDelete = () => {
+    toast.info('Delete classroom feature coming soon!');
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedStudents.length === filteredStudents.length) {
+      setSelectedStudents([]);
+    } else {
+      setSelectedStudents(filteredStudents.map(s => s.id));
+    }
+  };
+
+  const toggleSelectStudent = (studentId: number) => {
+    setSelectedStudents(prev =>
+      prev.includes(studentId)
+        ? prev.filter(id => id !== studentId)
+        : [...prev, studentId]
+    );
+  };
+
+  const handleBatchAction = (action: string) => {
+    setShowBatchActionsMenu(false);
+    toast.info(`${action} feature coming soon!`);
   };
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading classroom...</p>
         </div>
       </div>
@@ -145,12 +474,12 @@ export default function ClassroomDetailPage() {
     );
   }
 
-  const capacityPercentage = Math.min((classroom.student_count / classroom.capacity) * 100, 100);
   const maleCount = students.filter(s => s.gender === 'male').length;
   const femaleCount = students.filter(s => s.gender === 'female').length;
+  const allSelected = selectedStudents.length === filteredStudents.length && filteredStudents.length > 0;
 
   return (
-    <div className="space-y-6 max-w-[1600px]">
+    <div className="space-y-6 max-w-[1800px]">
       {/* Back Button */}
       <Button
         variant="ghost"
@@ -161,319 +490,489 @@ export default function ClassroomDetailPage() {
         Back to Classrooms
       </Button>
 
-      {/* Header - Compact Lime Green */}
-      <div 
-        className="rounded-lg border overflow-hidden"
-        style={{ borderColor: '#bcd654' }}
-      >
-        <div 
-          className="p-5"
-          style={{ backgroundColor: '#D0E76A' }}
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 flex-1">
-              <div 
-                className="p-3 rounded-lg"
-                style={{ backgroundColor: '#bcd654' }}
-              >
-                <Users className="w-7 h-7 text-gray-800" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">{classroom.name}</h1>
-                <div className="flex items-center gap-3 text-sm text-gray-700 mt-1">
-                  <span className="flex items-center gap-1">
-                    <Hash className="w-3.5 h-3.5" />
-                    {classroom.code}
-                  </span>
-                  <span>•</span>
-                  <span>{classroom.curriculum_name}</span>
-                  <span>•</span>
-                  <span>{classroom.level_name}</span>
-                </div>
-              </div>
+      {/* Header */}
+      <div className="bg-white rounded-lg border border-gray-200 p-5">
+        <div className="flex items-center justify-between gap-6">
+          {/* Left side - Classroom info */}
+          <div className="flex items-center gap-4">
+            <div className="p-3 rounded-lg" style={{ backgroundColor: '#D0E76A' }}>
+              <Users className="w-7 h-7 text-gray-800" />
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => router.push(`/school/academics/classrooms/${classroomId}/edit`)}
-              className="bg-white hover:bg-gray-50"
-            >
-              <Edit className="w-4 h-4 mr-2" />
-              Edit
-            </Button>
-          </div>
-        </div>
-
-        {/* Stats Bar */}
-        <div className="grid grid-cols-4 bg-white border-t" style={{ borderColor: '#bcd654' }}>
-          <div className="p-4 text-center border-r border-gray-200">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <Users className="w-4 h-4 text-gray-600" />
-              <p className="text-xs font-medium text-gray-600">Total Students</p>
-            </div>
-            <p className="text-2xl font-bold text-gray-900">{classroom.student_count}</p>
-          </div>
-          <div className="p-4 text-center border-r border-gray-200">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <User className="w-4 h-4 text-blue-600" />
-              <p className="text-xs font-medium text-gray-600">Male</p>
-            </div>
-            <p className="text-2xl font-bold text-blue-600">{maleCount}</p>
-          </div>
-          <div className="p-4 text-center border-r border-gray-200">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <User className="w-4 h-4 text-pink-600" />
-              <p className="text-xs font-medium text-gray-600">Female</p>
-            </div>
-            <p className="text-2xl font-bold text-pink-600">{femaleCount}</p>
-          </div>
-          <div className="p-4 text-center">
-            <div className="flex items-center justify-center gap-2 mb-1">
-              <BookOpen className="w-4 h-4 text-gray-600" />
-              <p className="text-xs font-medium text-gray-600">Capacity</p>
-            </div>
-            <p className="text-2xl font-bold text-gray-900">{classroom.capacity}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Quick Info Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Teacher */}
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-purple-100 rounded-lg">
-              <User className="w-5 h-5 text-purple-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs text-gray-600">Class Teacher</p>
-              <p className="text-sm font-medium text-gray-900 truncate">
-                {classroom.teacher_name || 'Not assigned'}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Capacity Usage */}
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="p-2 bg-blue-100 rounded-lg">
-              <Users className="w-5 h-5 text-blue-700" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs text-gray-600">Capacity Usage</p>
-              <p className="text-sm font-medium text-gray-900">
-                {Math.round(capacityPercentage)}%
-              </p>
-            </div>
-          </div>
-          <div className="w-full bg-gray-200 rounded-full h-2">
-            <div
-              className={`h-2 rounded-full transition-all ${
-                capacityPercentage >= 90
-                  ? 'bg-red-600'
-                  : capacityPercentage >= 70
-                  ? 'bg-yellow-500'
-                  : 'bg-green-600'
-              }`}
-              style={{ width: `${capacityPercentage}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Branch */}
-        <div className="bg-white rounded-lg border border-gray-200 p-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-green-100 rounded-lg">
-              <Building className="w-5 h-5 text-green-700" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-xs text-gray-600">Branch</p>
-              <p className="text-sm font-medium text-gray-900 truncate">
-                {classroom.branch_name}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Students Section */}
-      <div className="bg-white rounded-lg border border-gray-200">
-        {/* Header */}
-        <div 
-          className="p-5 border-b"
-          style={{ borderColor: '#bcd654' }}
-        >
-          <div className="flex items-center justify-between gap-4 mb-4">
             <div>
-              <h2 className="text-lg font-semibold text-gray-900">Students</h2>
-              <p className="text-sm text-gray-600 mt-0.5">
-                {filteredStudents.length} student{filteredStudents.length !== 1 ? 's' : ''} in this classroom
+              <h1 className="text-xl font-bold text-gray-900">{classroom.name}</h1>
+              <p className="text-sm text-gray-600 mt-1">
+                {classroom.total_students_count} student{classroom.total_students_count !== 1 ? 's' : ''} • Active: {classroom.active_students_count}
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowFilters(!showFilters)}
-            >
-              <Filter className="w-4 h-4 mr-2" />
-              Filters
-            </Button>
           </div>
 
-          {/* Search & Filters */}
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by name or admission number..."
-                className="pl-10"
-              />
+          {/* Middle - Stats */}
+          <div className="flex items-center gap-6">
+            <div className="flex items-center gap-2">
+              <User className="w-4 h-4 text-blue-600" />
+              <div>
+                <p className="text-xs text-gray-600">Male</p>
+                <p className="text-lg font-bold text-blue-600">{maleCount}</p>
+              </div>
             </div>
+            <div className="flex items-center gap-2">
+              <User className="w-4 h-4 text-pink-600" />
+              <div>
+                <p className="text-xs text-gray-600">Female</p>
+                <p className="text-lg font-bold text-pink-600">{femaleCount}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Hash className="w-4 h-4 text-gray-600" />
+              <div>
+                <p className="text-xs text-gray-600">ID</p>
+                <p className="text-sm font-bold text-gray-900 font-mono">{classroom.code}</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Building className="w-4 h-4 text-gray-600" />
+              <div>
+                <p className="text-xs text-gray-600">Branch</p>
+                <p className="text-sm font-semibold text-gray-900">{classroom.branch_name}</p>
+              </div>
+            </div>
+          </div>
 
-            {showFilters && (
-              <div className="flex gap-3 items-end">
-                <div className="flex-1">
-                  <label className="text-xs font-medium text-gray-700 block mb-1">Gender</label>
-                  <select
-                    value={genderFilter}
-                    onChange={(e) => setGenderFilter(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-                  >
-                    <option value="">All</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div className="flex-1">
-                  <label className="text-xs font-medium text-gray-700 block mb-1">Status</label>
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-                  >
-                    <option value="">All</option>
-                    <option value="active">Active</option>
-                    <option value="inactive">Inactive</option>
-                    <option value="suspended">Suspended</option>
-                    <option value="transferred">Transferred</option>
-                    <option value="graduated">Graduated</option>
-                  </select>
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={clearFilters}
+          {/* Right side - Action buttons */}
+          <div className="flex items-center gap-2">
+            {/* Batch Actions - only show when students are selected */}
+            {selectedStudents.length > 0 && (
+              <div className="relative">
+                <button
+                  onClick={() => setShowBatchActionsMenu(!showBatchActionsMenu)}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors"
                 >
-                  Clear
-                </Button>
+                  <Zap className="w-4 h-4" />
+                  Batch Action ({selectedStudents.length})
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+
+                {showBatchActionsMenu && (
+                  <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                    <div className="p-2">
+                      <button
+                        onClick={() => handleBatchAction('Add/Remove Subjects')}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                      >
+                        <BookOpen className="w-4 h-4" />
+                        <span>Add/Remove Subjects</span>
+                      </button>
+                      <button
+                        onClick={() => handleBatchAction('Allocate Classroom')}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                      >
+                        <UserPlus className="w-4 h-4" />
+                        <span>Allocate Classroom</span>
+                      </button>
+                      <button
+                        onClick={() => handleBatchAction('Remove from Classroom')}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                      >
+                        <UserMinus className="w-4 h-4" />
+                        <span>Remove from Classroom</span>
+                      </button>
+                      <button
+                        onClick={() => handleBatchAction('Assign Across Branch')}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                      >
+                        <GitBranch className="w-4 h-4" />
+                        <span>Assign Across Branch</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
+
+            {/* SMS Button */}
+            <button
+              onClick={handleSmsClick}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium hover:bg-gray-200 transition-colors"
+            >
+              <MessageSquare className="w-4 h-4" />
+              SMS
+            </button>
+
+            {/* Actions Dropdown */}
+            <div className="relative">
+              <button
+                onClick={() => setShowActionsMenu(!showActionsMenu)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                Actions
+                <ChevronDown className="w-4 h-4" />
+              </button>
+
+              {showActionsMenu && (
+                <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                  <div className="p-2">
+                    <button
+                      onClick={handleDownloadStudents}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Download Students</span>
+                    </button>
+                    <button
+                      onClick={handleDownloadStudentsWithContacts}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Download with Contacts</span>
+                    </button>
+                    <button
+                      onClick={handleUpdateClick}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                    >
+                      <Edit className="w-4 h-4" />
+                      <span>Update</span>
+                    </button>
+                    <button
+                      onClick={handleDelete}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-red-600 hover:bg-red-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left side - Students List */}
+        <div className="lg:col-span-2">
+          <div className="bg-white rounded-lg border border-gray-200">
+            {/* Search */}
+            <div className="p-5 border-b border-gray-200">
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search students by name or admission number..."
+                  className="pl-10"
+                />
+              </div>
+            </div>
+
+            {/* Students Table */}
+            <div className="overflow-x-auto">
+              {studentsLoading ? (
+                <div className="text-center py-12">
+                  <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                  <p className="text-gray-600 text-sm">Loading students...</p>
+                </div>
+              ) : filteredStudents.length === 0 ? (
+                <div className="text-center py-12">
+                  <UserCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-600 mb-2">
+                    {searchQuery ? 'No students match your search' : 'No students in this classroom yet'}
+                  </p>
+                </div>
+              ) : (
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                      <th className="px-4 py-3 text-left">
+                        <input
+                          type="checkbox"
+                          checked={allSelected}
+                          onChange={toggleSelectAll}
+                          className="w-4 h-4 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                        />
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Name
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Adm. #
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Gender
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Mode
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Status
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredStudents.map((student) => (
+                      <tr key={student.id} className="hover:bg-gray-50 transition-colors">
+                        <td className="px-4 py-3">
+                          <input
+                            type="checkbox"
+                            checked={selectedStudents.includes(student.id)}
+                            onChange={() => toggleSelectStudent(student.id)}
+                            className="w-4 h-4 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                          />
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
+                              {student.profile_picture ? (
+                                <img
+                                  src={student.profile_picture}
+                                  alt={student.full_name}
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <User className="w-5 h-5 text-gray-500" />
+                              )}
+                            </div>
+                            <p className="text-sm font-medium text-gray-900">{student.full_name}</p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900 font-mono">{student.admission_number}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900 capitalize">{student.gender}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900 capitalize">{student.mode_of_learning}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className={`px-2 py-1 text-xs font-medium rounded ${getStatusColor(student.status)}`}>
+                            {student.status.charAt(0).toUpperCase() + student.status.slice(1)}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => router.push(`/school/students/${student.id}`)}
+                            className="inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                            style={{ color: '#1E293B' }}
+                          >
+                            <Eye className="w-4 h-4" />
+                            View
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Students List */}
-        <div className="p-5">
-          {studentsLoading ? (
-            <div className="text-center py-12">
-              <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-              <p className="text-gray-600 text-sm">Loading students...</p>
+        {/* Right side - Teacher & Activity */}
+        <div className="space-y-6">
+          {/* Assigned Teachers/Staff */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Assigned Teachers / Staff</h3>
+            {classroom.teacher_name ? (
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center">
+                  <User className="w-6 h-6 text-gray-500" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium text-gray-900">{classroom.teacher_name}</p>
+                  <p className="text-xs text-gray-600">Class Teacher</p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-gray-600">No teacher assigned</p>
+            )}
+          </div>
+
+          {/* Activity */}
+          <div className="bg-white rounded-lg border border-gray-200 p-5">
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Activity</h3>
+            <div className="space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+                  <ThumbsUp className="w-4 h-4 text-gray-800" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-gray-500 mb-0.5">Created</p>
+                  <p className="text-sm text-gray-900 leading-tight">
+                    {new Date(classroom.created_at).toLocaleDateString()}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {new Date(classroom.created_at).toLocaleTimeString()}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#E0F2FE' }}>
+                  <Edit className="w-4 h-4" style={{ color: '#1E293B' }} />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-gray-500 mb-0.5">Updated</p>
+                  <p className="text-sm text-gray-900 leading-tight">
+                    {new Date(classroom.updated_at).toLocaleDateString()}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    {new Date(classroom.updated_at).toLocaleTimeString()}
+                  </p>
+                </div>
+              </div>
             </div>
-          ) : filteredStudents.length === 0 ? (
-            <div className="text-center py-12">
-              <UserCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-600 mb-2">
-                {searchQuery || genderFilter || statusFilter
-                  ? 'No students match your filters'
-                  : 'No students in this classroom yet'}
-              </p>
-              {(searchQuery || genderFilter || statusFilter) && (
-                <Button variant="outline" size="sm" onClick={clearFilters} className="mt-2">
-                  Clear Filters
-                </Button>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Student
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Admission No.
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Gender
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Status
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Mode
-                    </th>
-                    <th className="text-right px-4 py-3 text-xs font-semibold text-gray-700 uppercase">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {filteredStudents.map((student) => (
-                    <tr key={student.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden flex-shrink-0">
-                            {student.profile_picture ? (
-                              <img
-                                src={student.profile_picture}
-                                alt={student.full_name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User className="w-5 h-5 text-gray-500" />
-                            )}
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">{student.full_name}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900 font-mono">{student.admission_number}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900 capitalize">{student.gender}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2 py-1 text-xs font-medium rounded ${getStatusColor(student.status)}`}>
-                          {student.status.charAt(0).toUpperCase() + student.status.slice(1)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900 capitalize">{student.mode_of_learning}</p>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        <button
-                          onClick={() => router.push(`/school/students/${student.id}`)}
-                          className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors inline-flex items-center gap-1 text-sm"
-                          title="View Student"
-                        >
-                          <Eye className="w-4 h-4" />
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          </div>
         </div>
       </div>
+
+      {/* Update Classroom Modal */}
+      {showUpdateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={closeUpdateModal}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">Update Classroom</h2>
+              <button
+                type="button"
+                onClick={closeUpdateModal}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Academic Year */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Academic Year <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={selectedYear || ''}
+                  onChange={(e) => handleYearChange(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                >
+                  <option value="">Select academic year</option>
+                  {academicYears.map(year => (
+                    <option key={year.id} value={year.id}>
+                      {year.name} {year.curriculum_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Curriculum Levels */}
+              {levels.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                    Curriculum Level <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    {levels.map(level => {
+                      const isSelected = selectedLevel === level.id;
+                      return (
+                        <button
+                          key={level.id}
+                          type="button"
+                          onClick={() => setSelectedLevel(level.id)}
+                          className={`relative px-4 py-3 rounded-lg border-2 text-left transition-all ${
+                            isSelected
+                              ? 'border-green-500 bg-green-50'
+                              : 'border-gray-200 bg-white hover:border-gray-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className={`font-medium ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
+                              {level.name}
+                            </span>
+                            {isSelected && (
+                              <div className="flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D0E76A' }}>
+                                <Check className="w-3 h-3 text-gray-900" />
+                              </div>
+                            )}
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">{level.abbreviation}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Streams */}
+              {streams.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                    Stream <span className="text-red-500">*</span>
+                  </label>
+                  <div className="grid grid-cols-4 gap-3">
+                    {streams.map(stream => {
+                      const isSelected = selectedStream === stream.id;
+                      return (
+                        <button
+                          key={stream.id}
+                          type="button"
+                          onClick={() => setSelectedStream(stream.id)}
+                          className={`relative px-4 py-3 rounded-lg border-2 text-center transition-all ${
+                            isSelected
+                              ? 'border-green-500 bg-green-50'
+                              : 'border-gray-200 bg-white hover:border-gray-300'
+                          }`}
+                        >
+                          <div className="flex flex-col items-center gap-1">
+                            <span className={`font-semibold text-lg ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
+                              {stream.name}
+                            </span>
+                            {isSelected && (
+                              <div className="w-4 h-4 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D0E76A' }}>
+                                <Check className="w-2.5 h-2.5 text-gray-900" />
+                              </div>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={closeUpdateModal}
+                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={updating}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateClassroom}
+                disabled={updating || !selectedYear || !selectedLevel || !selectedStream}
+                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {updating ? 'Updating...' : 'Update Classroom'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

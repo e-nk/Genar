@@ -5,44 +5,69 @@ from django.utils import timezone
 
 class AcademicYear(models.Model):
     """
-    Academic Year (e.g., 2024/2025).
+    Academic Year (e.g., 2025).
     Branch-aware for multi-branch schools.
+    Linked to a specific curriculum.
     """
     branch = models.ForeignKey(
         'branches.Branch',
         on_delete=models.PROTECT,
         related_name='academic_years'
     )
-    
+    curriculum = models.ForeignKey(
+        'Curriculum',
+        on_delete=models.PROTECT,
+        related_name='academic_years',
+        null=True,
+        blank=True,
+        help_text='Curriculum for this academic year'
+    )
+
     # Year Info
-    name = models.CharField(max_length=100, help_text='e.g., 2024/2025')
+    name = models.CharField(
+        max_length=100,
+        help_text='Auto-generated from start date (e.g., 2025)'
+    )
     start_date = models.DateField()
-    end_date = models.DateField()
-    
+    end_date = models.DateField(
+        help_text='Auto-calculated as start_date + 1 year - 1 day'
+    )
+
     # Status
     is_current = models.BooleanField(
         default=False,
         help_text='Is this the current active academic year?'
     )
     is_active = models.BooleanField(default=True)
-    
+
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         db_table = 'academic_years'
         ordering = ['-start_date']
-        unique_together = ['branch', 'name']
-    
+        unique_together = ['branch', 'curriculum', 'name']
+
     def __str__(self):
-        return f"{self.name}"
-    
+        return f"{self.name} - {self.curriculum.name}"
+
     def save(self, *args, **kwargs):
-        # If this is set as current, unset all others for this branch
+        # Auto-generate name from start_date year
+        if self.start_date:
+            self.name = str(self.start_date.year)
+
+        # Auto-calculate end_date (start_date + 1 year - 1 day)
+        if self.start_date:
+            from datetime import timedelta
+            # Add 1 year minus 1 day
+            self.end_date = self.start_date.replace(year=self.start_date.year + 1) - timedelta(days=1)
+
+        # If this is set as current, unset all others for this branch + curriculum
         if self.is_current:
             AcademicYear.objects.filter(
                 branch=self.branch,
+                curriculum=self.curriculum,
                 is_current=True
             ).exclude(pk=self.pk).update(is_current=False)
         super().save(*args, **kwargs)
@@ -51,24 +76,20 @@ class AcademicYear(models.Model):
 class Term(models.Model):
     """
     Academic Term/Session (e.g., Term 1, Semester 1).
-    Belongs to an Academic Year and a Curriculum.
+    Belongs to an Academic Year.
+    Name is auto-generated from curriculum session_name + term_number.
     """
     academic_year = models.ForeignKey(
         AcademicYear,
         on_delete=models.CASCADE,
         related_name='terms'
     )
-    curriculum = models.ForeignKey(
-        'Curriculum',
-        on_delete=models.CASCADE,
-        related_name='terms',
-        null=True,
-        blank=True,
-        help_text='Optional: Link term to specific curriculum'
-    )
-    
+
     # Term Info
-    name = models.CharField(max_length=100, help_text='e.g., Term 1, Semester 1')
+    name = models.CharField(
+        max_length=100,
+        help_text='Auto-generated (e.g., Term 1, Semester 1)'
+    )
     term_number = models.IntegerField(
         validators=[MinValueValidator(1), MaxValueValidator(3)],
         null=True,
@@ -77,27 +98,45 @@ class Term(models.Model):
     )
     start_date = models.DateField()
     end_date = models.DateField()
-    
+
     # Status
     is_current = models.BooleanField(
         default=False,
         help_text='Is this the current active term?'
     )
     is_active = models.BooleanField(default=True)
-    
+
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         db_table = 'terms'
         ordering = ['academic_year', 'term_number']
         unique_together = ['academic_year', 'term_number']
-    
+
     def __str__(self):
         return f"{self.academic_year.name} - {self.name}"
-    
+
+    @property
+    def abbreviation(self):
+        """Generate abbreviation (e.g., T1, S1, Tri1)."""
+        curriculum = self.academic_year.curriculum
+        session_map = {
+            'term': 'T',
+            'semester': 'S',
+            'trimester': 'Tri'
+        }
+        prefix = session_map.get(curriculum.session_name, 'T')
+        return f"{prefix}{self.term_number}"
+
     def save(self, *args, **kwargs):
+        # Auto-generate name from curriculum session_name + term_number
+        if self.academic_year and self.term_number:
+            curriculum = self.academic_year.curriculum
+            session_name = curriculum.session_name.capitalize()
+            self.name = f"{session_name} {self.term_number}"
+
         # If this is set as current, unset all others for this branch
         if self.is_current:
             Term.objects.filter(

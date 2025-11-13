@@ -1464,36 +1464,149 @@ class ClassroomDetailView(APIView):
         
 
 class TermListView(APIView):
-    """List all terms, optionally filtered by curriculum."""
+    """List all terms for an academic year."""
     permission_classes = [IsAuthenticated]
-    
-    def get(self, request):
-        """Get all terms for branch, optionally filtered by curriculum."""
-        branch = getattr(request, 'active_branch', None)
-        
-        if not branch:
+
+    def get(self, request, year_id):
+        """Get all terms for academic year."""
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=year_id,
+                branch=request.active_branch
+            )
+
+            terms = Term.objects.filter(
+                academic_year=academic_year,
+                is_active=True
+            ).order_by('term_number')
+
+            serializer = TermSerializer(terms, many=True)
+
             return Response({
-                'error': 'No active branch found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-        
-        # Get all terms for academic years in this branch
-        terms = Term.objects.filter(
-            academic_year__branch=branch,
-            is_active=True
-        ).select_related('academic_year', 'curriculum')
-        
-        # Filter by curriculum if provided
-        curriculum_id = request.query_params.get('curriculum')
-        if curriculum_id:
-            terms = terms.filter(curriculum_id=curriculum_id)
-        
-        serializer = TermSerializer(terms, many=True)
-        
-        return Response({
-            'terms': serializer.data,
-            'count': terms.count()
-        })
-    
+                'terms': serializer.data,
+                'count': terms.count()
+            })
+
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class TermCreateView(APIView):
+    """Create term/session for academic year."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, year_id):
+        """Create new term."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create terms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=year_id,
+                branch=request.active_branch
+            )
+
+            data = request.data.copy()
+            data['academic_year'] = academic_year.id
+
+            serializer = TermSerializer(data=data)
+
+            if serializer.is_valid():
+                term = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Term created successfully',
+                    'term': TermSerializer(term).data
+                }, status=status.HTTP_201_CREATED)
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class TermDetailView(APIView):
+    """Get, update, or delete a term."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, year_id, term_id):
+        """Get term details."""
+        try:
+            term = Term.objects.get(
+                id=term_id,
+                academic_year_id=year_id,
+                academic_year__branch=request.active_branch
+            )
+            serializer = TermSerializer(term)
+            return Response(serializer.data)
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, year_id, term_id):
+        """Update term."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update terms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            term = Term.objects.get(
+                id=term_id,
+                academic_year_id=year_id,
+                academic_year__branch=request.active_branch
+            )
+
+            serializer = TermSerializer(term, data=request.data, partial=True)
+
+            if serializer.is_valid():
+                term = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Term updated successfully',
+                    'term': TermSerializer(term).data
+                })
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, year_id, term_id):
+        """Delete term."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete terms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            term = Term.objects.get(
+                id=term_id,
+                academic_year_id=year_id,
+                academic_year__branch=request.active_branch
+            )
+            term.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Term deleted successfully'
+            })
+
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 class AcademicYearListView(APIView):
     """List all academic years for current branch."""
     permission_classes = [IsAuthenticated]

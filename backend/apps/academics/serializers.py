@@ -7,28 +7,39 @@ from .models import (
 class AcademicYearSerializer(serializers.ModelSerializer):
     """Serializer for academic years."""
     branch_name = serializers.CharField(source='branch.name', read_only=True)
-    
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
+    curriculum_code = serializers.CharField(source='curriculum.code', read_only=True)
+
     class Meta:
         model = AcademicYear
         fields = [
-            'id', 'branch', 'branch_name', 'name', 'start_date',
-            'end_date', 'is_current', 'is_active', 'created_at', 'updated_at'
+            'id', 'branch', 'branch_name', 'curriculum', 'curriculum_name',
+            'curriculum_code', 'name', 'start_date', 'end_date', 'is_current',
+            'is_active', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+        extra_kwargs = {
+            'name': {'required': False, 'allow_blank': True},
+            'end_date': {'required': False, 'allow_null': True}
+        }
         
 class TermSerializer(serializers.ModelSerializer):
-    """Serializer for terms."""
+    """Serializer for terms/sessions."""
     academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
-    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True, allow_null=True)
-    
+    abbreviation = serializers.CharField(read_only=True)
+
     class Meta:
         model = Term
         fields = [
-            'id', 'academic_year', 'academic_year_name', 'curriculum',
-            'curriculum_name', 'name', 'term_number', 'start_date',
-            'end_date', 'is_current', 'is_active', 'created_at', 'updated_at'
+            'id', 'academic_year', 'academic_year_name', 'name', 'abbreviation',
+            'term_number', 'start_date', 'end_date', 'is_current', 'is_active',
+            'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+        extra_kwargs = {
+            'name': {'required': False, 'allow_blank': True},
+            'abbreviation': {'required': False, 'allow_blank': True}
+        }
 
 
 class ClassSerializer(serializers.ModelSerializer):

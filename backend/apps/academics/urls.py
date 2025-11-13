@@ -8,9 +8,14 @@ app_name = 'academics'
 urlpatterns = [
 	# ===== ACADEMIC YEARS =====
     path('academic-years/', views.AcademicYearListView.as_view(), name='academic-year-list'),
-		path('academic-years/create/', views.AcademicYearCreateView.as_view(), name='academic-year-create'), 
-    path('academic-years/<int:year_id>/', views.AcademicYearDetailView.as_view(), name='academic-year-detail'),  
-		
+		path('academic-years/create/', views.AcademicYearCreateView.as_view(), name='academic-year-create'),
+    path('academic-years/<int:year_id>/', views.AcademicYearDetailView.as_view(), name='academic-year-detail'),
+
+		# Academic Year Terms/Sessions
+		path('academic-years/<int:year_id>/terms/', views.TermListView.as_view(), name='term-list'),
+		path('academic-years/<int:year_id>/terms/create/', views.TermCreateView.as_view(), name='term-create'),
+		path('academic-years/<int:year_id>/terms/<int:term_id>/', views.TermDetailView.as_view(), name='term-detail'),
+
     # ===== CURRICULA =====
     path('curricula/', views.CurriculumListView.as_view(), name='curriculum-list'),
     path('curricula/create/', views.CurriculumCreateView.as_view(), name='curriculum-create'),
@@ -60,8 +65,5 @@ urlpatterns = [
 		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
 		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
     path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),
-
-		# ===== TERMS  =====
-    path('terms/', views.TermListView.as_view(), name='term-list'),
 ]
 

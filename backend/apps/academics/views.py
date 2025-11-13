@@ -1724,20 +1724,28 @@ class AcademicYearDetailView(APIView):
             return Response({
                 'error': 'Only school admins can delete academic years'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         try:
             academic_year = AcademicYear.objects.get(
                 id=year_id,
                 branch=request.active_branch
             )
             academic_year.delete()
-            
+
             return Response({
                 'success': True,
                 'message': 'Academic year deleted successfully'
             })
-            
+
         except AcademicYear.DoesNotExist:
             return Response({
                 'error': 'Academic year not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            # Handle protected foreign key errors
+            if 'ProtectedError' in str(type(e).__name__):
+                return Response({
+                    'error': 'Cannot delete this academic year because it is being used by fee structures, invoices, or other records. Please remove those references first.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            # Re-raise other exceptions
+            raise

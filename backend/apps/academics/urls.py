@@ -59,6 +59,11 @@ urlpatterns = [
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/<int:grading_id>/', views.SubjectGradingDetailView.as_view(), name='subject-grading-detail'),
 
 
+		# ===== STREAMS =====
+		path('streams/', views.StreamListView.as_view(), name='stream-list'),
+		path('streams/create/', views.StreamCreateView.as_view(), name='stream-create'),
+		path('streams/<int:stream_id>/', views.StreamDetailView.as_view(), name='stream-detail'),
+
 		# ===== CLASSROOMS =====
 		path('classrooms/', views.ClassroomListView.as_view(), name='classroom-list'),
 		path('classrooms/create/', views.ClassroomCreateView.as_view(), name='classroom-create'),

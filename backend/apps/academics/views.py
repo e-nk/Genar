@@ -8,13 +8,13 @@ from django.db.models import Q
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
     GradingPreset, GradingPresetSubject, AssessmentType,
-    SubjectGrading, Term
+    SubjectGrading, Term, Stream
 )
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer,
-    AssessmentTypeSerializer, ClassroomSerializer, TermSerializer
+    AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer
 )
 
 import logging
@@ -1749,3 +1749,139 @@ class AcademicYearDetailView(APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
             # Re-raise other exceptions
             raise
+
+
+# ===== STREAM VIEWS =====
+
+class StreamListView(APIView):
+    """List all streams for current branch."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get all streams filtered by active branch."""
+        try:
+            streams = Stream.objects.filter(
+                branch=request.active_branch,
+                is_active=True
+            ).order_by('name')
+
+            serializer = StreamSerializer(streams, many=True)
+
+            return Response({
+                'streams': serializer.data,
+                'count': streams.count()
+            })
+
+        except Exception as e:
+            logger.error(f"Error fetching streams: {str(e)}")
+            return Response({
+                'error': 'Error fetching streams'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StreamCreateView(APIView):
+    """Create new stream."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Create new stream."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create streams'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        data = request.data.copy()
+        data['branch'] = request.active_branch.id
+
+        serializer = StreamSerializer(data=data)
+
+        if serializer.is_valid():
+            stream = serializer.save()
+            return Response({
+                'success': True,
+                'message': 'Stream created successfully',
+                'stream': StreamSerializer(stream).data
+            }, status=status.HTTP_201_CREATED)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class StreamDetailView(APIView):
+    """Get, update, or delete a stream."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, stream_id):
+        """Get stream details."""
+        try:
+            stream = Stream.objects.get(
+                id=stream_id,
+                branch=request.active_branch
+            )
+            serializer = StreamSerializer(stream)
+            return Response(serializer.data)
+        except Stream.DoesNotExist:
+            return Response({
+                'error': 'Stream not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, stream_id):
+        """Update stream."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update streams'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            stream = Stream.objects.get(
+                id=stream_id,
+                branch=request.active_branch
+            )
+
+            serializer = StreamSerializer(stream, data=request.data, partial=True)
+
+            if serializer.is_valid():
+                stream = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Stream updated successfully',
+                    'stream': StreamSerializer(stream).data
+                })
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except Stream.DoesNotExist:
+            return Response({
+                'error': 'Stream not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, stream_id):
+        """Delete stream."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete streams'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            stream = Stream.objects.get(
+                id=stream_id,
+                branch=request.active_branch
+            )
+
+            # Check if stream is being used by any classrooms
+            classrooms_count = stream.classes.count()
+            if classrooms_count > 0:
+                return Response({
+                    'error': f'Cannot delete this stream because it is being used by {classrooms_count} classroom(s). Please remove or reassign those classrooms first.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            stream.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Stream deleted successfully'
+            })
+
+        except Stream.DoesNotExist:
+            return Response({
+                'error': 'Stream not found'
+            }, status=status.HTTP_404_NOT_FOUND)

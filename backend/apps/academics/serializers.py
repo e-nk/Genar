@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
-    GradingPreset, GradingPresetSubject, AssessmentType, Term, SubjectGrading
+    GradingPreset, GradingPresetSubject, AssessmentType, Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -48,24 +48,47 @@ class TermSerializer(serializers.ModelSerializer):
         }
 
 
+class StreamSerializer(serializers.ModelSerializer):
+    """Serializer for streams."""
+    branch_name = serializers.CharField(source='branch.name', read_only=True)
+
+    class Meta:
+        model = Stream
+        fields = [
+            'id', 'branch', 'branch_name', 'name', 'abbreviation',
+            'is_active', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
 class ClassSerializer(serializers.ModelSerializer):
     """Serializer for classes/classrooms."""
     branch_name = serializers.CharField(source='branch.name', read_only=True)
-    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
-    level_name = serializers.CharField(source='curriculum_level.abbreviation', read_only=True)
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True, allow_null=True)
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True, allow_null=True)
+    level_name = serializers.CharField(source='curriculum_level.abbreviation', read_only=True, allow_null=True)
+    stream_name = serializers.CharField(source='stream.name', read_only=True, allow_null=True)
+    stream_abbreviation = serializers.CharField(source='stream.abbreviation', read_only=True, allow_null=True)
     teacher_name = serializers.SerializerMethodField()
     student_count = serializers.IntegerField(read_only=True)
-    
+    active_students_count = serializers.IntegerField(read_only=True)
+    total_students_count = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Class
         fields = [
-            'id', 'branch', 'branch_name', 'curriculum', 'curriculum_name',
-            'curriculum_level', 'level_name', 'name', 'code', 'class_teacher',
-            'teacher_name', 'capacity', 'student_count', 'is_active',
+            'id', 'branch', 'branch_name', 'academic_year', 'academic_year_name',
+            'curriculum', 'curriculum_name', 'curriculum_level', 'level_name',
+            'stream', 'stream_name', 'stream_abbreviation',
+            'name', 'code', 'class_teacher', 'teacher_name',
+            'student_count', 'active_students_count', 'total_students_count',
+            'is_active', 'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'student_count', 'active_students_count', 'total_students_count',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'student_count', 'created_at', 'updated_at']
-    
+
     def get_teacher_name(self, obj):
         if obj.class_teacher:
             return f"{obj.class_teacher.first_name} {obj.class_teacher.last_name}"

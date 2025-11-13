@@ -153,16 +153,62 @@ class Term(models.Model):
         super().save(*args, **kwargs)
 
 
+class Stream(models.Model):
+    """
+    Stream for grouping classes (e.g., A, B, C).
+    Branch-specific streams to organize classes within the same level.
+    """
+    branch = models.ForeignKey(
+        'branches.Branch',
+        on_delete=models.PROTECT,
+        related_name='streams'
+    )
+
+    # Stream Info
+    name = models.CharField(
+        max_length=100,
+        help_text='Stream name (e.g., A, B, C, A2, B2)'
+    )
+    abbreviation = models.CharField(
+        max_length=10,
+        help_text='Short abbreviation (e.g., A, B, C)'
+    )
+
+    # Status
+    is_active = models.BooleanField(default=True)
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'streams'
+        ordering = ['name']
+        unique_together = ['branch', 'name']
+
+    def __str__(self):
+        return f"{self.name} ({self.abbreviation})"
+
+
 class Class(models.Model):
     """
-    Classroom (e.g., CBC Grade 1 A, 8-4-4 STD 6 B).
+    Classroom (e.g., 2025 8-4-4 Form 2 A).
     This is the actual class where students are enrolled.
-    Links to Curriculum + CurriculumLevel + Teacher.
+    Links to Academic Year + Curriculum Level + Stream.
+    Name format: {year} {curriculum} {level} {stream}
     """
     branch = models.ForeignKey(
         'branches.Branch',
         on_delete=models.PROTECT,
         related_name='classes'
+    )
+    academic_year = models.ForeignKey(
+        'AcademicYear',
+        on_delete=models.PROTECT,
+        related_name='classes',
+        null=True,
+        blank=True,
+        help_text='Academic year for this classroom'
     )
     curriculum = models.ForeignKey(
         'Curriculum',
@@ -176,21 +222,30 @@ class Class(models.Model):
         on_delete=models.PROTECT,
         related_name='classes',
         null=True,
-        blank=True
+        blank=True,
+        help_text='Academic level (e.g., Grade 1, Form 2)'
     )
-    
+    stream = models.ForeignKey(
+        'Stream',
+        on_delete=models.PROTECT,
+        related_name='classes',
+        null=True,
+        blank=True,
+        help_text='Stream (e.g., A, B, C)'
+    )
+
     # Class Info
     name = models.CharField(
         max_length=200,
-        help_text='e.g., CBC Grade 1 A, 8-4-4 STD 6 B'
+        help_text='Auto-generated: {year} {curriculum} {level} {stream}'
     )
     code = models.CharField(
         max_length=50,
         help_text='Short code for the class',
         blank=True,
-        default=''   
+        default=''
     )
-    
+
     # Teacher Assignment
     class_teacher = models.ForeignKey(
         'employees.Employee',
@@ -200,49 +255,56 @@ class Class(models.Model):
         related_name='classes_taught',
         limit_choices_to={'is_active': True}
     )
-    
-    # Capacity
-    capacity = models.IntegerField(
-        default=40,
-        validators=[MinValueValidator(1)],
-        help_text='Maximum number of students'
-    )
-    
+
     # Status
     is_active = models.BooleanField(default=True)
-    
+
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         db_table = 'classes'
-        ordering = ['curriculum', 'curriculum_level', 'name']
+        ordering = ['academic_year', 'curriculum_level', 'stream']
         unique_together = ['branch', 'code']
         verbose_name = 'Class'
         verbose_name_plural = 'Classes'
-    
+
     def __str__(self):
         return self.name
-        
-    @property
-    def student_count(self):
-        """Get number of students in this class."""
-        return self.students.filter(status='active').count()
-    
-    @property
-    def is_full(self):
-        """Check if class is at capacity."""
-        return self.student_count >= self.capacity
-    
+
     def save(self, *args, **kwargs):
+        # Auto-generate classroom name: 2025 8-4-4 Form 2 A
+        if self.academic_year and self.curriculum_level and self.stream:
+            year_name = self.academic_year.name
+            curriculum_name = self.academic_year.curriculum.code if self.academic_year.curriculum else ''
+            level_name = self.curriculum_level.name
+            stream_name = self.stream.name
+
+            self.name = f"{year_name} {curriculum_name} {level_name} {stream_name}"
+
             # Auto-generate code if not provided
             if not self.code:
-                # Generate code from name (e.g., "CBC Grade 1 A" -> "CBC-G1A")
-                import re
-                code = re.sub(r'[^a-zA-Z0-9]+', '-', self.name)
-                self.code = code[:50].upper()
-            super().save(*args, **kwargs)
+                # Example: G7A, F2B
+                level_code = self.curriculum_level.code if hasattr(self.curriculum_level, 'code') else level_name[0]
+                self.code = f"{level_code}{self.stream.abbreviation}"
+
+        super().save(*args, **kwargs)
+
+    @property
+    def active_students_count(self):
+        """Get number of active students in this class."""
+        return self.students.filter(status='active').count()
+
+    @property
+    def total_students_count(self):
+        """Get total number of students (active + inactive) in this class."""
+        return self.students.count()
+
+    @property
+    def student_count(self):
+        """Backward compatibility - returns active students count."""
+        return self.active_students_count
 
 class Curriculum(models.Model):
     """

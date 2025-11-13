@@ -122,20 +122,27 @@ class Term(models.Model):
     def abbreviation(self):
         """Generate abbreviation (e.g., T1, S1, Tri1)."""
         curriculum = self.academic_year.curriculum
-        session_map = {
-            'term': 'T',
-            'semester': 'S',
-            'trimester': 'Tri'
-        }
-        prefix = session_map.get(curriculum.session_name, 'T')
+        if curriculum:
+            session_map = {
+                'term': 'T',
+                'semester': 'S',
+                'trimester': 'Tri'
+            }
+            prefix = session_map.get(curriculum.session_name, 'T')
+        else:
+            prefix = 'T'  # Default to Term
         return f"{prefix}{self.term_number}"
 
     def save(self, *args, **kwargs):
         # Auto-generate name from curriculum session_name + term_number
         if self.academic_year and self.term_number:
             curriculum = self.academic_year.curriculum
-            session_name = curriculum.session_name.capitalize()
-            self.name = f"{session_name} {self.term_number}"
+            if curriculum:
+                session_name = curriculum.session_name.capitalize()
+                self.name = f"{session_name} {self.term_number}"
+            else:
+                # Fallback if no curriculum is linked
+                self.name = f"Term {self.term_number}"
 
         # If this is set as current, unset all others for this branch
         if self.is_current:

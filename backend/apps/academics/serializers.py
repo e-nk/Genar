@@ -6,9 +6,9 @@ from .models import (
 
 class AcademicYearSerializer(serializers.ModelSerializer):
     """Serializer for academic years."""
-    branch_name = serializers.CharField(source='branch.name', read_only=True)
-    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
-    curriculum_code = serializers.CharField(source='curriculum.code', read_only=True)
+    branch_name = serializers.CharField(source='branch.name', read_only=True, allow_null=True)
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True, allow_null=True)
+    curriculum_code = serializers.CharField(source='curriculum.code', read_only=True, allow_null=True)
 
     class Meta:
         model = AcademicYear
@@ -19,9 +19,15 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
         extra_kwargs = {
-            'name': {'required': False, 'allow_blank': True},
+            'name': {'required': False, 'allow_blank': True, 'default': ''},
             'end_date': {'required': False, 'allow_null': True}
         }
+
+    def create(self, validated_data):
+        # Remove name and end_date if they're empty, let model's save() handle them
+        validated_data.pop('name', None)
+        validated_data.pop('end_date', None)
+        return super().create(validated_data)
         
 class TermSerializer(serializers.ModelSerializer):
     """Serializer for terms/sessions."""

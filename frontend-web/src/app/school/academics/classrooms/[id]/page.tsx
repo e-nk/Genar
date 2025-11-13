@@ -29,6 +29,8 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
+import SearchableSelect from '@/components/SearchableSelect';
+import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 
 interface Classroom {
   id: number;
@@ -37,6 +39,7 @@ interface Classroom {
   branch_name: string;
   academic_year: number;
   academic_year_name: string;
+  curriculum: number;
   curriculum_name: string;
   curriculum_code: string;
   level_name: string;
@@ -96,6 +99,23 @@ interface Stream {
   abbreviation: string;
 }
 
+interface ClassroomOption {
+  id: number;
+  name: string;
+  code: string;
+  branch_name: string;
+  academic_year_name: string;
+  level_name: string;
+  stream_name: string;
+}
+
+interface Subject {
+  id: number;
+  name: string;
+  code: string;
+  is_compulsory: boolean;
+}
+
 export default function ClassroomDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -120,27 +140,26 @@ export default function ClassroomDetailPage() {
   const [selectedStream, setSelectedStream] = useState<number | null>(null);
   const [updating, setUpdating] = useState(false);
 
+  // Batch action modals state
+  const [showAllocateModal, setShowAllocateModal] = useState(false);
+  const [showCrossBranchModal, setShowCrossBranchModal] = useState(false);
+  const [showSubjectsModal, setShowSubjectsModal] = useState(false);
+  const [classrooms, setClassrooms] = useState<ClassroomOption[]>([]);
+  const [allClassrooms, setAllClassrooms] = useState<ClassroomOption[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [classroomSearchQuery, setClassroomSearchQuery] = useState('');
+  const [crossBranchSearchQuery, setCrossBranchSearchQuery] = useState('');
+  const [subjectSearchQuery, setSubjectSearchQuery] = useState('');
+  const [selectedClassroomId, setSelectedClassroomId] = useState<number | null>(null);
+  const [setAsCurrentClassroom, setSetAsCurrentClassroom] = useState(false);
+  const [subjectAction, setSubjectAction] = useState<'add' | 'remove'>('add');
+  const [selectedSubjects, setSelectedSubjects] = useState<number[]>([]);
+  const [processingBatchAction, setProcessingBatchAction] = useState(false);
+
   useEffect(() => {
     fetchClassroom();
     fetchStudents();
   }, [classroomId]);
-
-  // Pre-select level and stream when modal data is loaded
-  useEffect(() => {
-    if (showUpdateModal && classroom && levels.length > 0 && streams.length > 0) {
-      // Find and select the current level
-      const currentLevel = levels.find(l => l.name === classroom.level_name);
-      if (currentLevel) {
-        setSelectedLevel(currentLevel.id);
-      }
-
-      // Find and select the current stream
-      const currentStream = streams.find(s => s.name === classroom.stream_name);
-      if (currentStream) {
-        setSelectedStream(currentStream.id);
-      }
-    }
-  }, [showUpdateModal, classroom, levels, streams]);
 
   const fetchClassroom = async () => {
     try {
@@ -173,9 +192,12 @@ export default function ClassroomDetailPage() {
   const fetchAcademicYears = async () => {
     try {
       const data = await api.get<{ academic_years: AcademicYear[] }>('/api/school/academics/academic-years/');
-      setAcademicYears(data.academic_years.filter(y => y.is_active));
+      const activeYears = data.academic_years.filter(y => y.is_active);
+      setAcademicYears(activeYears);
+      return activeYears;
     } catch (error) {
       toast.error('Failed to load academic years');
+      return [];
     }
   };
 
@@ -183,8 +205,10 @@ export default function ClassroomDetailPage() {
     try {
       const data = await api.get<{ levels: CurriculumLevel[] }>(`/api/school/academics/curricula/${curriculumId}/levels/`);
       setLevels(data.levels);
+      return data.levels;
     } catch (error) {
       toast.error('Failed to load curriculum levels');
+      return [];
     }
   };
 
@@ -192,32 +216,47 @@ export default function ClassroomDetailPage() {
     try {
       const data = await api.get<{ streams: Stream[] }>('/api/school/academics/streams/');
       setStreams(data.streams);
+      return data.streams;
     } catch (error) {
       toast.error('Failed to load streams');
+      return [];
     }
   };
 
   const handleUpdateClick = async () => {
     setShowActionsMenu(false);
 
-    // Fetch all necessary data
-    await Promise.all([fetchAcademicYears(), fetchStreams()]);
+    if (!classroom) return;
 
-    // Wait a bit for academicYears to be set before we proceed
-    setTimeout(async () => {
-      if (classroom) {
-        setSelectedYear(classroom.academic_year);
+    // Fetch all necessary data and use the returned values
+    const [fetchedYears, fetchedStreams] = await Promise.all([
+      fetchAcademicYears(),
+      fetchStreams()
+    ]);
 
-        // Fetch the curriculum from academicYears
-        const year = academicYears.find(y => y.id === classroom.academic_year);
-        if (year && year.curriculum) {
-          await fetchLevelsForCurriculum(year.curriculum);
-          // After levels are loaded, we need to find and set the selected level
-          // This will be done after the modal opens
-        }
+    // Set the selected year
+    setSelectedYear(classroom.academic_year);
+
+    // Find the year and fetch its levels
+    const year = fetchedYears.find(y => y.id === classroom.academic_year);
+    if (year && year.curriculum) {
+      const fetchedLevels = await fetchLevelsForCurriculum(year.curriculum);
+
+      // Pre-select the current level
+      const currentLevel = fetchedLevels.find(l => l.name === classroom.level_name);
+      if (currentLevel) {
+        setSelectedLevel(currentLevel.id);
       }
-      setShowUpdateModal(true);
-    }, 100);
+    }
+
+    // Pre-select the current stream
+    const currentStream = fetchedStreams.find(s => s.name === classroom.stream_name);
+    if (currentStream) {
+      setSelectedStream(currentStream.id);
+    }
+
+    // Now open the modal with everything ready
+    setShowUpdateModal(true);
   };
 
   const handleYearChange = async (yearId: number) => {
@@ -363,7 +402,6 @@ export default function ClassroomDetailPage() {
 
   const handleDownloadStudentsWithContacts = async () => {
     setShowActionsMenu(false);
-    toast.info('Download students in the classroom with parents\' contacts');
 
     try {
       // Fetch students with parent contacts
@@ -429,8 +467,21 @@ export default function ClassroomDetailPage() {
     }
   };
 
-  const handleDelete = () => {
-    toast.info('Delete classroom feature coming soon!');
+  const handleDelete = async () => {
+    setShowActionsMenu(false);
+
+    if (!confirm(`Are you sure you want to delete ${classroom?.name}? This will deactivate the classroom.`)) {
+      return;
+    }
+
+    try {
+      await api.delete(`/api/school/academics/classrooms/${classroomId}/`);
+      toast.success('Classroom deleted successfully');
+      router.push('/school/academics/classrooms');
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || 'Failed to delete classroom';
+      toast.error(errorMessage);
+    }
   };
 
   const toggleSelectAll = () => {
@@ -449,9 +500,191 @@ export default function ClassroomDetailPage() {
     );
   };
 
-  const handleBatchAction = (action: string) => {
+  const fetchClassroomsForAllocation = async () => {
+    try {
+      const data = await api.get<{ classes: ClassroomOption[] }>('/api/school/academics/classrooms/');
+      // Filter out current classroom
+      const filtered = data.classes.filter(c => c.id !== parseInt(classroomId));
+      setClassrooms(filtered);
+    } catch (error) {
+      toast.error('Failed to load classrooms');
+    }
+  };
+
+  const fetchAllClassrooms = async () => {
+    try {
+      const data = await api.get<{ classes: ClassroomOption[] }>('/api/school/academics/classrooms/?all_branches=true');
+      // Filter out current classroom
+      const filtered = data.classes.filter(c => c.id !== parseInt(classroomId));
+      setAllClassrooms(filtered);
+    } catch (error) {
+      toast.error('Failed to load classrooms');
+    }
+  };
+
+  const fetchSubjectsForCurriculum = async () => {
+    try {
+      if (!classroom) return;
+      // Fetch subjects from the curriculum that the classroom belongs to
+      const data = await api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${classroom.curriculum}/subjects/`);
+      setSubjects(data.subjects);
+    } catch (error) {
+      toast.error('Failed to load subjects');
+    }
+  };
+
+  const handleRemoveFromClassroom = async () => {
     setShowBatchActionsMenu(false);
-    toast.info(`${action} feature coming soon!`);
+
+    if (selectedStudents.length === 0) {
+      toast.error('No students selected');
+      return;
+    }
+
+    // Using toast.promise for confirmation-style UX
+    toast.promise(
+      api.post(`/api/school/academics/classrooms/${classroomId}/remove-students/`, {
+        student_ids: selectedStudents
+      }),
+      {
+        loading: `Removing ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''}...`,
+        success: () => {
+          setSelectedStudents([]);
+          fetchStudents(); // Refresh the list
+          return `Removed ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''} from classroom`;
+        },
+        error: (error: any) => {
+          return error?.response?.data?.error || 'Failed to remove students';
+        }
+      }
+    );
+  };
+
+  const handleAllocateClassroomClick = async () => {
+    setShowBatchActionsMenu(false);
+
+    if (selectedStudents.length === 0) {
+      toast.error('No students selected');
+      return;
+    }
+
+    await fetchClassroomsForAllocation();
+    setShowAllocateModal(true);
+  };
+
+  const handleAllocateClassroom = async () => {
+    if (!selectedClassroomId) {
+      toast.error('Please select a classroom');
+      return;
+    }
+
+    setProcessingBatchAction(true);
+
+    try {
+      await api.post(`/api/school/academics/classrooms/${selectedClassroomId}/allocate-students/`, {
+        student_ids: selectedStudents,
+        set_as_current: setAsCurrentClassroom
+      });
+
+      toast.success(`Allocated ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''} to classroom`);
+      setShowAllocateModal(false);
+      setSelectedClassroomId(null);
+      setSetAsCurrentClassroom(false);
+      setClassroomSearchQuery('');
+      setSelectedStudents([]);
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || 'Failed to allocate students';
+      toast.error(errorMessage);
+    } finally {
+      setProcessingBatchAction(false);
+    }
+  };
+
+  const handleCrossBranchClick = async () => {
+    setShowBatchActionsMenu(false);
+
+    if (selectedStudents.length === 0) {
+      toast.error('No students selected');
+      return;
+    }
+
+    await fetchAllClassrooms();
+    setShowCrossBranchModal(true);
+  };
+
+  const handleCrossBranchAssign = async () => {
+    if (!selectedClassroomId) {
+      toast.error('Please select a classroom');
+      return;
+    }
+
+    setProcessingBatchAction(true);
+
+    try {
+      await api.post(`/api/school/academics/classrooms/${selectedClassroomId}/assign-cross-branch/`, {
+        student_ids: selectedStudents
+      });
+
+      toast.success(`Assigned ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''} across branch`);
+      setShowCrossBranchModal(false);
+      setSelectedClassroomId(null);
+      setCrossBranchSearchQuery('');
+      setSelectedStudents([]);
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || 'Failed to assign students';
+      toast.error(errorMessage);
+    } finally {
+      setProcessingBatchAction(false);
+    }
+  };
+
+  const handleSubjectsClick = async () => {
+    setShowBatchActionsMenu(false);
+
+    if (selectedStudents.length === 0) {
+      toast.error('No students selected');
+      return;
+    }
+
+    await fetchSubjectsForCurriculum();
+    setShowSubjectsModal(true);
+  };
+
+  const toggleSubject = (subjectId: number) => {
+    setSelectedSubjects(prev =>
+      prev.includes(subjectId)
+        ? prev.filter(id => id !== subjectId)
+        : [...prev, subjectId]
+    );
+  };
+
+  const handleSubjectsAction = async () => {
+    if (selectedSubjects.length === 0) {
+      toast.error('Please select at least one subject');
+      return;
+    }
+
+    setProcessingBatchAction(true);
+
+    try {
+      const endpoint = subjectAction === 'add' ? 'add-subjects' : 'remove-subjects';
+      await api.post(`/api/school/academics/classrooms/${classroomId}/${endpoint}/`, {
+        student_ids: selectedStudents,
+        subject_ids: selectedSubjects
+      });
+
+      toast.success(`${subjectAction === 'add' ? 'Added' : 'Removed'} subjects for ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''}`);
+      setShowSubjectsModal(false);
+      setSelectedSubjects([]);
+      setSubjectSearchQuery('');
+      setSubjectAction('add');
+      setSelectedStudents([]);
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || `Failed to ${subjectAction} subjects`;
+      toast.error(errorMessage);
+    } finally {
+      setProcessingBatchAction(false);
+    }
   };
 
   if (loading) {
@@ -556,28 +789,28 @@ export default function ClassroomDetailPage() {
                   <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
                     <div className="p-2">
                       <button
-                        onClick={() => handleBatchAction('Add/Remove Subjects')}
+                        onClick={handleSubjectsClick}
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
                       >
                         <BookOpen className="w-4 h-4" />
                         <span>Add/Remove Subjects</span>
                       </button>
                       <button
-                        onClick={() => handleBatchAction('Allocate Classroom')}
+                        onClick={handleAllocateClassroomClick}
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
                       >
                         <UserPlus className="w-4 h-4" />
                         <span>Allocate Classroom</span>
                       </button>
                       <button
-                        onClick={() => handleBatchAction('Remove from Classroom')}
+                        onClick={handleRemoveFromClassroom}
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
                       >
                         <UserMinus className="w-4 h-4" />
                         <span>Remove from Classroom</span>
                       </button>
                       <button
-                        onClick={() => handleBatchAction('Assign Across Branch')}
+                        onClick={handleCrossBranchClick}
                         className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
                       >
                         <GitBranch className="w-4 h-4" />
@@ -968,6 +1201,242 @@ export default function ClassroomDetailPage() {
                 style={{ backgroundColor: '#1E293B' }}
               >
                 {updating ? 'Updating...' : 'Update Classroom'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Allocate Classroom Modal */}
+      {showAllocateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowAllocateModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">Allocate Classroom</h2>
+              <button
+                type="button"
+                onClick={() => setShowAllocateModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {/* Classroom Select */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Classroom <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  options={classrooms.map(c => ({
+                    value: c.id,
+                    label: `${c.name} (${c.code}) - ${c.academic_year_name}`
+                  }))}
+                  value={selectedClassroomId || ''}
+                  onChange={(value) => setSelectedClassroomId(value as number)}
+                  placeholder="Search and select classroom..."
+                />
+              </div>
+
+              {/* Set as Current Classroom Checkbox */}
+              <div className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  id="setAsCurrentClassroom"
+                  checked={setAsCurrentClassroom}
+                  onChange={(e) => setSetAsCurrentClassroom(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                />
+                <label htmlFor="setAsCurrentClassroom" className="text-sm text-gray-700 cursor-pointer">
+                  <span className="font-medium">Set as Current Classroom</span>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    If checked, students will be moved to this classroom. Otherwise, they will be allocated for promotion while remaining in their current classroom.
+                  </p>
+                </label>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAllocateModal(false)}
+                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={processingBatchAction}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleAllocateClassroom}
+                disabled={processingBatchAction || !selectedClassroomId}
+                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {processingBatchAction ? 'Processing...' : 'Allocate Students'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cross-Branch Assign Modal */}
+      {showCrossBranchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowCrossBranchModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">Cross-Branch Assign</h2>
+              <button
+                type="button"
+                onClick={() => setShowCrossBranchModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6">
+              {/* Classroom Select */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select Classroom <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  options={allClassrooms.map(c => ({
+                    value: c.id,
+                    label: `${c.name} (${c.code}) - ${c.branch_name} - ${c.academic_year_name}`
+                  }))}
+                  value={selectedClassroomId || ''}
+                  onChange={(value) => setSelectedClassroomId(value as number)}
+                  placeholder="Search classrooms across all branches..."
+                />
+                <p className="text-xs text-gray-500 mt-2">
+                  Select a classroom from any branch to assign students
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCrossBranchModal(false)}
+                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={processingBatchAction}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCrossBranchAssign}
+                disabled={processingBatchAction || !selectedClassroomId}
+                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {processingBatchAction ? 'Processing...' : 'Set as Current Classroom'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Subjects Modal */}
+      {showSubjectsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowSubjectsModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">Subjects</h2>
+              <button
+                type="button"
+                onClick={() => setShowSubjectsModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {/* Action Selector */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Action <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={subjectAction}
+                  onChange={(e) => setSubjectAction(e.target.value as 'add' | 'remove')}
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                >
+                  <option value="add">Add Subjects</option>
+                  <option value="remove">Remove Subjects</option>
+                </select>
+              </div>
+
+              {/* Subjects Multi-Select */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Subjects <span className="text-red-500">*</span>
+                </label>
+                <SearchableMultiSelect
+                  options={subjects.map(s => ({
+                    value: s.id,
+                    label: `${s.name} (${s.code})${s.is_compulsory ? ' - Compulsory' : ''}`
+                  }))}
+                  value={selectedSubjects}
+                  onChange={(values) => setSelectedSubjects(values as number[])}
+                  placeholder="Search and select subjects..."
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowSubjectsModal(false)}
+                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={processingBatchAction}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubjectsAction}
+                disabled={processingBatchAction || selectedSubjects.length === 0}
+                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {processingBatchAction ? 'Processing...' : `${subjectAction === 'add' ? 'Add' : 'Remove'} Subjects`}
               </button>
             </div>
           </div>

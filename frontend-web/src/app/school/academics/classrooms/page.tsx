@@ -81,6 +81,9 @@ export default function ClassroomsPage() {
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [showPromoteModal, setShowPromoteModal] = useState(false);
+  const [promoteYearId, setPromoteYearId] = useState<number | null>(null);
+  const [promoting, setPromoting] = useState(false);
 
   // Modal state
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -149,7 +152,31 @@ export default function ClassroomsPage() {
 
   const handlePromoteStudentsClick = () => {
     setShowActionsMenu(false);
-    toast.info('Student promotion feature coming soon!');
+    setShowPromoteModal(true);
+  };
+
+  const handlePromoteStudents = async () => {
+    if (!promoteYearId) {
+      toast.error('Please select an academic year');
+      return;
+    }
+
+    setPromoting(true);
+
+    try {
+      const response = await api.post('/api/school/academics/classrooms/promote-all/', {
+        academic_year: promoteYearId
+      });
+
+      toast.success(response.message || 'Students promoted successfully');
+      setShowPromoteModal(false);
+      setPromoteYearId(null);
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || 'Failed to promote students';
+      toast.error(errorMessage);
+    } finally {
+      setPromoting(false);
+    }
   };
 
   const handleSmsClick = () => {
@@ -758,6 +785,79 @@ export default function ClassroomsPage() {
                 style={{ backgroundColor: '#1E293B' }}
               >
                 {creating ? 'Creating...' : `Create ${combinationsCount || ''} Classroom${combinationsCount !== 1 ? 's' : ''}`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Promote Modal */}
+      {showPromoteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowPromoteModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">Promote</h2>
+              <button
+                type="button"
+                onClick={() => setShowPromoteModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-5">
+              <p className="text-sm text-gray-600">
+                Promote ALL ACTIVE learners to the next academic level
+              </p>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Current Academic Year <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={promoteYearId || ''}
+                  onChange={(e) => setPromoteYearId(Number(e.target.value))}
+                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                >
+                  <option value="">Select academic year</option>
+                  {academicYears.map(year => (
+                    <option key={year.id} value={year.id}>
+                      {year.name} {year.curriculum_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowPromoteModal(false)}
+                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={promoting}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handlePromoteStudents}
+                disabled={promoting || !promoteYearId}
+                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {promoting ? 'Promoting...' : 'Submit'}
               </button>
             </div>
           </div>

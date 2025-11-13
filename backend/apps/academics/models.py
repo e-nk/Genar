@@ -283,11 +283,16 @@ class Class(models.Model):
 
             self.name = f"{year_name} {curriculum_name} {level_name} {stream_name}"
 
-            # Auto-generate code if not provided
+            # Auto-generate 4-digit code if not provided (e.g., 3670, 2450)
             if not self.code:
-                # Example: G7A, F2B
-                level_code = self.curriculum_level.code if hasattr(self.curriculum_level, 'code') else level_name[0]
-                self.code = f"{level_code}{self.stream.abbreviation}"
+                import random
+                # Generate a unique 4-digit code
+                max_attempts = 100
+                for _ in range(max_attempts):
+                    code = str(random.randint(1000, 9999))
+                    if not Class.objects.filter(code=code, branch=self.branch).exists():
+                        self.code = code
+                        break
 
         super().save(*args, **kwargs)
 

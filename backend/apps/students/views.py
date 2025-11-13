@@ -25,20 +25,25 @@ class StudentListView(APIView):
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
         
+        # Check if filtering by classroom first
+        classroom_filter = request.query_params.get('classroom')
+
+        # Don't cache classroom-filtered queries as they change frequently
+        should_cache = not classroom_filter
+
         # Build cache key based on filters
         filters_str = request.GET.urlencode()
         cache_key = f'students_list_{branch.id}_{filters_str}'
-        
-        # Try to get from cache first
-        cached_data = cache.get(cache_key)
-        if cached_data:
-            logger.info(f"✅ Cache HIT for students list")
-            return Response(cached_data)
-        
-        logger.info(f"❌ Cache MISS for students list")
 
-        # Check if filtering by classroom first
-        classroom_filter = request.query_params.get('classroom')
+        # Try to get from cache first (only if not filtering by classroom)
+        if should_cache:
+            cached_data = cache.get(cache_key)
+            if cached_data:
+                logger.info(f"✅ Cache HIT for students list")
+                return Response(cached_data)
+            logger.info(f"❌ Cache MISS for students list")
+        else:
+            logger.info(f"⚠️  Skipping cache for classroom-filtered query")
 
         # Optimize query with select_related
         # If filtering by classroom, don't filter by branch to allow cross-branch students
@@ -101,10 +106,11 @@ class StudentListView(APIView):
             'students': serializer.data,
             'count': students.count()
         }
-        
-        # Cache for 2 minutes
-        cache.set(cache_key, response_data, timeout=120)
-        
+
+        # Cache for 2 minutes (only if not filtering by classroom)
+        if should_cache:
+            cache.set(cache_key, response_data, timeout=120)
+
         return Response(response_data)
 
 

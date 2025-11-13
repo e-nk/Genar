@@ -4,6 +4,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.db.models import Q
+from django.core.cache import cache
 
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
@@ -2017,6 +2018,22 @@ class StreamDetailView(APIView):
 
 # ===== CLASSROOM BATCH ACTIONS =====
 
+def invalidate_students_cache(branch_id):
+    """Invalidate all students list cache for a branch."""
+    try:
+        pattern = f'students_list_{branch_id}_*'
+        # Delete all cache keys matching the pattern
+        cache.delete_pattern(pattern)
+        logger.info(f"✅ Invalidated students cache for branch {branch_id}")
+    except AttributeError:
+        # If delete_pattern is not available, clear specific common keys
+        cache.delete(f'students_list_{branch_id}_')
+        cache.delete(f'students_list_{branch_id}_classroom=*')
+        logger.info(f"✅ Cleared specific students cache keys for branch {branch_id}")
+    except Exception as e:
+        logger.warning(f"⚠️  Cache invalidation failed: {e}")
+
+
 class ClassroomRemoveStudentsView(APIView):
     """Remove students from a classroom."""
     permission_classes = [IsAuthenticated]
@@ -2049,6 +2066,9 @@ class ClassroomRemoveStudentsView(APIView):
 
             count = students.count()
             students.update(current_class=None)
+
+            # Invalidate cache
+            invalidate_students_cache(request.active_branch.id)
 
             logger.info(f"Removed {count} students from classroom {classroom.name}")
 
@@ -2100,6 +2120,8 @@ class ClassroomAllocateStudentsView(APIView):
             # Otherwise, students are allocated for promotion but remain in current class
             if set_as_current:
                 students.update(current_class=classroom)
+                # Invalidate cache when students are actually moved
+                invalidate_students_cache(request.active_branch.id)
                 message = f'Successfully moved {count} student(s) to classroom'
             else:
                 # Students are allocated but don't update current_class
@@ -2153,6 +2175,11 @@ class ClassroomCrossBranchAssignView(APIView):
             # Assign to new classroom (which may be in a different branch)
             # Keep students in their original branch for record-keeping
             students.update(current_class=classroom)
+
+            # Invalidate cache for both branches (source and destination)
+            invalidate_students_cache(request.active_branch.id)
+            if classroom.branch.id != request.active_branch.id:
+                invalidate_students_cache(classroom.branch.id)
 
             logger.info(f"Assigned {count} students across branch to classroom {classroom.name}, keeping original branch records")
 

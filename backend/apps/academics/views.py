@@ -10,7 +10,7 @@ from .models import (
     GradingPreset, GradingPresetSubject, AssessmentType,
     SubjectGrading, Term, Stream
 )
-from apps.students.models import Student, StudentSubject
+from apps.students.models import Student
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
@@ -2031,11 +2031,11 @@ class ClassroomRemoveStudentsView(APIView):
             # Remove students from classroom
             students = Student.objects.filter(
                 id__in=student_ids,
-                current_classroom=classroom
+                current_class=classroom
             )
 
             count = students.count()
-            students.update(current_classroom=None)
+            students.update(current_class=None)
 
             logger.info(f"Removed {count} students from classroom {classroom.name}")
 
@@ -2081,7 +2081,7 @@ class ClassroomAllocateStudentsView(APIView):
             )
 
             count = students.count()
-            students.update(current_classroom=classroom)
+            students.update(current_class=classroom)
 
             logger.info(f"Allocated {count} students to classroom {classroom.name}")
 
@@ -2128,7 +2128,7 @@ class ClassroomCrossBranchAssignView(APIView):
 
             # Assign to new classroom (which may be in a different branch)
             students.update(
-                current_classroom=classroom,
+                current_class=classroom,
                 branch=classroom.branch
             )
 
@@ -2175,34 +2175,14 @@ class ClassroomAddSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Validate students
-            students = Student.objects.filter(
-                id__in=student_ids,
-                current_classroom=classroom
-            )
+            # TODO: Implement StudentSubject model for subject assignments
+            # For now, subjects are managed at the classroom level via curriculum
 
-            # Validate subjects belong to classroom's curriculum
-            subjects = Subject.objects.filter(
-                id__in=subject_ids,
-                curriculum=classroom.curriculum
-            )
-
-            # Add subjects to students
-            created_count = 0
-            for student in students:
-                for subject in subjects:
-                    _, created = StudentSubject.objects.get_or_create(
-                        student=student,
-                        subject=subject
-                    )
-                    if created:
-                        created_count += 1
-
-            logger.info(f"Added {created_count} subject assignments for {students.count()} students")
+            logger.info(f"Add subjects feature not yet implemented - classroom {classroom.name}")
 
             return Response({
                 'success': True,
-                'message': f'Successfully added subjects to {students.count()} student(s)'
+                'message': 'Subject management feature coming soon'
             })
 
         except Class.DoesNotExist:
@@ -2241,17 +2221,14 @@ class ClassroomRemoveSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Remove subject assignments
-            deleted_count, _ = StudentSubject.objects.filter(
-                student_id__in=student_ids,
-                subject_id__in=subject_ids
-            ).delete()
+            # TODO: Implement StudentSubject model for subject assignments
+            # For now, subjects are managed at the classroom level via curriculum
 
-            logger.info(f"Removed {deleted_count} subject assignments")
+            logger.info(f"Remove subjects feature not yet implemented - classroom {classroom.name}")
 
             return Response({
                 'success': True,
-                'message': f'Successfully removed subjects from students'
+                'message': 'Subject management feature coming soon'
             })
 
         except Class.DoesNotExist:

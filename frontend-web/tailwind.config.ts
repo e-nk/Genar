@@ -13,15 +13,16 @@ const config: Config = {
         school: {
           // Primary colors - Purple-based palette
           primary: {
-            purple: '#623CA7',     // PRIMARY - Main brand color
+						navy: '#0F1932',       // PRIMARY - Main brand color
+						blue: '#24326B',       // secondary color
             green: '#D0E76A',      // ACCENT - Highlights and success
-            navy: '#1E293B',       // SECONDARY - Professional text
+						purple: '#623CA7',     // 
             violet: '#7C3AED',     // Alternative purple shade
             slate: '#475569',      // Subheadings
             gray: '#64748B',       // Body text
             
             // Legacy support (keep for backward compatibility)
-            blue: '#1E293B',       // Now maps to navy
+           
             white: '#EFF6FF',      // Background white
             black: '#1E293B',      // Maps to navy
             

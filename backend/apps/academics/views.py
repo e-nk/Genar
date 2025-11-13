@@ -2102,9 +2102,10 @@ class ClassroomAllocateStudentsView(APIView):
                 students.update(current_class=classroom)
                 message = f'Successfully moved {count} student(s) to classroom'
             else:
+                # Students are allocated but don't update current_class
+                # They remain in their current classroom
                 # TODO: Create promotion records to track which students are allocated
-                # For now, just log the allocation
-                message = f'Successfully allocated {count} student(s) for promotion'
+                message = f'Successfully allocated {count} student(s) for promotion to {classroom.name}'
 
             logger.info(f"Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
@@ -2150,12 +2151,10 @@ class ClassroomCrossBranchAssignView(APIView):
             count = students.count()
 
             # Assign to new classroom (which may be in a different branch)
-            students.update(
-                current_class=classroom,
-                branch=classroom.branch
-            )
+            # Keep students in their original branch for record-keeping
+            students.update(current_class=classroom)
 
-            logger.info(f"Assigned {count} students across branch to classroom {classroom.name}")
+            logger.info(f"Assigned {count} students across branch to classroom {classroom.name}, keeping original branch records")
 
             return Response({
                 'success': True,

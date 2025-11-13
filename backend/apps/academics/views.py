@@ -1325,17 +1325,20 @@ class ClassroomListView(APIView):
     def get(self, request):
         """Get all classrooms filtered by active branch with search support."""
         branch = getattr(request, 'active_branch', None)
-        
+
         if not branch:
             return Response({
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         classrooms = Class.objects.filter(
             branch=request.active_branch,
             is_active=True
-        ).select_related('branch', 'curriculum', 'curriculum_level', 'class_teacher')
-        
+        ).select_related(
+            'branch', 'academic_year', 'curriculum', 'curriculum_level',
+            'stream', 'class_teacher'
+        ).order_by('-academic_year__start_date', 'curriculum_level__level_number', 'stream__name')
+
         # ⭐ ADD SEARCH SUPPORT
         search = request.query_params.get('search')
         if search:
@@ -1343,47 +1346,157 @@ class ClassroomListView(APIView):
                 Q(name__icontains=search) |
                 Q(code__icontains=search)
             )
-        
+
         serializer = ClassroomSerializer(classrooms, many=True)
-        
+
         return Response({
-            'classes': serializer.data,  # ⭐ Changed from 'classrooms' to 'classes'
+            'classes': serializer.data,
             'count': classrooms.count()
         })
 
 class ClassroomCreateView(APIView):
-    """Create new classroom."""
+    """Create new classroom(s) - supports bulk creation."""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request):
-        """Create new classroom."""
+        """
+        Create classroom(s). Supports two modes:
+        1. Single creation: Provide academic_year, curriculum_level, stream
+        2. Bulk creation: Provide academic_year, curriculum_levels (array), streams (array)
+        """
         if not request.user.is_staff:
             return Response({
                 'error': 'Only school admins can create classrooms'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         branch = getattr(request, 'active_branch', None)
-        
+
         if not branch:
             return Response({
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
+        # Check if bulk creation
+        curriculum_levels = request.data.get('curriculum_levels', [])
+        streams = request.data.get('streams', [])
+
+        if curriculum_levels and streams:
+            # Bulk creation mode
+            return self._bulk_create(request, branch, curriculum_levels, streams)
+        else:
+            # Single creation mode
+            return self._single_create(request, branch)
+
+    def _single_create(self, request, branch):
+        """Create a single classroom."""
         data = request.data.copy()
         data['branch'] = branch.id
-        
+
         serializer = ClassroomSerializer(data=data)
-        
+
         if serializer.is_valid():
             classroom = serializer.save()
-            
+
             return Response({
                 'success': True,
                 'message': 'Classroom created successfully',
                 'classroom': ClassroomSerializer(classroom).data
             }, status=status.HTTP_201_CREATED)
-        
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def _bulk_create(self, request, branch, curriculum_levels, streams):
+        """Create multiple classrooms from combinations of levels and streams."""
+        academic_year_id = request.data.get('academic_year')
+
+        if not academic_year_id:
+            return Response({
+                'error': 'Academic year is required for bulk creation'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            academic_year = AcademicYear.objects.get(
+                id=academic_year_id,
+                branch=branch
+            )
+        except AcademicYear.DoesNotExist:
+            return Response({
+                'error': 'Academic year not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Get curriculum from academic year
+        if not academic_year.curriculum:
+            return Response({
+                'error': 'Academic year must have a curriculum assigned'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        curriculum = academic_year.curriculum
+
+        # Validate levels
+        level_objects = CurriculumLevel.objects.filter(
+            id__in=curriculum_levels,
+            curriculum=curriculum
+        )
+
+        if level_objects.count() != len(curriculum_levels):
+            return Response({
+                'error': 'Some curriculum levels are invalid or do not belong to the curriculum'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate streams
+        stream_objects = Stream.objects.filter(
+            id__in=streams,
+            branch=branch
+        )
+
+        if stream_objects.count() != len(streams):
+            return Response({
+                'error': 'Some streams are invalid'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Create classrooms for each combination
+        created_classrooms = []
+        errors = []
+
+        for level in level_objects:
+            for stream in stream_objects:
+                try:
+                    # Check if classroom already exists
+                    existing = Class.objects.filter(
+                        branch=branch,
+                        academic_year=academic_year,
+                        curriculum_level=level,
+                        stream=stream
+                    ).first()
+
+                    if existing:
+                        errors.append(f"Classroom already exists: {existing.name}")
+                        continue
+
+                    classroom = Class.objects.create(
+                        branch=branch,
+                        academic_year=academic_year,
+                        curriculum=curriculum,
+                        curriculum_level=level,
+                        stream=stream
+                    )
+                    created_classrooms.append(classroom)
+
+                except Exception as e:
+                    errors.append(f"Error creating classroom for {level.name} {stream.name}: {str(e)}")
+
+        if not created_classrooms and errors:
+            return Response({
+                'error': 'Failed to create any classrooms',
+                'details': errors
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        return Response({
+            'success': True,
+            'message': f'Successfully created {len(created_classrooms)} classroom(s)',
+            'classrooms': ClassroomSerializer(created_classrooms, many=True).data,
+            'errors': errors if errors else None
+        }, status=status.HTTP_201_CREATED)
 
 
 class ClassroomDetailView(APIView):
@@ -1394,12 +1507,13 @@ class ClassroomDetailView(APIView):
         """Get classroom details."""
         try:
             classroom = Class.objects.select_related(
-                'branch', 'curriculum', 'curriculum_level', 'class_teacher'
+                'branch', 'academic_year', 'curriculum', 'curriculum_level',
+                'stream', 'class_teacher'
             ).get(id=classroom_id, branch=request.active_branch)
-            
+
             serializer = ClassroomSerializer(classroom)
             return Response(serializer.data)
-            
+
         except Class.DoesNotExist:
             return Response({
                 'error': 'Classroom not found'

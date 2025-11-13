@@ -236,29 +236,38 @@ class CurriculumDetailSerializer(serializers.ModelSerializer):
 class ClassroomSerializer(serializers.ModelSerializer):
     """Serializer for classrooms."""
     branch_name = serializers.CharField(source='branch.name', read_only=True)
-    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True)
-    level_name = serializers.CharField(source='curriculum_level.abbreviation', read_only=True)
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True, allow_null=True)
+    curriculum_name = serializers.CharField(source='curriculum.name', read_only=True, allow_null=True)
+    curriculum_code = serializers.CharField(source='curriculum.code', read_only=True, allow_null=True)
+    level_name = serializers.CharField(source='curriculum_level.name', read_only=True, allow_null=True)
+    level_abbreviation = serializers.CharField(source='curriculum_level.abbreviation', read_only=True, allow_null=True)
+    stream_name = serializers.CharField(source='stream.name', read_only=True, allow_null=True)
+    stream_abbreviation = serializers.CharField(source='stream.abbreviation', read_only=True, allow_null=True)
     teacher_name = serializers.SerializerMethodField()
-    student_count = serializers.SerializerMethodField()
-    
+    active_students_count = serializers.IntegerField(read_only=True)
+    total_students_count = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Class
         fields = [
-            'id', 'branch', 'branch_name', 'curriculum', 'curriculum_name',
-            'curriculum_level', 'level_name', 'name', 'code', 'class_teacher',
-            'teacher_name', 'capacity', 'student_count', 'is_active',
+            'id', 'branch', 'branch_name', 'academic_year', 'academic_year_name',
+            'curriculum', 'curriculum_name', 'curriculum_code',
+            'curriculum_level', 'level_name', 'level_abbreviation',
+            'stream', 'stream_name', 'stream_abbreviation',
+            'name', 'code', 'class_teacher', 'teacher_name',
+            'active_students_count', 'total_students_count',
+            'is_active', 'created_at', 'updated_at'
+        ]
+        read_only_fields = [
+            'id', 'name', 'code', 'active_students_count', 'total_students_count',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
-    
+        extra_kwargs = {
+            'name': {'required': False, 'allow_blank': True},
+            'code': {'required': False, 'allow_blank': True}
+        }
+
     def get_teacher_name(self, obj):
         if obj.class_teacher:
             return f"{obj.class_teacher.first_name} {obj.class_teacher.last_name}"
         return None
-    
-    def get_student_count(self, obj):
-        # Check if it was annotated in the queryset
-        if hasattr(obj, 'student_count'):
-            return obj.student_count
-        # Otherwise, count manually (less efficient but works)
-        return obj.students.count() if hasattr(obj, 'students') else 0

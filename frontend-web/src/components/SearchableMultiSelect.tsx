@@ -1,7 +1,6 @@
 'use client';
 
 import Select from 'react-select';
-import { X } from 'lucide-react';
 
 interface Option {
   value: string | number;
@@ -28,10 +27,6 @@ export default function SearchableMultiSelect({
   const handleChange = (newValue: any) => {
     const values = newValue ? newValue.map((item: any) => item.value) : [];
     onChange(values);
-  };
-
-  const handleRemove = (valueToRemove: string | number) => {
-    onChange(value.filter(v => v !== valueToRemove));
   };
 
   return (
@@ -94,32 +89,28 @@ export default function SearchableMultiSelect({
           }),
           multiValue: (base) => ({
             ...base,
-            display: 'none', // Hide the default chips in the select box
+            backgroundColor: '#3b82f6',
+            borderRadius: '6px',
+            padding: '2px',
+            margin: '2px',
+          }),
+          multiValueLabel: (base) => ({
+            ...base,
+            color: 'white',
+            fontSize: '0.875rem',
+            padding: '2px 6px',
+          }),
+          multiValueRemove: (base) => ({
+            ...base,
+            color: 'white',
+            cursor: 'pointer',
+            ':hover': {
+              backgroundColor: 'rgba(255, 255, 255, 0.2)',
+              color: 'white',
+            },
           }),
         }}
       />
-
-      {/* Custom chip display below the select */}
-      {selectedOptions.length > 0 && (
-        <div className="flex flex-wrap gap-2 mt-3">
-          {selectedOptions.map((option) => (
-            <div
-              key={option.value}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium"
-              style={{ backgroundColor: '#3b82f6', color: 'white' }}
-            >
-              <span>{option.label}</span>
-              <button
-                type="button"
-                onClick={() => handleRemove(option.value)}
-                className="hover:bg-white/20 rounded-full p-0.5 transition-colors"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

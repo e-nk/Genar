@@ -551,6 +551,7 @@ export default function ClassroomDetailPage() {
         success: () => {
           setSelectedStudents([]);
           fetchStudents(); // Refresh the list
+          fetchClassroom(); // Refresh classroom stats
           return `Removed ${selectedStudents.length} student${selectedStudents.length !== 1 ? 's' : ''} from classroom`;
         },
         error: (error: any) => {
@@ -1215,7 +1216,7 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowAllocateModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div
               className="px-5 py-4 flex items-center justify-between"
@@ -1299,7 +1300,7 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowCrossBranchModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div
               className="px-5 py-4 flex items-center justify-between"
@@ -1369,7 +1370,7 @@ export default function ClassroomDetailPage() {
             onClick={() => setShowSubjectsModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div
               className="px-5 py-4 flex items-center justify-between"

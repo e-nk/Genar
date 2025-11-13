@@ -36,24 +36,30 @@ class StudentListView(APIView):
             return Response(cached_data)
         
         logger.info(f"❌ Cache MISS for students list")
-        
+
+        # Check if filtering by classroom first
+        classroom_filter = request.query_params.get('classroom')
+
         # Optimize query with select_related
-        students = Student.objects.filter(branch=branch).select_related(
-            'current_class', 'branch'
-        )
-        
-        # Apply filters
+        # If filtering by classroom, don't filter by branch to allow cross-branch students
+        if classroom_filter:
+            students = Student.objects.filter(current_class_id=classroom_filter).select_related(
+                'current_class', 'branch'
+            )
+        else:
+            # Otherwise, filter by branch
+            students = Student.objects.filter(branch=branch).select_related(
+                'current_class', 'branch'
+            )
+
+        # Apply other filters
         status_filter = request.query_params.get('status')
         if status_filter:
             students = students.filter(status=status_filter)
-        
+
         gender_filter = request.query_params.get('gender')
         if gender_filter:
             students = students.filter(gender=gender_filter)
-        
-        classroom_filter = request.query_params.get('classroom')
-        if classroom_filter:
-            students = students.filter(current_class_id=classroom_filter)
         
         mode_filter = request.query_params.get('mode_of_learning')
         if mode_filter:

@@ -179,10 +179,10 @@ export default function AcademicYearsPage() {
               onClick={() => handleViewModeChange('grid')}
               className={`p-1.5 rounded ${
                 viewMode === 'grid'
-                  ? 'text-gray-900'
+                  ? 'text-white'
                   : 'text-gray-600 hover:bg-gray-100'
               }`}
-              style={viewMode === 'grid' ? { backgroundColor: '#D0E76A' } : {}}
+              style={viewMode === 'grid' ? { backgroundColor: '#1E293B' } : {}}
               title="Grid View"
             >
               <LayoutGrid className="w-4 h-4" />
@@ -191,10 +191,10 @@ export default function AcademicYearsPage() {
               onClick={() => handleViewModeChange('list')}
               className={`p-1.5 rounded ${
                 viewMode === 'list'
-                  ? 'text-gray-900'
+                  ? 'text-white'
                   : 'text-gray-600 hover:bg-gray-100'
               }`}
-              style={viewMode === 'list' ? { backgroundColor: '#D0E76A' } : {}}
+              style={viewMode === 'list' ? { backgroundColor: '#1E293B' } : {}}
               title="List View"
             >
               <ListIcon className="w-4 h-4" />
@@ -204,7 +204,7 @@ export default function AcademicYearsPage() {
           <Button
             onClick={handleCreate}
             className="gap-1.5"
-            style={{ backgroundColor: '#623CA7' }}
+            style={{ backgroundColor: '#1E293B' }}
           >
             <Plus className="w-4 h-4" />
             Add Academic Year
@@ -294,69 +294,88 @@ export default function AcademicYearsPage() {
         </div>
       ) : (
         <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <div className="divide-y divide-gray-100">
-            {years.map((year) => (
-              <div
-                key={year.id}
-                onClick={() => handleCardClick(year.id)}
-                className="px-4 py-2.5 hover:bg-gray-50 transition-colors cursor-pointer flex items-center gap-3"
-              >
-                <div
-                  className="p-2.5 rounded-lg flex-shrink-0"
-                  style={{ backgroundColor: '#D0E76A' }}
+          <table className="w-full">
+            <thead className="bg-gray-50 border-b border-gray-200">
+              <tr>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Name
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Curriculum
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Start Date
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Action
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {years.map((year) => (
+                <tr
+                  key={year.id}
+                  className="hover:bg-gray-50 transition-colors"
                 >
-                  <GraduationCap className="w-5 h-5 text-gray-800" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-semibold text-gray-900">{year.name}</h3>
-                    {year.is_current && (
-                      <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
-                        style={{ backgroundColor: '#4ade80', color: '#166534' }}
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="p-2 rounded-lg flex-shrink-0"
+                        style={{ backgroundColor: '#D0E76A' }}
                       >
-                        <CheckCircle2 className="w-3 h-3" />
-                        Current
-                      </span>
-                    )}
-                  </div>
-                  {year.curriculum_name && (
-                    <p className="text-xs text-gray-600 mt-0.5">
-                      {year.curriculum_name}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1 text-xs text-gray-600 flex-shrink-0">
-                  <span className="font-medium">Starts:</span>
-                  <span>{new Date(year.start_date).toLocaleDateString()}</span>
-                </div>
-
-                <span
-                  className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full flex-shrink-0 ${
-                    year.is_active
-                      ? 'text-green-700'
-                      : 'bg-gray-100 text-gray-700'
-                  }`}
-                  style={year.is_active ? { backgroundColor: '#D0E76A' } : {}}
-                >
-                  {year.is_active ? 'Active' : 'Inactive'}
-                </span>
-
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCardClick(year.id);
-                  }}
-                  className="flex items-center gap-1 text-sm font-medium hover:underline flex-shrink-0"
-                  style={{ color: '#623CA7' }}
-                >
-                  View <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-          </div>
+                        <GraduationCap className="w-4 h-4 text-gray-800" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-gray-900">{year.name}</span>
+                          {year.is_current && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
+                              style={{ backgroundColor: '#4ade80', color: '#166534' }}
+                            >
+                              <CheckCircle2 className="w-3 h-3" />
+                              Current
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-700">
+                    {year.curriculum_name || '-'}
+                  </td>
+                  <td className="px-4 py-3 text-sm text-gray-700">
+                    {new Date(year.start_date).toLocaleDateString()}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`inline-flex px-2.5 py-1 text-xs font-medium rounded-full ${
+                        year.is_active
+                          ? 'text-green-700'
+                          : 'bg-gray-100 text-gray-700'
+                      }`}
+                      style={year.is_active ? { backgroundColor: '#D0E76A' } : {}}
+                    >
+                      {year.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      onClick={() => handleCardClick(year.id)}
+                      className="inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                      style={{ color: '#1E293B' }}
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                      View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

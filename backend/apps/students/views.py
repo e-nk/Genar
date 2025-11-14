@@ -114,12 +114,31 @@ class StudentListView(APIView):
             students = students.order_by('-admission_number')
         else:
             students = students.order_by('admission_number')
-        
-        serializer = StudentSerializer(students, many=True)
-        
+
+        # Pagination
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 50))
+
+        total_count = students.count()
+        start = (page - 1) * page_size
+        end = start + page_size
+
+        paginated_students = students[start:end]
+        serializer = StudentSerializer(paginated_students, many=True)
+
+        # Calculate if there's a next page
+        has_next = end < total_count
+        next_url = None
+        if has_next:
+            next_url = f"?page={page + 1}&page_size={page_size}"
+
         response_data = {
             'students': serializer.data,
-            'count': students.count()
+            'count': total_count,
+            'next': next_url,
+            'page': page,
+            'page_size': page_size,
+            'total_pages': (total_count + page_size - 1) // page_size
         }
 
         # Cache for 2 minutes (only if not filtering by classroom)

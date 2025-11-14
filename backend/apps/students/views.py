@@ -386,9 +386,12 @@ class StudentCrossBranchAssignView(APIView):
             # Update students' branch
             students.update(branch=target_branch, current_class=None)
 
-            # Invalidate cache
+            # Invalidate cache for both branches
             cache.delete(f'students_list_{request.active_branch.id}_')
             cache.delete(f'students_list_{target_branch.id}_')
+            # Also clear all caches to ensure immediate update
+            from django.core.cache import cache as django_cache
+            django_cache.clear()
 
             logger.info(f"✅ Assigned {count} students to branch {target_branch.name}")
 
@@ -475,8 +478,6 @@ class StudentAllocateClassroomView(APIView):
             # If set_as_current is True, update current_class pointer
             if set_as_current:
                 students.update(current_class=classroom)
-                cache.delete(f'students_list_{request.active_branch.id}_')
-
                 if already_assigned:
                     message = f'Moved {count - len(already_assigned)} student(s) to {classroom.name}. Already assigned: {", ".join(already_assigned)}'
                 else:
@@ -486,6 +487,11 @@ class StudentAllocateClassroomView(APIView):
                     message = f'Allocated {count - len(already_assigned)} student(s). Already assigned: {", ".join(already_assigned)}'
                 else:
                     message = f'Successfully allocated {count} student(s) to {classroom.name}'
+
+            # Always invalidate cache after allocation
+            cache.delete(f'students_list_{request.active_branch.id}_')
+            from django.core.cache import cache as django_cache
+            django_cache.clear()
 
             logger.info(f"✅ Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 

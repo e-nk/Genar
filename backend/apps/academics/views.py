@@ -2066,21 +2066,13 @@ class ClassroomRemoveStudentsView(APIView):
 
             count = students.count()
 
-            # DELETE StudentClassroom records for these students in this classroom
-            # This ensures they disappear from the classroom list entirely
-            from .models import StudentClassroom
-            deleted_count = StudentClassroom.objects.filter(
-                student_id__in=student_ids,
-                classroom=classroom
-            ).delete()[0]
-
             # Set current_class to None (they're unassigned now)
             students.update(current_class=None)
 
             # Invalidate cache
             invalidate_students_cache(request.active_branch.id)
 
-            logger.info(f"Removed {count} students from classroom (deleted {deleted_count} historical records)")
+            logger.info(f"Removed {count} students from classroom")
 
             return Response({
                 'success': True,
@@ -2126,39 +2118,20 @@ class ClassroomAllocateStudentsView(APIView):
 
             count = students.count()
 
-            # CRITICAL: Create historical records for BOTH old and new classrooms
-            # This ensures students NEVER disappear from their old classroom
-            from .models import StudentClassroom
+            # TODO: StudentClassroom historical tracking will be implemented after migration issues are resolved
+            # For now, we only update current_class when set_as_current is True
 
-            for student in students:
-                # 1. First, preserve the OLD classroom record (if they have one)
-                if student.current_class:
-                    StudentClassroom.objects.get_or_create(
-                        student=student,
-                        classroom=student.current_class,
-                        academic_year=student.current_class.academic_year,
-                        defaults={'assignment_type': 'initial'}
-                    )
-
-                # 2. Then, create NEW classroom record (for promotion)
-                StudentClassroom.objects.get_or_create(
-                    student=student,
-                    classroom=classroom,
-                    academic_year=classroom.academic_year,
-                    defaults={'assignment_type': 'promotion'}
-                )
-
-            # If set_as_current is True, ALSO update current_class pointer
-            # Otherwise, students are allocated for future but current_class doesn't change
+            # If set_as_current is True, update current_class pointer
+            # Otherwise, students remain in their current class
             if set_as_current:
                 students.update(current_class=classroom)
                 # Invalidate cache when students are actually moved
                 invalidate_students_cache(request.active_branch.id)
-                message = f'Successfully moved {count} student(s) to {classroom.name} as current classroom (preserved in old classroom records)'
+                message = f'Successfully moved {count} student(s) to {classroom.name} as current classroom'
             else:
-                # Students are allocated for promotion but current_class pointer doesn't change
-                # They will appear in BOTH old and new classroom's records
-                message = f'Successfully allocated {count} student(s) to {classroom.name} (they remain in current class and appear in both classroom records)'
+                # Students are allocated for promotion but current_class doesn't change
+                # NOTE: Without StudentClassroom table, they won't appear in new classroom yet
+                message = f'Successfully allocated {count} student(s) to {classroom.name} (feature pending - table creation needed)'
 
             logger.info(f"Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
@@ -2207,31 +2180,10 @@ class ClassroomCrossBranchAssignView(APIView):
             old_branch_id = request.active_branch.id
             new_branch_id = classroom.branch.id
 
-            # CRITICAL: Create historical records for BOTH old and new classrooms
-            # This ensures students remain in old classroom records forever
-            from .models import StudentClassroom
+            # TODO: StudentClassroom historical tracking will be implemented after migration issues are resolved
 
-            for student in students:
-                # 1. First, preserve the OLD classroom record (if they have one)
-                if student.current_class:
-                    StudentClassroom.objects.get_or_create(
-                        student=student,
-                        classroom=student.current_class,
-                        academic_year=student.current_class.academic_year,
-                        defaults={'assignment_type': 'initial'}
-                    )
-
-                # 2. Then, create NEW classroom record (in new branch)
-                StudentClassroom.objects.get_or_create(
-                    student=student,
-                    classroom=classroom,
-                    academic_year=classroom.academic_year,
-                    defaults={'assignment_type': 'cross_branch'}
-                )
-
-            # 3. Update BOTH current_class AND branch
+            # Update BOTH current_class AND branch
             # The student now belongs to the new branch's student list
-            # But they remain in old classroom's historical records
             students.update(
                 current_class=classroom,
                 branch=classroom.branch
@@ -2242,7 +2194,7 @@ class ClassroomCrossBranchAssignView(APIView):
             if new_branch_id != old_branch_id:
                 invalidate_students_cache(new_branch_id)
 
-            logger.info(f"Assigned {count} students across branch to {classroom.name} (Branch: {classroom.branch.name}), preserved old records")
+            logger.info(f"Assigned {count} students across branch to {classroom.name} (Branch: {classroom.branch.name})")
 
             return Response({
                 'success': True,
@@ -2285,40 +2237,14 @@ class ClassroomAddSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Get students and subjects
-            students = Student.objects.filter(
-                id__in=student_ids,
-                branch=request.active_branch
-            )
+            # TODO: StudentSubject feature requires database table creation
+            # This feature will be implemented once migration issues are resolved
 
-            from .models import Subject, StudentSubject
-
-            subjects = Subject.objects.filter(id__in=subject_ids)
-
-            if not subjects.exists():
-                return Response({
-                    'error': 'Invalid subjects selected'
-                }, status=status.HTTP_400_BAD_REQUEST)
-
-            # Add subjects to students
-            added_count = 0
-            for student in students:
-                for subject in subjects:
-                    # Use get_or_create to avoid duplicates
-                    obj, created = StudentSubject.objects.get_or_create(
-                        student=student,
-                        subject=subject,
-                        classroom=classroom,
-                        defaults={'is_compulsory': False}  # Default to not compulsory
-                    )
-                    if created:
-                        added_count += 1
-
-            logger.info(f"Added {added_count} subject assignments to {students.count()} students in {classroom.name}")
+            logger.info(f"Add subjects feature pending - table creation needed")
 
             return Response({
                 'success': True,
-                'message': f'Successfully added {subjects.count()} subject(s) to {students.count()} student(s)'
+                'message': 'Subject management feature coming soon (pending database migration)'
             })
 
         except Class.DoesNotExist:
@@ -2357,20 +2283,14 @@ class ClassroomRemoveSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Remove subjects from students
-            from .models import StudentSubject
+            # TODO: StudentSubject feature requires database table creation
+            # This feature will be implemented once migration issues are resolved
 
-            deleted_count = StudentSubject.objects.filter(
-                student_id__in=student_ids,
-                subject_id__in=subject_ids,
-                classroom=classroom
-            ).delete()[0]  # delete() returns tuple (count, dict)
-
-            logger.info(f"Removed {deleted_count} subject assignments from students in {classroom.name}")
+            logger.info(f"Remove subjects feature pending - table creation needed")
 
             return Response({
                 'success': True,
-                'message': f'Successfully removed {deleted_count} subject assignment(s)'
+                'message': 'Subject management feature coming soon (pending database migration)'
             })
 
         except Class.DoesNotExist:

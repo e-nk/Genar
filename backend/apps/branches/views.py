@@ -19,8 +19,13 @@ class BranchListView(APIView):
     def get(self, request):
         """Get all branches."""
         branches = Branch.objects.filter(is_active=True).order_by('-is_main', 'name')
+        logger.info(f"🔍 Fetching branches - Found {branches.count()} active branches")
+        for branch in branches:
+            logger.info(f"  📌 Branch: {branch.name} (ID: {branch.id}, Active: {branch.is_active}, Logo: {branch.logo})")
+
         serializer = BranchSerializer(branches, many=True)
-        
+        logger.info(f"📤 Returning {len(serializer.data)} branches to frontend")
+
         return Response({
             'branches': serializer.data
         })
@@ -40,10 +45,11 @@ class BranchCreateView(APIView):
             }, status=status.HTTP_403_FORBIDDEN)
         
         serializer = BranchSerializer(data=request.data)
-        
+
         if serializer.is_valid():
             branch = serializer.save()
-            
+            logger.info(f"✅ Branch created - ID: {branch.id}, Name: {branch.name}, Code: {branch.code}, Active: {branch.is_active}")
+
             return Response({
                 'success': True,
                 'message': 'Branch created successfully',
@@ -91,7 +97,12 @@ class BranchDetailView(APIView):
                 try:
                     # The file save happens here (including R2 upload)
                     branch = serializer.save()
-                    logger.info(f"Branch saved. Logo: {branch.logo}")
+                    logger.info(f"✅ Branch saved - ID: {branch.id}, Name: {branch.name}, Logo: {branch.logo}, Active: {branch.is_active}")
+
+                    # Force refresh from database to ensure we have latest data
+                    branch.refresh_from_db()
+                    logger.info(f"🔄 After refresh - Logo: {branch.logo}, Active: {branch.is_active}")
+
                     return Response({
                         'success': True,
                         'message': 'Branch updated successfully',

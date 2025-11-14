@@ -540,8 +540,16 @@ class StudentBatchUpdateView(APIView):
             # Update students
             students.update(**{field: value})
 
-            # Invalidate cache
-            cache.delete(f'students_list_{request.active_branch.id}_')
+            # Invalidate all student caches
+            branch = getattr(request, 'active_branch', None)
+            if branch:
+                # Delete all cached student queries for this branch
+                cache_pattern = f'students_list_{branch.id}_*'
+                # Simple approach: clear main cache
+                cache.delete(f'students_list_{branch.id}_')
+                # Also clear without filters
+                from django.core.cache import cache as django_cache
+                django_cache.clear()
 
             logger.info(f"✅ Updated {count} students: {field}={value}")
 

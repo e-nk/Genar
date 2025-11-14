@@ -5,20 +5,31 @@ import { useRouter } from 'next/navigation';
 import {
   Users,
   Plus,
-  Search,
   Filter,
-  Eye,
+  FileText,
   Hash,
-  Calendar,
-  AlertCircle,
   CheckCircle,
   X,
+  Download,
+  Loader2,
+  ChevronDown,
+  Zap,
+  GitBranch,
+  UserPlus,
+  Edit3,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import SearchableSelect from '@/components/SearchableSelect';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 // ===== INTERFACES =====
 interface Student {
@@ -34,8 +45,12 @@ interface Student {
   enrollment_date?: string;
   status: string;
   classroom_name?: string;
+  current_class?: number | null;
   mode_of_learning: string;
   account_balance: number;
+  country?: string;
+  religion?: string;
+  unique_personal_id?: string;
 }
 
 interface Classroom {
@@ -49,42 +64,120 @@ interface Branch {
   name: string;
 }
 
+interface AcademicYear {
+  id: number;
+  name: string;
+  start_date: string;
+  end_date: string;
+  is_active: boolean;
+}
+
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'alumni', label: 'Alumni' },
+  { value: 'deceased', label: 'Deceased' },
+  { value: 'graduated', label: 'Graduated' },
+  { value: 'inactive', label: 'Inactive' },
+  { value: 'suspended', label: 'Suspended' },
+  { value: 'transferred', label: 'Transferred' },
+];
+
 // ===== MAIN COMPONENT =====
 export default function StudentsPage() {
   const router = useRouter();
-  
+
   const [students, setStudents] = useState<Student[]>([]);
-  const [filteredStudents, setFilteredStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
-  
-  // Filter states
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedStatus, setSelectedStatus] = useState('all');
-  const [selectedClassroom, setSelectedClassroom] = useState('all');
-  const [selectedBranch, setSelectedBranch] = useState('all');
-  const [selectedGender, setSelectedGender] = useState('all');
-  const [selectedMode, setSelectedMode] = useState('all');
-  const [showFilters, setShowFilters] = useState(false);
-  
-  // Data for filters
-  const [classes, setClasses] = useState<Classroom[]>([]);
+
+  // Selection state
+  const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
+  const [selectAll, setSelectAll] = useState(false);
+
+  // Modals
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [showCrossBranchModal, setShowCrossBranchModal] = useState(false);
+  const [showAllocateModal, setShowAllocateModal] = useState(false);
+  const [showBatchUpdateModal, setShowBatchUpdateModal] = useState(false);
+
+  // Data for dropdowns
+  const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
+
+  // Add Student Form
+  const [formData, setFormData] = useState({
+    first_name: '',
+    last_name: '',
+    middle_name: '',
+    admission_number: '',
+    email: '',
+    phone: '',
+    date_of_birth: '',
+    gender: 'male',
+    mode_of_learning: 'day',
+    current_class: null as number | null,
+  });
+
+  // Filter State
+  const [filters, setFilters] = useState({
+    order_by: 'admission_number',
+    order: 'asc',
+    status: '',
+    gender: '',
+    classroom: null as number | null,
+    mode_of_learning: '',
+    academic_year: null as number | null,
+    without_parent: false,
+    search: '',
+  });
+
+  // Export State
+  const [exportStatus, setExportStatus] = useState('');
+  const [exporting, setExporting] = useState(false);
+
+  // Batch action states
+  const [targetBranch, setTargetBranch] = useState<number | null>(null);
+  const [allocateClassroom, setAllocateClassroom] = useState<number | null>(null);
+  const [setAsCurrentClassroom, setSetAsCurrentClassroom] = useState(true);
+  const [batchUpdateField, setBatchUpdateField] = useState('status');
+  const [batchUpdateValue, setBatchUpdateValue] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     fetchStudents();
-    fetchClasses();
+    fetchClassrooms();
     fetchBranches();
+    fetchAcademicYears();
   }, []);
 
   useEffect(() => {
-    applyFilters();
-  }, [students, searchQuery, selectedStatus, selectedClassroom, selectedBranch, selectedGender, selectedMode]);
+    fetchStudents();
+  }, [filters]);
+
+  useEffect(() => {
+    setSelectAll(selectedStudents.length === students.length && students.length > 0);
+  }, [selectedStudents, students]);
 
   const fetchStudents = async () => {
     try {
-      const data = await api.get<{ students: Student[] }>('/api/school/students');
-      setStudents(data.students);
-      setFilteredStudents(data.students);
+      setLoading(true);
+      const params = new URLSearchParams();
+
+      if (filters.search) params.append('search', filters.search);
+      if (filters.status) params.append('status', filters.status);
+      if (filters.gender) params.append('gender', filters.gender);
+      if (filters.classroom) params.append('classroom', filters.classroom.toString());
+      if (filters.mode_of_learning) params.append('mode_of_learning', filters.mode_of_learning);
+      params.append('order_by', filters.order === 'desc' ? `-${filters.order_by}` : filters.order_by);
+
+      const data = await api.get<{ students: Student[] }>(`/api/school/students?${params.toString()}`);
+
+      let studentsList = data.students;
+
+      setStudents(studentsList);
+      setSelectedStudents([]);
     } catch (error) {
       toast.error('Failed to load students');
     } finally {
@@ -92,12 +185,12 @@ export default function StudentsPage() {
     }
   };
 
-  const fetchClasses = async () => {
+  const fetchClassrooms = async () => {
     try {
       const data = await api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms');
-      setClasses(data.classrooms || []);
+      setClassrooms(data.classrooms || []);
     } catch (error) {
-      console.error('Failed to load classes');
+      console.error('Failed to load classrooms');
     }
   };
 
@@ -110,98 +203,225 @@ export default function StudentsPage() {
     }
   };
 
-  const applyFilters = () => {
-    let filtered = [...students];
+  const fetchAcademicYears = async () => {
+    try {
+      const data = await api.get<{ academic_years: AcademicYear[] }>('/api/school/academics/academic-years');
+      setAcademicYears(data.academic_years || []);
+    } catch (error) {
+      console.error('Failed to load academic years');
+    }
+  };
 
-    // Search filter
-    if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(
-        (student) =>
-          student.first_name.toLowerCase().includes(query) ||
-          student.last_name.toLowerCase().includes(query) ||
-          student.admission_number.toLowerCase().includes(query) ||
-          student.email?.toLowerCase().includes(query) ||
-          student.phone?.includes(query)
-      );
+  const handleAddStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    try {
+      await api.post('/api/school/students', formData);
+      toast.success('Student added successfully');
+      setShowAddModal(false);
+      setFormData({
+        first_name: '',
+        last_name: '',
+        middle_name: '',
+        admission_number: '',
+        email: '',
+        phone: '',
+        date_of_birth: '',
+        gender: 'male',
+        mode_of_learning: 'day',
+        current_class: null,
+      });
+      fetchStudents();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to add student');
+    }
+  };
+
+  const handleExport = async () => {
+    try {
+      setExporting(true);
+
+      const params = new URLSearchParams();
+      if (exportStatus) params.append('status', exportStatus);
+
+      const data = await api.get<{ students: Student[] }>(`/api/school/students?${params.toString()}`);
+
+      if (!data.students || data.students.length === 0) {
+        toast.error('No records to export');
+        setExporting(false);
+        return;
+      }
+
+      // Create CSV content
+      const headers = ['Adm.No.', 'Name', 'Gender', 'Country', 'Religion', 'Date of Birth', 'UPI', 'Mode of Learning', 'Classroom', 'Status'];
+      const rows = data.students.map(s => [
+        s.admission_number,
+        `${s.first_name} ${s.middle_name || ''} ${s.last_name}`.trim(),
+        s.gender,
+        s.country || '',
+        s.religion || '',
+        s.date_of_birth || '',
+        s.unique_personal_id || '',
+        s.mode_of_learning,
+        s.classroom_name || 'Not assigned',
+        s.status,
+      ]);
+
+      const csvContent = [
+        headers.join(','),
+        ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+      ].join('\n');
+
+      // Download CSV
+      const blob = new Blob([csvContent], { type: 'text/csv' });
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `students_${exportStatus || 'all'}_${new Date().toISOString().split('T')[0]}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+
+      toast.success(`Exported ${data.students.length} student(s)`);
+      setShowExportModal(false);
+      setExportStatus('');
+    } catch (error) {
+      toast.error('Failed to export students');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleCrossBranchAssign = async () => {
+    if (!targetBranch) {
+      toast.error('Please select a target branch');
+      return;
     }
 
-    // Status filter
-    if (selectedStatus !== 'all') {
-      filtered = filtered.filter((student) => student.status === selectedStatus);
+    setSubmitting(true);
+    try {
+      const response = await api.post(`/api/school/students/cross-branch-assign/`, {
+        student_ids: selectedStudents,
+        target_branch: targetBranch,
+      });
+
+      toast.success(response.message || 'Students assigned to new branch successfully');
+      setShowCrossBranchModal(false);
+      setTargetBranch(null);
+      setSelectedStudents([]);
+      fetchStudents();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to assign students to new branch');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAllocateClassroom = async () => {
+    if (!allocateClassroom) {
+      toast.error('Please select a classroom');
+      return;
     }
 
-    // Classroom filter
-    if (selectedClassroom !== 'all') {
-      filtered = filtered.filter((student) => student.classroom_name === selectedClassroom);
+    setSubmitting(true);
+    try {
+      const response = await api.post(`/api/school/students/allocate-classroom/`, {
+        student_ids: selectedStudents,
+        classroom: allocateClassroom,
+        set_as_current: setAsCurrentClassroom,
+      });
+
+      toast.success(response.message || 'Students allocated to classroom successfully');
+      setShowAllocateModal(false);
+      setAllocateClassroom(null);
+      setSetAsCurrentClassroom(true);
+      setSelectedStudents([]);
+      fetchStudents();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to allocate students to classroom');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleBatchUpdate = async () => {
+    if (!batchUpdateValue) {
+      toast.error(`Please select a ${batchUpdateField}`);
+      return;
     }
 
-    // Gender filter (New)
-    if (selectedGender !== 'all') {
-        filtered = filtered.filter((student) => student.gender.toLowerCase() === selectedGender);
+    setSubmitting(true);
+    try {
+      const response = await api.post(`/api/school/students/batch-update/`, {
+        student_ids: selectedStudents,
+        field: batchUpdateField,
+        value: batchUpdateValue,
+      });
+
+      toast.success(response.message || 'Students updated successfully');
+      setShowBatchUpdateModal(false);
+      setBatchUpdateField('status');
+      setBatchUpdateValue('');
+      setSelectedStudents([]);
+      fetchStudents();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to update students');
+    } finally {
+      setSubmitting(false);
     }
+  };
 
-    // Mode of Learning filter (New)
-    if (selectedMode !== 'all') {
-        filtered = filtered.filter((student) => student.mode_of_learning.toLowerCase() === selectedMode);
-    }
-
-
-    setFilteredStudents(filtered);
+  const applyFilter = () => {
+    setShowFilterModal(false);
+    fetchStudents();
   };
 
   const clearFilters = () => {
-    setSearchQuery('');
-    setSelectedStatus('all');
-    setSelectedClassroom('all');
-    setSelectedBranch('all');
-    setSelectedGender('all');
-    setSelectedMode('all');
-    setShowFilters(false);
-  };
-
-  // 1. UPDATED: Uses standard Tailwind classes for your requested colors (purple/green/red)
-  const getBalanceColorClasses = (balance: number) => {
-    // If > 0, Student has Credit (Purple)
-    if (balance > 0) return 'bg-purple-100 text-purple-700 border-purple-300';
-    // If == 0, Paid Up (Green)
-    if (balance === 0) return 'bg-green-100 text-green-700 border-green-300';
-    // If < 0, Student Owes (Red)
-    return 'bg-red-100 text-red-700 border-red-300';
-  };
-
-  // 2. SIMPLIFIED: Returns only the absolute value, formatted
-  const formatBalance = (balance: number) => {
-    return Math.abs(balance).toLocaleString(undefined, { 
-      minimumFractionDigits: 2, 
-      maximumFractionDigits: 2 
+    setFilters({
+      order_by: 'admission_number',
+      order: 'asc',
+      status: '',
+      gender: '',
+      classroom: null,
+      mode_of_learning: '',
+      academic_year: null,
+      without_parent: false,
+      search: '',
     });
+    setShowFilterModal(false);
   };
 
-  // 3. Status Text (Used to show if it's "Credit" or "Owing")
-  const getBalanceStatusText = (balance: number) => {
-    if (balance > 0) return 'Credit';
-    if (balance === 0) return 'Paid';
-    return 'Owing';
+  const toggleSelectAll = () => {
+    if (selectAll) {
+      setSelectedStudents([]);
+    } else {
+      setSelectedStudents(students.map(s => s.id));
+    }
   };
-  
-  // NOTE: getBalanceIcon has been removed as per the request to simplify to just color/text.
 
+  const toggleStudentSelection = (studentId: number) => {
+    if (selectedStudents.includes(studentId)) {
+      setSelectedStudents(selectedStudents.filter(id => id !== studentId));
+    } else {
+      setSelectedStudents([...selectedStudents, studentId]);
+    }
+  };
 
   const activeFiltersCount = [
-    searchQuery,
-    selectedStatus !== 'all' ? selectedStatus : null,
-    selectedClassroom !== 'all' ? selectedClassroom : null,
-    selectedBranch !== 'all' ? selectedBranch : null,
-    selectedGender !== 'all' ? selectedGender : null,
-    selectedMode !== 'all' ? selectedMode : null,
+    filters.status,
+    filters.gender,
+    filters.classroom,
+    filters.mode_of_learning,
+    filters.academic_year,
+    filters.without_parent,
   ].filter(Boolean).length;
 
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-600">Loading students...</p>
         </div>
       </div>
@@ -210,195 +430,158 @@ export default function StudentsPage() {
 
   return (
     <div className="space-y-5 max-w-[1400px] mx-auto">
-      {/* Header with Stats */}
-      <div className="rounded-lg border overflow-hidden" style={{ borderColor: '#bcd654' }}>
-        <div className="p-5" style={{ backgroundColor: '#D0E76A' }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="p-3 rounded-lg" style={{ backgroundColor: '#bcd654' }}>
-                <Users className="w-7 h-7 text-gray-800" />
+      {/* Compact One-Line Header with Stats */}
+      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+        <div className="p-4" style={{ backgroundColor: '#D0E76A' }}>
+          <div className="flex items-center justify-between gap-4">
+            {/* Left: Title + Stats */}
+            <div className="flex items-center gap-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-white/40">
+                  <Users className="w-5 h-5 text-gray-800" />
+                </div>
+                <h1 className="text-lg font-bold text-gray-900">Students</h1>
               </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">Students</h1>
-                <p className="text-sm text-gray-700">Manage student records and information</p>
+
+              {/* Inline Stats */}
+              <div className="flex items-center gap-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-700 font-medium">Total:</span>
+                  <span className="font-bold text-gray-900">{students.length}</span>
+                </div>
+                <div className="h-4 w-px bg-gray-400" />
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-700 font-medium">Active:</span>
+                  <span className="font-bold text-green-700">
+                    {students.filter((s) => s.status === 'active').length}
+                  </span>
+                </div>
+                <div className="h-4 w-px bg-gray-400" />
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-700 font-medium">Inactive:</span>
+                  <span className="font-bold text-gray-700">
+                    {students.filter((s) => s.status === 'inactive').length}
+                  </span>
+                </div>
               </div>
             </div>
-            <Button
-              onClick={() => router.push('/school/students/create')}
-              className="bg-school-primary-purple hover:bg-school-primary-purple/90"
-              size="sm"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Student
-            </Button>
+
+            {/* Right: Action Buttons */}
+            <div className="flex items-center gap-2">
+              {/* Batch Actions - show when students are selected */}
+              {selectedStudents.length > 0 && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm">
+                      <Zap className="w-4 h-4" />
+                      Batch Action ({selectedStudents.length})
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="w-64">
+                    <DropdownMenuItem
+                      onClick={() => setShowCrossBranchModal(true)}
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
+                      <GitBranch className="w-4 h-4" />
+                      <span>Assign Across Branch</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setShowAllocateModal(true)}
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Allocate Classroom</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      onClick={() => setShowBatchUpdateModal(true)}
+                      className="flex items-center gap-2 cursor-pointer"
+                    >
+                      <Edit3 className="w-4 h-4" />
+                      <span>Batch Update</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+
+              <Button
+                onClick={() => setShowAddModal(true)}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+                size="sm"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Add Student
+              </Button>
+
+              <Button
+                variant="outline"
+                onClick={() => setShowFilterModal(true)}
+                size="sm"
+                className={`hover:bg-blue-50 ${activeFiltersCount > 0 ? 'border-school-primary-navy' : ''}`}
+              >
+                <Filter className="w-4 h-4 mr-2" />
+                Filter
+                {activeFiltersCount > 0 && (
+                  <span className="ml-2 bg-school-primary-navy text-white text-xs px-1.5 py-0.5 rounded-full">
+                    {activeFiltersCount}
+                  </span>
+                )}
+              </Button>
+
+              {/* Actions Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="hover:bg-blue-50"
+                  >
+                    Actions
+                    <ChevronDown className="w-4 h-4 ml-2" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem
+                    onClick={() => setShowExportModal(true)}
+                    className="flex items-center gap-2 cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Download Students</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
         </div>
 
-        {/* Stats Bar */}
-        <div className="grid grid-cols-4 bg-white border-t" style={{ borderColor: '#bcd654' }}>
-          <div className="p-3 text-center border-r border-gray-200">
-            <p className="text-xs font-medium text-gray-600 mb-1">Total Students</p>
-            <p className="text-lg font-bold text-gray-900">{students.length}</p>
-          </div>
-          <div className="p-3 text-center border-r border-gray-200">
-            <p className="text-xs font-medium text-gray-600 mb-1">Active</p>
-            <p className="text-lg font-bold text-green-600">
-              {students.filter((s) => s.status === 'active').length}
-            </p>
-          </div>
-          <div className="p-3 text-center border-r border-gray-200">
-            <p className="text-xs font-medium text-gray-600 mb-1">Inactive</p>
-            <p className="text-lg font-bold text-gray-600">
-              {students.filter((s) => s.status === 'inactive').length}
-            </p>
-          </div>
-          <div className="p-3 text-center">
-            <p className="text-xs font-medium text-gray-600 mb-1">Showing</p>
-            <p className="text-lg font-bold text-school-primary-purple">{filteredStudents.length}</p>
-          </div>
+        {/* Search Bar */}
+        <div className="p-4 bg-white border-t border-gray-200">
+          <Input
+            type="text"
+            placeholder="Search by name, admission number, email, phone..."
+            value={filters.search}
+            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+            className="max-w-md"
+          />
         </div>
       </div>
 
-      {/* Search and Filters */}
-      <div className="bg-white rounded-lg border border-gray-200 p-4">
-        <div className="flex gap-3">
-          {/* Search */}
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              type="text"
-              placeholder="Search by name, admission number..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-
-          {/* Filter Toggle */}
-          <Button
-            variant="outline"
-            onClick={() => setShowFilters(!showFilters)}
-            className={activeFiltersCount > 0 ? 'border-school-primary-purple' : ''}
-          >
-            <Filter className="w-4 h-4 mr-2" />
-            Filters
-            {activeFiltersCount > 0 && (
-              <span className="ml-2 bg-school-primary-purple text-white text-xs px-2 py-0.5 rounded-full">
-                {activeFiltersCount}
-              </span>
-            )}
-          </Button>
-
-          {activeFiltersCount > 0 && (
-            <Button variant="ghost" onClick={clearFilters} size="sm">
-              <X className="w-4 h-4 mr-1" />
-              Clear
-            </Button>
-          )}
-        </div>
-
-        {/* Filter Panel */}
-        {showFilters && (
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mt-4 pt-4 border-t border-gray-200">
-            {/* Status Filter */}
-            <div>
-              <Label className="text-xs font-medium mb-2 block">Status</Label>
-              <select
-                value={selectedStatus}
-                onChange={(e) => setSelectedStatus(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-              >
-                <option value="all">All Statuses</option>
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-                <option value="graduated">Graduated</option>
-                <option value="transferred">Transferred</option>
-              </select>
-            </div>
-
-            {/* Gender Filter (Restored) */}
-            <div>
-              <Label className="text-xs font-medium mb-2 block">Gender</Label>
-              <select
-                value={selectedGender}
-                onChange={(e) => setSelectedGender(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-              >
-                <option value="all">All Genders</option>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-                <option value="other">Other</option>
-              </select>
-            </div>
-
-            {/* Mode of Learning Filter (Restored) */}
-            <div>
-              <Label className="text-xs font-medium mb-2 block">Mode</Label>
-              <select
-                value={selectedMode}
-                onChange={(e) => setSelectedMode(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-              >
-                <option value="all">All Modes</option>
-                <option value="day">Day</option>
-                <option value="boarding">Boarding</option>
-              </select>
-            </div>
-
-
-            {/* Classroom Filter */}
-            <div>
-              <Label className="text-xs font-medium mb-2 block">Classroom</Label>
-              <select
-                value={selectedClassroom}
-                onChange={(e) => setSelectedClassroom(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-              >
-                <option value="all">All Classrooms</option>
-                {classes.map((classroom) => (
-                  <option key={classroom.id} value={classroom.name}>
-                    {classroom.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Branch Filter */}
-            <div>
-              <Label className="text-xs font-medium mb-2 block">Branch</Label>
-              <select
-                value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-purple"
-              >
-                <option value="all">All Branches</option>
-                {branches.map((branch) => (
-                  <option key={branch.id} value={branch.name}>
-                    {branch.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Students List - Compact */}
-      {filteredStudents.length === 0 ? (
+      {/* Students List */}
+      {students.length === 0 ? (
         <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
           <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
             <Users className="w-8 h-8 text-blue-600" />
           </div>
           <h3 className="text-lg font-semibold text-gray-900 mb-2">No Students Found</h3>
           <p className="text-gray-600 mb-6">
-            {searchQuery || activeFiltersCount > 0
+            {activeFiltersCount > 0
               ? 'Try adjusting your filters'
               : 'Get started by adding your first student'}
           </p>
-          {!searchQuery && activeFiltersCount === 0 && (
+          {activeFiltersCount === 0 && (
             <Button
-              onClick={() => router.push('/school/students/create')}
-              className="bg-school-primary-purple hover:bg-school-primary-purple/90"
+              onClick={() => setShowAddModal(true)}
+              className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
             >
               <Plus className="w-4 h-4 mr-2" />
               Add First Student
@@ -410,11 +593,19 @@ export default function StudentsPage() {
           <table className="w-full">
             <thead style={{ backgroundColor: '#D0E76A' }}>
               <tr>
-                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-900">
-                  Admission No.
+                <th className="px-4 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={selectAll}
+                    onChange={toggleSelectAll}
+                    className="w-4 h-4 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                  />
                 </th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-900">
-                  Student Name
+                  Name
+                </th>
+                <th className="text-left px-4 py-3 text-xs font-semibold text-gray-900">
+                  Admission No.
                 </th>
                 <th className="text-left px-4 py-3 text-xs font-semibold text-gray-900">
                   Gender
@@ -432,18 +623,40 @@ export default function StudentsPage() {
                   Status
                 </th>
                 <th className="text-right px-4 py-3 text-xs font-semibold text-gray-900">
-                  Actions
+                  Action
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-200">
-              {filteredStudents.map((student) => (
+              {students.map((student) => (
                 <tr
                   key={student.id}
-                  className="hover:bg-gray-50 transition-colors cursor-pointer"
-                  onClick={() => router.push(`/school/students/${student.id}`)}
+                  className={`hover:bg-blue-50 transition-colors ${selectedStudents.includes(student.id) ? 'bg-blue-100' : ''}`}
                 >
-                  {/* Admission Number */}
+                  <td className="px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedStudents.includes(student.id)}
+                      onChange={() => toggleStudentSelection(student.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-4 h-4 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                    />
+                  </td>
+
+                  {/* Name */}
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-school-primary-navy text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
+                        {student.first_name[0]}
+                        {student.last_name[0]}
+                      </div>
+                      <p className="text-sm font-semibold text-gray-900 truncate">
+                        {student.first_name} {student.middle_name} {student.last_name}
+                      </p>
+                    </div>
+                  </td>
+
+                  {/* Admission No */}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <Hash className="w-3.5 h-3.5 text-gray-400" />
@@ -453,28 +666,7 @@ export default function StudentsPage() {
                     </div>
                   </td>
 
-                  {/* Student Info */}
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-school-primary-purple text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
-                        {student.first_name[0]}
-                        {student.last_name[0]}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-gray-900 truncate">
-                          {student.first_name} {student.middle_name} {student.last_name}
-                        </p>
-                        {student.date_of_birth && (
-                          <p className="text-xs text-gray-500 flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            {new Date(student.date_of_birth).toLocaleDateString()}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </td>
-
-                  {/* Gender (Restored) */}
+                  {/* Gender */}
                   <td className="px-4 py-3">
                     <span className="text-sm text-gray-900 font-medium capitalize">
                       {student.gender}
@@ -492,22 +684,17 @@ export default function StudentsPage() {
                     )}
                   </td>
 
-                  {/* Mode (Restored) */}
+                  {/* Mode */}
                   <td className="px-4 py-3">
                     <span className="text-sm text-gray-900 font-medium capitalize">
                       {student.mode_of_learning}
                     </span>
                   </td>
 
-                  {/* Balance (SIMPLIFIED) */}
+                  {/* Balance */}
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border text-xs font-semibold ${getBalanceColorClasses(
-                        student.account_balance
-                      )}`}
-                    >
-                      {/* Displays: Credit: KSh 500.00 OR Owing: KSh 1,000.00 */}
-                      {getBalanceStatusText(student.account_balance)}: KSh {formatBalance(student.account_balance)}
+                    <span className="text-sm text-gray-900 font-medium">
+                      KSh {student.account_balance.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </span>
                   </td>
 
@@ -529,7 +716,7 @@ export default function StudentsPage() {
                     </span>
                   </td>
 
-                  {/* Actions */}
+                  {/* Action */}
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-2">
                       <button
@@ -537,10 +724,11 @@ export default function StudentsPage() {
                           e.stopPropagation();
                           router.push(`/school/students/${student.id}`);
                         }}
-                        className="p-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"
+                        className="flex items-center gap-1 px-3 py-1.5 text-sm text-gray-700 hover:bg-blue-100 rounded-lg transition-colors"
                         title="View Details"
                       >
-                        <Eye className="w-4 h-4" />
+                        <FileText className="w-4 h-4" />
+                        <span>View</span>
                       </button>
                     </div>
                   </td>
@@ -548,6 +736,579 @@ export default function StudentsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Add Student Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Add Student</h2>
+              <button
+                onClick={() => setShowAddModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddStudent} className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>First Name *</Label>
+                  <Input
+                    required
+                    value={formData.first_name}
+                    onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Last Name *</Label>
+                  <Input
+                    required
+                    value={formData.last_name}
+                    onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label>Middle Name</Label>
+                <Input
+                  value={formData.middle_name}
+                  onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Admission Number *</Label>
+                  <Input
+                    required
+                    value={formData.admission_number}
+                    onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Date of Birth</Label>
+                  <Input
+                    type="date"
+                    value={formData.date_of_birth}
+                    onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Email</Label>
+                  <Input
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label>Phone</Label>
+                  <Input
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Gender *</Label>
+                  <select
+                    required
+                    value={formData.gender}
+                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <Label>Mode of Learning *</Label>
+                  <select
+                    required
+                    value={formData.mode_of_learning}
+                    onChange={(e) => setFormData({ ...formData, mode_of_learning: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="day">Day</option>
+                    <option value="boarding">Boarding</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <Label>Classroom</Label>
+                <SearchableSelect
+                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                  value={formData.current_class?.toString() || ''}
+                  onChange={(value) => setFormData({ ...formData, current_class: value ? parseInt(value.toString()) : null })}
+                  placeholder="Select classroom..."
+                />
+              </div>
+
+              <div className="flex items-center gap-3 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowAddModal(false)}
+                  className="flex-1"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+                >
+                  Add Student
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Filter Modal */}
+      {showFilterModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Filter</h2>
+              <button
+                onClick={() => setShowFilterModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Order By</Label>
+                  <select
+                    value={filters.order_by}
+                    onChange={(e) => setFilters({ ...filters, order_by: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="name">Name</option>
+                    <option value="admission_number">Admission</option>
+                  </select>
+                </div>
+                <div>
+                  <Label>Order</Label>
+                  <select
+                    value={filters.order}
+                    onChange={(e) => setFilters({ ...filters, order: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="asc">Ascending</option>
+                    <option value="desc">Descending</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <Label>Status</Label>
+                <select
+                  value={filters.status}
+                  onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                >
+                  <option value="">All Statuses</option>
+                  {STATUS_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label>Gender</Label>
+                  <select
+                    value={filters.gender}
+                    onChange={(e) => setFilters({ ...filters, gender: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="">All Genders</option>
+                    <option value="male">Male</option>
+                    <option value="female">Female</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <Label>Mode of Learning</Label>
+                  <select
+                    value={filters.mode_of_learning}
+                    onChange={(e) => setFilters({ ...filters, mode_of_learning: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="">All Modes</option>
+                    <option value="day">Day</option>
+                    <option value="boarding">Boarding</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <Label>Classroom</Label>
+                <SearchableSelect
+                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                  value={filters.classroom?.toString() || ''}
+                  onChange={(value) => setFilters({ ...filters, classroom: value ? parseInt(value.toString()) : null })}
+                  placeholder="Search classroom..."
+                />
+              </div>
+
+              <div>
+                <Label>Academic Year</Label>
+                <SearchableSelect
+                  options={academicYears.map(y => ({ value: y.id.toString(), label: y.name }))}
+                  value={filters.academic_year?.toString() || ''}
+                  onChange={(value) => setFilters({ ...filters, academic_year: value ? parseInt(value.toString()) : null })}
+                  placeholder="Search academic year..."
+                />
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="without_parent"
+                  checked={filters.without_parent}
+                  onChange={(e) => setFilters({ ...filters, without_parent: e.target.checked })}
+                  className="w-4 h-4 text-school-primary-navy rounded border-gray-300 focus:ring-school-primary-navy"
+                />
+                <Label htmlFor="without_parent" className="cursor-pointer">
+                  Only students without a parent
+                </Label>
+              </div>
+
+              <div className="flex items-center gap-3 pt-4 border-t">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={clearFilters}
+                  className="flex-1"
+                >
+                  Clear All
+                </Button>
+                <Button
+                  onClick={applyFilter}
+                  className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+                >
+                  Apply Filter
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Export Modal */}
+      {showExportModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full overflow-hidden">
+            <div className="px-6 py-4 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Exports</h2>
+              <button
+                onClick={() => setShowExportModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div>
+                <Label>Status</Label>
+                <select
+                  value={exportStatus}
+                  onChange={(e) => setExportStatus(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                >
+                  <option value="">All Statuses</option>
+                  {STATUS_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-3 pt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowExportModal(false)}
+                  className="flex-1"
+                  disabled={exporting}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleExport}
+                  className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+                  disabled={exporting}
+                >
+                  {exporting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    <>
+                      <Download className="w-4 h-4 mr-2" />
+                      Submit
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cross-Branch Assign Modal */}
+      {showCrossBranchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowCrossBranchModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
+            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Cross-Branch Assign</h2>
+              <button
+                type="button"
+                onClick={() => setShowCrossBranchModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Target Branch <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  options={branches.map(b => ({ value: b.id.toString(), label: b.name }))}
+                  value={targetBranch?.toString() || ''}
+                  onChange={(value) => setTargetBranch(value ? parseInt(value.toString()) : null)}
+                  placeholder="Select target branch..."
+                />
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3 flex-shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowCrossBranchModal(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleCrossBranchAssign}
+                disabled={submitting}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  'Submit'
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Allocate Classroom Modal */}
+      {showAllocateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowAllocateModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
+            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Allocate Classroom</h2>
+              <button
+                type="button"
+                onClick={() => setShowAllocateModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Classroom <span className="text-red-500">*</span>
+                </label>
+                <SearchableSelect
+                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                  value={allocateClassroom?.toString() || ''}
+                  onChange={(value) => setAllocateClassroom(value ? parseInt(value.toString()) : null)}
+                  placeholder="Search and select classroom..."
+                />
+              </div>
+
+              <div className="flex items-start gap-2 pt-2">
+                <input
+                  type="checkbox"
+                  id="setAsCurrentClassroom"
+                  checked={setAsCurrentClassroom}
+                  onChange={(e) => setSetAsCurrentClassroom(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
+                />
+                <label htmlFor="setAsCurrentClassroom" className="text-sm text-gray-700 cursor-pointer">
+                  <span className="font-medium">Set as Current Classroom</span>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    If checked, students will be moved to this classroom immediately
+                  </p>
+                </label>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3 flex-shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowAllocateModal(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAllocateClassroom}
+                disabled={submitting}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  'Submit'
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Update Modal */}
+      {showBatchUpdateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowBatchUpdateModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
+            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Batch Update</h2>
+              <button
+                type="button"
+                onClick={() => setShowBatchUpdateModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Field <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={batchUpdateField}
+                    onChange={(e) => {
+                      setBatchUpdateField(e.target.value);
+                      setBatchUpdateValue('');
+                    }}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  >
+                    <option value="status">Status</option>
+                    <option value="mode_of_learning">Mode of Learning</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Value <span className="text-red-500">*</span>
+                  </label>
+                  {batchUpdateField === 'status' ? (
+                    <select
+                      value={batchUpdateValue}
+                      onChange={(e) => setBatchUpdateValue(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="">Select status</option>
+                      {STATUS_OPTIONS.map(opt => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <select
+                      value={batchUpdateValue}
+                      onChange={(e) => setBatchUpdateValue(e.target.value)}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="">Select mode</option>
+                      <option value="day">Day</option>
+                      <option value="boarding">Boarding</option>
+                    </select>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3 flex-shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowBatchUpdateModal(false)}
+                disabled={submitting}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleBatchUpdate}
+                disabled={submitting}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  'Submit'
+                )}
+              </Button>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -299,12 +299,36 @@ class Class(models.Model):
     @property
     def active_students_count(self):
         """Get number of active students in this class."""
-        return self.students.filter(status='active').count()
+        from apps.students.models import Student
+        from django.db.models import Q
+
+        # Get students from both:
+        # 1. StudentClassroom historical records (for allocated/promoted students)
+        # 2. Students with current_class = this classroom (for initially assigned)
+        historical_student_ids = self.student_history.values_list('student_id', flat=True).distinct()
+
+        students = Student.objects.filter(
+            Q(id__in=historical_student_ids) | Q(current_class=self)
+        ).filter(status='active').distinct()
+
+        return students.count()
 
     @property
     def total_students_count(self):
         """Get total number of students (active + inactive) in this class."""
-        return self.students.count()
+        from apps.students.models import Student
+        from django.db.models import Q
+
+        # Get students from both:
+        # 1. StudentClassroom historical records (for allocated/promoted students)
+        # 2. Students with current_class = this classroom (for initially assigned)
+        historical_student_ids = self.student_history.values_list('student_id', flat=True).distinct()
+
+        students = Student.objects.filter(
+            Q(id__in=historical_student_ids) | Q(current_class=self)
+        ).distinct()
+
+        return students.count()
 
     @property
     def student_count(self):

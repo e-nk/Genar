@@ -46,11 +46,22 @@ class StudentListView(APIView):
             logger.info(f"⚠️  Skipping cache for classroom-filtered query")
 
         # Optimize query with select_related
-        # If filtering by classroom, don't filter by branch to allow cross-branch students
+        # If filtering by classroom, show students from historical records AND current assignments
         if classroom_filter:
-            students = Student.objects.filter(current_class_id=classroom_filter).select_related(
-                'current_class', 'branch'
-            )
+            from apps.academics.models import StudentClassroom
+            from django.db.models import Q
+
+            # Get student IDs from StudentClassroom historical records
+            historical_student_ids = StudentClassroom.objects.filter(
+                classroom_id=classroom_filter
+            ).values_list('student_id', flat=True).distinct()
+
+            # Show students who either:
+            # 1. Have a StudentClassroom record for this classroom (historical - for allocated/promoted students)
+            # 2. OR their current_class is this classroom (for initially assigned students)
+            students = Student.objects.filter(
+                Q(id__in=historical_student_ids) | Q(current_class_id=classroom_filter)
+            ).select_related('current_class', 'branch').distinct()
         else:
             # Otherwise, filter by branch
             students = Student.objects.filter(branch=branch).select_related(

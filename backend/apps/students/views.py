@@ -349,3 +349,209 @@ class StudentUnlinkEmployeeView(APIView):
             return Response({
                 'error': 'Link not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentCrossBranchAssignView(APIView):
+    """Assign students across branches."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Assign students to a different branch."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can assign students across branches'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        student_ids = request.data.get('student_ids', [])
+        target_branch_id = request.data.get('target_branch')
+
+        if not student_ids:
+            return Response({
+                'error': 'No students selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not target_branch_id:
+            return Response({
+                'error': 'Target branch is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from apps.branches.models import Branch
+            target_branch = Branch.objects.get(id=target_branch_id)
+
+            # Get students
+            students = Student.objects.filter(id__in=student_ids)
+            count = students.count()
+
+            # Update students' branch
+            students.update(branch=target_branch, current_class=None)
+
+            # Invalidate cache
+            cache.delete(f'students_list_{request.active_branch.id}_')
+            cache.delete(f'students_list_{target_branch.id}_')
+
+            logger.info(f"✅ Assigned {count} students to branch {target_branch.name}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully assigned {count} student(s) to {target_branch.name}'
+            })
+
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Target branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentAllocateClassroomView(APIView):
+    """Allocate students to a classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Allocate students to a classroom."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can allocate students'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        student_ids = request.data.get('student_ids', [])
+        classroom_id = request.data.get('classroom')
+        set_as_current = request.data.get('set_as_current', True)
+
+        if not student_ids:
+            return Response({
+                'error': 'No students selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not classroom_id:
+            return Response({
+                'error': 'Classroom is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from apps.academics.models import Class, StudentClassroom
+            classroom = Class.objects.get(id=classroom_id)
+
+            # Get students
+            students = Student.objects.filter(id__in=student_ids)
+            count = students.count()
+
+            already_assigned = []
+            for student in students:
+                # Check if student is already in this classroom
+                exists = StudentClassroom.objects.filter(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year
+                ).exists()
+
+                if exists:
+                    already_assigned.append(student.full_name)
+                    continue
+
+                # Preserve OLD classroom record (if they have one)
+                if student.current_class and student.current_class != classroom:
+                    StudentClassroom.objects.get_or_create(
+                        student=student,
+                        classroom=student.current_class,
+                        academic_year=student.current_class.academic_year,
+                        defaults={'assignment_type': 'initial'}
+                    )
+
+                # Create NEW classroom record
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year,
+                    defaults={'assignment_type': 'promotion'}
+                )
+
+            # Return error if all students already assigned
+            if already_assigned and len(already_assigned) == count:
+                return Response({
+                    'error': f'Student(s) already assigned to this classroom: {", ".join(already_assigned)}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # If set_as_current is True, update current_class pointer
+            if set_as_current:
+                students.update(current_class=classroom)
+                cache.delete(f'students_list_{request.active_branch.id}_')
+
+                if already_assigned:
+                    message = f'Moved {count - len(already_assigned)} student(s) to {classroom.name}. Already assigned: {", ".join(already_assigned)}'
+                else:
+                    message = f'Successfully moved {count} student(s) to {classroom.name}'
+            else:
+                if already_assigned:
+                    message = f'Allocated {count - len(already_assigned)} student(s). Already assigned: {", ".join(already_assigned)}'
+                else:
+                    message = f'Successfully allocated {count} student(s) to {classroom.name}'
+
+            logger.info(f"✅ Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
+
+            return Response({
+                'success': True,
+                'message': message
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentBatchUpdateView(APIView):
+    """Batch update students."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Batch update student field."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can batch update students'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        student_ids = request.data.get('student_ids', [])
+        field = request.data.get('field')
+        value = request.data.get('value')
+
+        if not student_ids:
+            return Response({
+                'error': 'No students selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not field or not value:
+            return Response({
+                'error': 'Field and value are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate field
+        allowed_fields = ['status', 'mode_of_learning']
+        if field not in allowed_fields:
+            return Response({
+                'error': f'Invalid field. Allowed fields: {", ".join(allowed_fields)}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get students
+            students = Student.objects.filter(id__in=student_ids)
+            count = students.count()
+
+            # Update students
+            students.update(**{field: value})
+
+            # Invalidate cache
+            cache.delete(f'students_list_{request.active_branch.id}_')
+
+            logger.info(f"✅ Updated {count} students: {field}={value}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully updated {count} student(s)'
+            })
+
+        except Exception as e:
+            logger.error(f"Error batch updating students: {e}")
+            return Response({
+                'error': 'Failed to update students'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

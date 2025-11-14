@@ -2116,18 +2116,28 @@ class ClassroomAllocateStudentsView(APIView):
 
             count = students.count()
 
-            # If set_as_current is True, move students to the new classroom
-            # Otherwise, students are allocated for promotion but remain in current class
+            # ALWAYS create historical records - this preserves academic year data
+            # The student will forever be in the old classroom's records
+            from .models import StudentClassroom
+            for student in students:
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year,
+                    defaults={'assignment_type': 'promotion'}
+                )
+
+            # If set_as_current is True, ALSO move students to the new classroom as current
+            # Otherwise, students are allocated for future but remain in current class for now
             if set_as_current:
                 students.update(current_class=classroom)
                 # Invalidate cache when students are actually moved
                 invalidate_students_cache(request.active_branch.id)
-                message = f'Successfully moved {count} student(s) to classroom'
+                message = f'Successfully moved {count} student(s) to {classroom.name} and set as current classroom'
             else:
-                # Students are allocated but don't update current_class
-                # They remain in their current classroom
-                # TODO: Create promotion records to track which students are allocated
-                message = f'Successfully allocated {count} student(s) for promotion to {classroom.name}'
+                # Students are allocated for promotion but remain in their current class
+                # They will appear in the new classroom's historical records
+                message = f'Successfully allocated {count} student(s) for promotion to {classroom.name} (they remain in current class for now)'
 
             logger.info(f"Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
@@ -2172,20 +2182,39 @@ class ClassroomCrossBranchAssignView(APIView):
 
             count = students.count()
 
-            # Assign to new classroom (which may be in a different branch)
-            # Keep students in their original branch for record-keeping
-            students.update(current_class=classroom)
+            # Store old branch ID for cache invalidation
+            old_branch_id = request.active_branch.id
+            new_branch_id = classroom.branch.id
+
+            # CRITICAL: Update BOTH current_class AND branch
+            # The student should now belong to the new branch's student list
+            # They will remain in old classroom's historical records via StudentClassroom
+            students.update(
+                current_class=classroom,
+                branch=classroom.branch  # ← This is the fix!
+            )
+
+            # Create historical records for students in their new classroom
+            # This preserves the academic year records
+            from .models import StudentClassroom
+            for student in students:
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year,
+                    defaults={'assignment_type': 'cross_branch'}
+                )
 
             # Invalidate cache for both branches (source and destination)
-            invalidate_students_cache(request.active_branch.id)
-            if classroom.branch.id != request.active_branch.id:
-                invalidate_students_cache(classroom.branch.id)
+            invalidate_students_cache(old_branch_id)
+            if new_branch_id != old_branch_id:
+                invalidate_students_cache(new_branch_id)
 
-            logger.info(f"Assigned {count} students across branch to classroom {classroom.name}, keeping original branch records")
+            logger.info(f"Assigned {count} students across branch to {classroom.name} (Branch: {classroom.branch.name})")
 
             return Response({
                 'success': True,
-                'message': f'Successfully assigned {count} student(s) across branch'
+                'message': f'Successfully assigned {count} student(s) across branch to {classroom.branch.name}'
             })
 
         except Class.DoesNotExist:
@@ -2224,14 +2253,40 @@ class ClassroomAddSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # TODO: Implement StudentSubject model for subject assignments
-            # For now, subjects are managed at the classroom level via curriculum
+            # Get students and subjects
+            students = Student.objects.filter(
+                id__in=student_ids,
+                branch=request.active_branch
+            )
 
-            logger.info(f"Add subjects feature not yet implemented - classroom {classroom.name}")
+            from .models import Subject, StudentSubject
+
+            subjects = Subject.objects.filter(id__in=subject_ids)
+
+            if not subjects.exists():
+                return Response({
+                    'error': 'Invalid subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Add subjects to students
+            added_count = 0
+            for student in students:
+                for subject in subjects:
+                    # Use get_or_create to avoid duplicates
+                    obj, created = StudentSubject.objects.get_or_create(
+                        student=student,
+                        subject=subject,
+                        classroom=classroom,
+                        defaults={'is_compulsory': subject.is_compulsory}
+                    )
+                    if created:
+                        added_count += 1
+
+            logger.info(f"Added {added_count} subject assignments to {students.count()} students in {classroom.name}")
 
             return Response({
                 'success': True,
-                'message': 'Subject management feature coming soon'
+                'message': f'Successfully added {subjects.count()} subject(s) to {students.count()} student(s)'
             })
 
         except Class.DoesNotExist:
@@ -2270,14 +2325,20 @@ class ClassroomRemoveSubjectsView(APIView):
                     'error': 'No subjects selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # TODO: Implement StudentSubject model for subject assignments
-            # For now, subjects are managed at the classroom level via curriculum
+            # Remove subjects from students
+            from .models import StudentSubject
 
-            logger.info(f"Remove subjects feature not yet implemented - classroom {classroom.name}")
+            deleted_count = StudentSubject.objects.filter(
+                student_id__in=student_ids,
+                subject_id__in=subject_ids,
+                classroom=classroom
+            ).delete()[0]  # delete() returns tuple (count, dict)
+
+            logger.info(f"Removed {deleted_count} subject assignments from students in {classroom.name}")
 
             return Response({
                 'success': True,
-                'message': 'Subject management feature coming soon'
+                'message': f'Successfully removed {deleted_count} subject assignment(s)'
             })
 
         except Class.DoesNotExist:

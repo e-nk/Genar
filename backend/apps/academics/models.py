@@ -712,3 +712,100 @@ class SubjectGrading(models.Model):
     
     def __str__(self):
         return f"{self.subject.name} - {self.grade} ({self.min_score}-{self.max_score})"
+
+
+class StudentClassroom(models.Model):
+    """
+    Historical record of students' classroom assignments.
+    This preserves academic year records - once a student is in a classroom,
+    they remain in that classroom's records forever for that academic year.
+    """
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.CASCADE,
+        related_name='classroom_history'
+    )
+    classroom = models.ForeignKey(
+        'Class',
+        on_delete=models.CASCADE,
+        related_name='student_history'
+    )
+    academic_year = models.ForeignKey(
+        'AcademicYear',
+        on_delete=models.CASCADE,
+        related_name='student_classrooms'
+    )
+
+    # When this assignment was made
+    assigned_date = models.DateTimeField(auto_now_add=True)
+
+    # Optional: track if this was a promotion, transfer, etc.
+    assignment_type = models.CharField(
+        max_length=20,
+        choices=[
+            ('initial', 'Initial Assignment'),
+            ('promotion', 'Promotion'),
+            ('transfer', 'Transfer'),
+            ('cross_branch', 'Cross Branch Assignment'),
+        ],
+        default='initial'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'student_classrooms'
+        ordering = ['-assigned_date']
+        # A student can be in multiple classrooms across years,
+        # but typically only once per classroom per academic year
+        unique_together = ['student', 'classroom', 'academic_year']
+
+    def __str__(self):
+        return f"{self.student.full_name} - {self.classroom.name} ({self.academic_year.name})"
+
+
+class StudentSubject(models.Model):
+    """
+    Track which subjects each student is taking.
+    Not all students in a classroom take the same subjects.
+    """
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.CASCADE,
+        related_name='subjects'
+    )
+    subject = models.ForeignKey(
+        'Subject',
+        on_delete=models.CASCADE,
+        related_name='students'
+    )
+    classroom = models.ForeignKey(
+        'Class',
+        on_delete=models.CASCADE,
+        related_name='student_subjects',
+        help_text='The classroom context for this subject assignment'
+    )
+
+    # When this subject was assigned
+    assigned_date = models.DateTimeField(auto_now_add=True)
+
+    # Optional: track if this is compulsory or elective
+    is_compulsory = models.BooleanField(
+        default=False,
+        help_text='Is this subject compulsory for this student?'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'student_subjects'
+        ordering = ['student', 'subject']
+        # A student can only have a subject once per classroom
+        unique_together = ['student', 'subject', 'classroom']
+
+    def __str__(self):
+        return f"{self.student.full_name} - {self.subject.name} ({self.classroom.name})"

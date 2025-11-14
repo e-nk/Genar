@@ -193,7 +193,7 @@ export const navigationConfig: NavItem[] = [
       },
       {
         name: 'Branches',
-        href: '/school/settings/branches',
+        href: '/school/branches',
         icon: Building2,
         permissions: ['view_branch'],
       },

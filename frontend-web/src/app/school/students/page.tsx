@@ -30,6 +30,13 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 // ===== INTERFACES =====
 interface Student {
@@ -88,6 +95,10 @@ export default function StudentsPage() {
 
   const [students, setStudents] = useState<Student[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(true);
+  const [totalCount, setTotalCount] = useState(0);
 
   // Selection state
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
@@ -152,17 +163,56 @@ export default function StudentsPage() {
     fetchAcademicYears();
   }, []);
 
+  // Debounced search effect
   useEffect(() => {
-    fetchStudents();
-  }, [filters]);
+    const timeoutId = setTimeout(() => {
+      setPage(1);
+      fetchStudents(true);
+    }, 500);
+
+    return () => clearTimeout(timeoutId);
+  }, [filters.search]);
+
+  // Fetch when filters change (except search which is debounced above)
+  useEffect(() => {
+    setPage(1);
+    fetchStudents(true);
+  }, [filters.status, filters.gender, filters.classroom, filters.mode_of_learning, filters.order_by, filters.order]);
 
   useEffect(() => {
     setSelectAll(selectedStudents.length === students.length && students.length > 0);
   }, [selectedStudents, students]);
 
-  const fetchStudents = async () => {
+  // Infinite scroll handler
+  useEffect(() => {
+    const handleScroll = () => {
+      if (loading || loadingMore || !hasMore) return;
+
+      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+      const scrollHeight = document.documentElement.scrollHeight;
+      const clientHeight = document.documentElement.clientHeight;
+
+      // Load more when user is 300px from bottom
+      if (scrollTop + clientHeight >= scrollHeight - 300) {
+        loadMoreStudents();
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [loading, loadingMore, hasMore, page]);
+
+  const fetchStudents = async (reset = false) => {
     try {
-      setLoading(true);
+      const currentPage = reset ? 1 : page;
+      const isInitialLoad = reset || currentPage === 1;
+
+      if (isInitialLoad) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+
       const params = new URLSearchParams();
 
       if (filters.search) params.append('search', filters.search);
@@ -172,23 +222,46 @@ export default function StudentsPage() {
       if (filters.mode_of_learning) params.append('mode_of_learning', filters.mode_of_learning);
       params.append('order_by', filters.order === 'desc' ? `-${filters.order_by}` : filters.order_by);
 
-      const data = await api.get<{ students: Student[] }>(`/api/school/students?${params.toString()}`);
+      // Add pagination parameters
+      params.append('page', currentPage.toString());
+      params.append('page_size', '50');
 
-      let studentsList = data.students;
+      const data = await api.get<{ students: Student[]; count: number; next: string | null }>(`/api/school/students?${params.toString()}`);
 
-      setStudents(studentsList);
-      setSelectedStudents([]);
+      const studentsList = data.students || [];
+
+      if (reset || currentPage === 1) {
+        setStudents(studentsList);
+        setSelectedStudents([]);
+      } else {
+        setStudents(prev => [...prev, ...studentsList]);
+      }
+
+      setTotalCount(data.count || studentsList.length);
+      setHasMore(!!data.next);
+
+      if (reset) {
+        setPage(1);
+      }
     } catch (error) {
       toast.error('Failed to load students');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  const loadMoreStudents = () => {
+    if (!loadingMore && hasMore) {
+      setPage(prev => prev + 1);
+      fetchStudents(false);
     }
   };
 
   const fetchClassrooms = async () => {
     try {
-      const data = await api.get<{ classrooms: Classroom[] }>('/api/school/academics/classrooms');
-      setClassrooms(data.classrooms || []);
+      const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms');
+      setClassrooms(data.classes || []);
     } catch (error) {
       console.error('Failed to load classrooms');
     }
@@ -339,7 +412,13 @@ export default function StudentsPage() {
       setSelectedStudents([]);
       fetchStudents();
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to allocate students to classroom');
+      const errorMsg = error.response?.data?.error || 'Failed to allocate students to classroom';
+      // Show warning toast for "already assigned" cases instead of error
+      if (errorMsg.includes('already assigned')) {
+        toast.warning(errorMsg);
+      } else {
+        toast.error(errorMsg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -447,7 +526,12 @@ export default function StudentsPage() {
               <div className="flex items-center gap-4 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-gray-700 font-medium">Total:</span>
-                  <span className="font-bold text-gray-900">{students.length}</span>
+                  <span className="font-bold text-gray-900">{totalCount || students.length}</span>
+                </div>
+                <div className="h-4 w-px bg-gray-400" />
+                <div className="flex items-center gap-2">
+                  <span className="text-gray-700 font-medium">Loaded:</span>
+                  <span className="font-bold text-blue-700">{students.length}</span>
                 </div>
                 <div className="h-4 w-px bg-gray-400" />
                 <div className="flex items-center gap-2">
@@ -736,6 +820,23 @@ export default function StudentsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+
+      {/* Loading More Indicator */}
+      {loadingMore && students.length > 0 && (
+        <div className="flex items-center justify-center py-6">
+          <Loader2 className="w-6 h-6 animate-spin text-school-primary-navy" />
+          <span className="ml-2 text-sm text-gray-600">Loading more students...</span>
+        </div>
+      )}
+
+      {/* End of list indicator */}
+      {!loading && !loadingMore && students.length > 0 && !hasMore && (
+        <div className="text-center py-6">
+          <p className="text-sm text-gray-500">
+            Showing all {totalCount} student{totalCount !== 1 ? 's' : ''}
+          </p>
         </div>
       )}
 
@@ -1113,15 +1214,24 @@ export default function StudentsPage() {
 
             <div className="flex-1 overflow-y-auto p-6">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <Label className="mb-2">
                   Target Branch <span className="text-red-500">*</span>
-                </label>
-                <SearchableSelect
-                  options={branches.map(b => ({ value: b.id.toString(), label: b.name }))}
+                </Label>
+                <Select
                   value={targetBranch?.toString() || ''}
-                  onChange={(value) => setTargetBranch(value ? parseInt(value.toString()) : null)}
-                  placeholder="Select target branch..."
-                />
+                  onValueChange={(value) => setTargetBranch(value ? parseInt(value) : null)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select target branch..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {branches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id.toString()}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
 
@@ -1175,15 +1285,30 @@ export default function StudentsPage() {
 
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <Label className="mb-2">
                   Classroom <span className="text-red-500">*</span>
-                </label>
-                <SearchableSelect
-                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                </Label>
+                <Select
                   value={allocateClassroom?.toString() || ''}
-                  onChange={(value) => setAllocateClassroom(value ? parseInt(value.toString()) : null)}
-                  placeholder="Search and select classroom..."
-                />
+                  onValueChange={(value) => setAllocateClassroom(value ? parseInt(value) : null)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Search and select classroom..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {classrooms.length === 0 ? (
+                      <div className="px-2 py-3 text-sm text-gray-500 text-center">
+                        No classrooms available
+                      </div>
+                    ) : (
+                      classrooms.map((classroom) => (
+                        <SelectItem key={classroom.id} value={classroom.id.toString()}>
+                          {classroom.name}
+                        </SelectItem>
+                      ))
+                    )}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="flex items-start gap-2 pt-2">

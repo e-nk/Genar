@@ -95,7 +95,7 @@ const sidebarMenus: Record<string, MenuSection> = {
     permissions: [],
     items: [
       { label: 'School Settings', href: '/school/settings', permissions: [] },
-      { label: 'Branches', href: '/school/settings/branches', permissions: ['view_branch', 'create_branch'] },
+      { label: 'Branches', href: '/school/branches', permissions: ['view_branch', 'create_branch'] },
       { label: 'Roles & Permissions', href: '/school/settings/roles', permissions: ['view_role', 'manage_role'] },
     ],
   },

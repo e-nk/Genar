@@ -2132,6 +2132,7 @@ class ClassroomAllocateStudentsView(APIView):
             from .models import StudentClassroom
 
             already_assigned = []
+            created_records = 0
             for student in students:
                 # Check if student is already in this classroom
                 exists = StudentClassroom.objects.filter(
@@ -2142,24 +2143,32 @@ class ClassroomAllocateStudentsView(APIView):
 
                 if exists:
                     already_assigned.append(student.full_name)
+                    logger.info(f"⚠️  Student {student.full_name} already in classroom {classroom.name}")
                     continue
 
                 # 1. First, preserve the OLD classroom record (if they have one)
                 if student.current_class and student.current_class != classroom:
-                    StudentClassroom.objects.get_or_create(
+                    old_record, old_created = StudentClassroom.objects.get_or_create(
                         student=student,
                         classroom=student.current_class,
                         academic_year=student.current_class.academic_year,
                         defaults={'assignment_type': 'initial'}
                     )
+                    if old_created:
+                        logger.info(f"📝 Created historical record for {student.full_name} in {student.current_class.name}")
 
                 # 2. Then, create NEW classroom record (for promotion)
-                StudentClassroom.objects.get_or_create(
+                new_record, new_created = StudentClassroom.objects.get_or_create(
                     student=student,
                     classroom=classroom,
                     academic_year=classroom.academic_year,
                     defaults={'assignment_type': 'promotion'}
                 )
+                if new_created:
+                    created_records += 1
+                    logger.info(f"✅ Created StudentClassroom: student={student.full_name}, classroom={classroom.name}, academic_year={classroom.academic_year.name}")
+                else:
+                    logger.info(f"⚠️  StudentClassroom already exists: student={student.full_name}, classroom={classroom.name}")
 
             # Return error if all students already assigned
             if already_assigned and len(already_assigned) == count:
@@ -2167,12 +2176,14 @@ class ClassroomAllocateStudentsView(APIView):
                     'error': f'Student(s) already assigned to this classroom: {", ".join(already_assigned)}'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            # CRITICAL: ALWAYS invalidate cache after creating StudentClassroom records
+            # This ensures the classroom student list shows the newly allocated students
+            invalidate_students_cache(request.active_branch.id)
+
             # If set_as_current is True, ALSO update current_class pointer
             # Otherwise, students are allocated for future but current_class doesn't change
             if set_as_current:
                 students.update(current_class=classroom)
-                # Invalidate cache when students are actually moved
-                invalidate_students_cache(request.active_branch.id)
 
                 if already_assigned:
                     message = f'Moved {count - len(already_assigned)} student(s) to {classroom.name}. Already assigned: {", ".join(already_assigned)}'

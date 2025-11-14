@@ -52,9 +52,11 @@ class StudentListView(APIView):
             from django.db.models import Q
 
             # Get student IDs from StudentClassroom historical records
-            historical_student_ids = StudentClassroom.objects.filter(
+            historical_student_ids = list(StudentClassroom.objects.filter(
                 classroom_id=classroom_filter
-            ).values_list('student_id', flat=True).distinct()
+            ).values_list('student_id', flat=True).distinct())
+
+            logger.info(f"🔍 Classroom {classroom_filter}: Found {len(historical_student_ids)} students in StudentClassroom records: {historical_student_ids}")
 
             # Show students who either:
             # 1. Have a StudentClassroom record for this classroom (historical - for allocated/promoted students)
@@ -62,6 +64,8 @@ class StudentListView(APIView):
             students = Student.objects.filter(
                 Q(id__in=historical_student_ids) | Q(current_class_id=classroom_filter)
             ).select_related('current_class', 'branch').distinct()
+
+            logger.info(f"🔍 Classroom {classroom_filter}: Final query will return {students.count()} students")
         else:
             # Otherwise, filter by branch
             students = Student.objects.filter(branch=branch).select_related(

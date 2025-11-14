@@ -741,11 +741,17 @@ export default function StudentsPage() {
 
       {/* Add Student Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowAddModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
+            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
               <h2 className="text-lg font-semibold text-gray-900">Add Student</h2>
               <button
+                type="button"
                 onClick={() => setShowAddModal(false)}
                 className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
@@ -753,137 +759,145 @@ export default function StudentsPage() {
               </button>
             </div>
 
-            <form onSubmit={handleAddStudent} className="p-6 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>First Name *</Label>
-                  <Input
-                    required
-                    value={formData.first_name}
-                    onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                  />
+            <div className="flex-1 overflow-y-auto p-6">
+              <form onSubmit={handleAddStudent} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>First Name *</Label>
+                    <Input
+                      required
+                      value={formData.first_name}
+                      onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Last Name *</Label>
+                    <Input
+                      required
+                      value={formData.last_name}
+                      onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label>Last Name *</Label>
-                  <Input
-                    required
-                    value={formData.last_name}
-                    onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                  />
-                </div>
-              </div>
 
-              <div>
-                <Label>Middle Name</Label>
-                <Input
-                  value={formData.middle_name}
-                  onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
-                />
-              </div>
+                <div>
+                  <Label>Middle Name</Label>
+                  <Input
+                    value={formData.middle_name}
+                    onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
+                  />
+                </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Admission Number *</Label>
-                  <Input
-                    required
-                    value={formData.admission_number}
-                    onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Admission Number *</Label>
+                    <Input
+                      required
+                      value={formData.admission_number}
+                      onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Date of Birth</Label>
+                    <Input
+                      type="date"
+                      value={formData.date_of_birth}
+                      onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label>Date of Birth</Label>
-                  <Input
-                    type="date"
-                    value={formData.date_of_birth}
-                    onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label>Email</Label>
-                  <Input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Email</Label>
+                    <Input
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    />
+                  </div>
+                  <div>
+                    <Label>Phone</Label>
+                    <Input
+                      value={formData.phone}
+                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label>Phone</Label>
-                  <Input
-                    value={formData.phone}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  />
-                </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Gender *</Label>
+                    <select
+                      required
+                      value={formData.gender}
+                      onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Mode of Learning *</Label>
+                    <select
+                      required
+                      value={formData.mode_of_learning}
+                      onChange={(e) => setFormData({ ...formData, mode_of_learning: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="day">Day</option>
+                      <option value="boarding">Boarding</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <Label>Gender *</Label>
-                  <select
-                    required
-                    value={formData.gender}
-                    onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                  <Label>Classroom</Label>
+                  <SearchableSelect
+                    options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                    value={formData.current_class?.toString() || ''}
+                    onChange={(value) => setFormData({ ...formData, current_class: value ? parseInt(value.toString()) : null })}
+                    placeholder="Select classroom..."
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowAddModal(false)}
+                    className="flex-1"
                   >
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
-                </div>
-                <div>
-                  <Label>Mode of Learning *</Label>
-                  <select
-                    required
-                    value={formData.mode_of_learning}
-                    onChange={(e) => setFormData({ ...formData, mode_of_learning: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
                   >
-                    <option value="day">Day</option>
-                    <option value="boarding">Boarding</option>
-                  </select>
+                    Add Student
+                  </Button>
                 </div>
-              </div>
-
-              <div>
-                <Label>Classroom</Label>
-                <SearchableSelect
-                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
-                  value={formData.current_class?.toString() || ''}
-                  onChange={(value) => setFormData({ ...formData, current_class: value ? parseInt(value.toString()) : null })}
-                  placeholder="Select classroom..."
-                />
-              </div>
-
-              <div className="flex items-center gap-3 pt-4">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setShowAddModal(false)}
-                  className="flex-1"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
-                >
-                  Add Student
-                </Button>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* Filter Modal */}
       {showFilterModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
-            <div className="px-6 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
-              <h2 className="text-lg font-semibold text-gray-900">Filter</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowFilterModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
+            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Filter Students</h2>
               <button
+                type="button"
                 onClick={() => setShowFilterModal(false)}
                 className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
@@ -891,122 +905,124 @@ export default function StudentsPage() {
               </button>
             </div>
 
-            <div className="p-6 space-y-4 overflow-y-auto">
-              <div className="grid grid-cols-2 gap-4">
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Order By</Label>
+                    <select
+                      value={filters.order_by}
+                      onChange={(e) => setFilters({ ...filters, order_by: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="name">Name</option>
+                      <option value="admission_number">Admission</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Order</Label>
+                    <select
+                      value={filters.order}
+                      onChange={(e) => setFilters({ ...filters, order: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="asc">Ascending</option>
+                      <option value="desc">Descending</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <Label>Order By</Label>
+                  <Label>Status</Label>
                   <select
-                    value={filters.order_by}
-                    onChange={(e) => setFilters({ ...filters, order_by: e.target.value })}
+                    value={filters.status}
+                    onChange={(e) => setFilters({ ...filters, status: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
                   >
-                    <option value="name">Name</option>
-                    <option value="admission_number">Admission</option>
+                    <option value="">All Statuses</option>
+                    {STATUS_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                 </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Gender</Label>
+                    <select
+                      value={filters.gender}
+                      onChange={(e) => setFilters({ ...filters, gender: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="">All Genders</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Mode of Learning</Label>
+                    <select
+                      value={filters.mode_of_learning}
+                      onChange={(e) => setFilters({ ...filters, mode_of_learning: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    >
+                      <option value="">All Modes</option>
+                      <option value="day">Day</option>
+                      <option value="boarding">Boarding</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div>
-                  <Label>Order</Label>
-                  <select
-                    value={filters.order}
-                    onChange={(e) => setFilters({ ...filters, order: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                  >
-                    <option value="asc">Ascending</option>
-                    <option value="desc">Descending</option>
-                  </select>
+                  <Label>Classroom</Label>
+                  <SearchableSelect
+                    options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
+                    value={filters.classroom?.toString() || ''}
+                    onChange={(value) => setFilters({ ...filters, classroom: value ? parseInt(value.toString()) : null })}
+                    placeholder="Search classroom..."
+                  />
                 </div>
-              </div>
 
-              <div>
-                <Label>Status</Label>
-                <select
-                  value={filters.status}
-                  onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                >
-                  <option value="">All Statuses</option>
-                  {STATUS_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label>Gender</Label>
-                  <select
-                    value={filters.gender}
-                    onChange={(e) => setFilters({ ...filters, gender: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                  >
-                    <option value="">All Genders</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                  </select>
+                  <Label>Academic Year</Label>
+                  <SearchableSelect
+                    options={academicYears.map(y => ({ value: y.id.toString(), label: y.name }))}
+                    value={filters.academic_year?.toString() || ''}
+                    onChange={(value) => setFilters({ ...filters, academic_year: value ? parseInt(value.toString()) : null })}
+                    placeholder="Search academic year..."
+                  />
                 </div>
-                <div>
-                  <Label>Mode of Learning</Label>
-                  <select
-                    value={filters.mode_of_learning}
-                    onChange={(e) => setFilters({ ...filters, mode_of_learning: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                  >
-                    <option value="">All Modes</option>
-                    <option value="day">Day</option>
-                    <option value="boarding">Boarding</option>
-                  </select>
+
+                <div className="flex items-center gap-2 pt-2">
+                  <input
+                    type="checkbox"
+                    id="without_parent"
+                    checked={filters.without_parent}
+                    onChange={(e) => setFilters({ ...filters, without_parent: e.target.checked })}
+                    className="w-4 h-4 text-school-primary-navy rounded border-gray-300 focus:ring-school-primary-navy"
+                  />
+                  <Label htmlFor="without_parent" className="cursor-pointer">
+                    Only students without a parent
+                  </Label>
                 </div>
-              </div>
 
-              <div>
-                <Label>Classroom</Label>
-                <SearchableSelect
-                  options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
-                  value={filters.classroom?.toString() || ''}
-                  onChange={(value) => setFilters({ ...filters, classroom: value ? parseInt(value.toString()) : null })}
-                  placeholder="Search classroom..."
-                />
-              </div>
-
-              <div>
-                <Label>Academic Year</Label>
-                <SearchableSelect
-                  options={academicYears.map(y => ({ value: y.id.toString(), label: y.name }))}
-                  value={filters.academic_year?.toString() || ''}
-                  onChange={(value) => setFilters({ ...filters, academic_year: value ? parseInt(value.toString()) : null })}
-                  placeholder="Search academic year..."
-                />
-              </div>
-
-              <div className="flex items-center gap-2 pt-2">
-                <input
-                  type="checkbox"
-                  id="without_parent"
-                  checked={filters.without_parent}
-                  onChange={(e) => setFilters({ ...filters, without_parent: e.target.checked })}
-                  className="w-4 h-4 text-school-primary-navy rounded border-gray-300 focus:ring-school-primary-navy"
-                />
-                <Label htmlFor="without_parent" className="cursor-pointer">
-                  Only students without a parent
-                </Label>
-              </div>
-
-              <div className="flex items-center gap-3 pt-4 border-t">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={clearFilters}
-                  className="flex-1"
-                >
-                  Clear All
-                </Button>
-                <Button
-                  onClick={applyFilter}
-                  className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
-                >
-                  Apply Filter
-                </Button>
+                <div className="flex items-center gap-3 pt-4 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={clearFilters}
+                    className="flex-1"
+                  >
+                    Clear All
+                  </Button>
+                  <Button
+                    onClick={applyFilter}
+                    className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+                  >
+                    Apply Filter
+                  </Button>
+                </div>
               </div>
             </div>
           </div>

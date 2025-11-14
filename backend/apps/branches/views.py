@@ -2,10 +2,14 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser
 from django.db import transaction
 
 from .models import Branch
 from .serializers import BranchSerializer
+
+import logging
+logger = logging.getLogger(__name__)
 
 
 class BranchListView(APIView):
@@ -25,7 +29,8 @@ class BranchListView(APIView):
 class BranchCreateView(APIView):
     """Create a new branch."""
     permission_classes = [IsAuthenticated]
-    
+    parser_classes = [MultiPartParser, FormParser]
+
     def post(self, request):
         """Create new branch - only admins can do this."""
         # Check if user is admin
@@ -51,7 +56,8 @@ class BranchCreateView(APIView):
 class BranchDetailView(APIView):
     """Get, update, or delete a specific branch."""
     permission_classes = [IsAuthenticated]
-    
+    parser_classes = [MultiPartParser, FormParser]
+
     def get(self, request, branch_id):
         """Get branch details."""
         try:
@@ -80,15 +86,25 @@ class BranchDetailView(APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
             
             serializer = BranchSerializer(branch, data=request.data, partial=True)
-            
+
             if serializer.is_valid():
-                branch = serializer.save()
-                return Response({
-                    'success': True,
-                    'message': 'Branch updated successfully',
-                    'branch': BranchSerializer(branch).data
-                })
-            
+                try:
+                    # The file save happens here (including R2 upload)
+                    branch = serializer.save()
+                    logger.info(f"Branch saved. Logo: {branch.logo}")
+                    return Response({
+                        'success': True,
+                        'message': 'Branch updated successfully',
+                        'branch': BranchSerializer(branch).data
+                    })
+                except Exception as e:
+                    # Log the exact exception from the S3 backend
+                    logger.error(f"R2 Upload Failed: {e}", exc_info=True)
+                    return Response({
+                        'error': 'Failed to upload logo',
+                        'detail': str(e)
+                    }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
             
         except Branch.DoesNotExist:

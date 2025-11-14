@@ -3,9 +3,12 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
+import logging
 
 from .models import Branch
 from .serializers import BranchSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class BranchListView(APIView):
@@ -65,32 +68,57 @@ class BranchDetailView(APIView):
     
     def patch(self, request, branch_id):
         """Update branch - only admins."""
+        logger.info(f"=== BRANCH UPDATE REQUEST ===")
+        logger.info(f"Branch ID: {branch_id}")
+        logger.info(f"Request data: {request.data}")
+        logger.info(f"Request content type: {request.content_type}")
+
         if not request.user.is_staff:
             return Response({
                 'error': 'Only school admins can update branches'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         try:
             branch = Branch.objects.get(id=branch_id)
-            
+            logger.info(f"Current branch data BEFORE update:")
+            logger.info(f"  name: {branch.name}")
+            logger.info(f"  type: {branch.type}")
+            logger.info(f"  level: {branch.level}")
+            logger.info(f"  address: {branch.address}")
+            logger.info(f"  phone: {branch.phone}")
+            logger.info(f"  email: {branch.email}")
+
             # Cannot update main branch's is_main status
             if branch.is_main and 'is_main' in request.data:
                 return Response({
                     'error': 'Cannot change main branch status'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
             serializer = BranchSerializer(branch, data=request.data, partial=True)
-            
+
             if serializer.is_valid():
+                logger.info(f"Serializer validated data: {serializer.validated_data}")
                 branch = serializer.save()
+
+                # Refresh from database to get actual saved values
+                branch.refresh_from_db()
+                logger.info(f"Branch data AFTER save and refresh:")
+                logger.info(f"  name: {branch.name}")
+                logger.info(f"  type: {branch.type}")
+                logger.info(f"  level: {branch.level}")
+                logger.info(f"  address: {branch.address}")
+                logger.info(f"  phone: {branch.phone}")
+                logger.info(f"  email: {branch.email}")
+
                 return Response({
                     'success': True,
                     'message': 'Branch updated successfully',
                     'branch': BranchSerializer(branch).data
                 })
-            
+
+            logger.error(f"Serializer validation failed: {serializer.errors}")
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-            
+
         except Branch.DoesNotExist:
             return Response({
                 'error': 'Branch not found'

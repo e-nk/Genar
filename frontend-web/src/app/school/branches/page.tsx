@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 
 interface Branch {
@@ -15,6 +16,8 @@ interface Branch {
   code: string;
   is_main: boolean;
   is_active: boolean;
+  type?: string;
+  level?: string;
   address: string;
   phone: string;
   email: string;
@@ -31,6 +34,8 @@ export default function BranchesPage() {
   const [formData, setFormData] = useState({
     name: '',
     code: '',
+    type: 'school',
+    level: 'primary',
     address: '',
     phone: '',
     email: '',
@@ -67,7 +72,7 @@ export default function BranchesPage() {
       }
 
       // Reset form and refresh
-      setFormData({ name: '', code: '', address: '', phone: '', email: '' });
+      setFormData({ name: '', code: '', type: 'school', level: 'primary', address: '', phone: '', email: '' });
       setShowCreateForm(false);
       setEditingBranch(null);
       fetchBranches();
@@ -83,6 +88,8 @@ export default function BranchesPage() {
     setFormData({
       name: branch.name,
       code: branch.code,
+      type: branch.type || 'school',
+      level: branch.level || 'primary',
       address: branch.address,
       phone: branch.phone,
       email: branch.email,
@@ -105,7 +112,7 @@ export default function BranchesPage() {
   const cancelForm = () => {
     setShowCreateForm(false);
     setEditingBranch(null);
-    setFormData({ name: '', code: '', address: '', phone: '', email: '' });
+    setFormData({ name: '', code: '', type: 'school', level: 'primary', address: '', phone: '', email: '' });
   };
 
   if (loading && branches.length === 0) {
@@ -177,6 +184,41 @@ export default function BranchesPage() {
               </div>
 
               <div>
+                <Label htmlFor="type">Branch Type</Label>
+                <Select
+                  value={formData.type}
+                  onValueChange={(value) => setFormData({ ...formData, type: value })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="campus">Campus</SelectItem>
+                    <SelectItem value="section">Section</SelectItem>
+                    <SelectItem value="school">School</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label htmlFor="level">Education Level</Label>
+                <Select
+                  value={formData.level}
+                  onValueChange={(value) => setFormData({ ...formData, level: value })}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select level" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="group">Group</SelectItem>
+                    <SelectItem value="kindergarten">Kindergarten</SelectItem>
+                    <SelectItem value="primary">Primary</SelectItem>
+                    <SelectItem value="secondary">Secondary</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
                 <Label htmlFor="phone">Phone Number</Label>
                 <Input
                   id="phone"
@@ -240,6 +282,18 @@ export default function BranchesPage() {
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">{branch.name}</h3>
                   <p className="text-sm text-gray-500">{branch.code}</p>
+                  <div className="flex gap-2 mt-1">
+                    {branch.type && (
+                      <span className="bg-blue-100 text-blue-700 text-xs font-medium px-2 py-0.5 rounded capitalize">
+                        {branch.type}
+                      </span>
+                    )}
+                    {branch.level && (
+                      <span className="bg-purple-100 text-purple-700 text-xs font-medium px-2 py-0.5 rounded capitalize">
+                        {branch.level}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
               {branch.is_main && (

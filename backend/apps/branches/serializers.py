@@ -3,9 +3,11 @@ from .models import Branch
 
 
 class BranchSerializer(serializers.ModelSerializer):
-    """Serializer for Branch model."""
+    """Serializer for Branch model with ALL fields."""
     logo = serializers.ImageField(required=False, allow_null=True)
     logo_url = serializers.SerializerMethodField()
+
+    # Force serializer reload by changing class
 
     class Meta:
         model = Branch

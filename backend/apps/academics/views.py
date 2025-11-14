@@ -2058,19 +2058,32 @@ class ClassroomRemoveStudentsView(APIView):
                     'error': 'No students selected'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # Remove students from classroom
+            # Get students from this classroom
             students = Student.objects.filter(
                 id__in=student_ids,
                 current_class=classroom
             )
 
             count = students.count()
+
+            # FIRST: Create historical records so students remain in classroom's history
+            from .models import StudentClassroom
+            for student in students:
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year,
+                    defaults={'assignment_type': 'initial'}
+                )
+
+            # THEN: Remove from current_class (they're unassigned now)
+            # But they'll still appear in this classroom's historical records
             students.update(current_class=None)
 
             # Invalidate cache
             invalidate_students_cache(request.active_branch.id)
 
-            logger.info(f"Removed {count} students from classroom {classroom.name}")
+            logger.info(f"Removed {count} students from current_class (preserved in classroom history)")
 
             return Response({
                 'success': True,
@@ -2116,10 +2129,21 @@ class ClassroomAllocateStudentsView(APIView):
 
             count = students.count()
 
-            # ALWAYS create historical records - this preserves academic year data
-            # The student will forever be in the old classroom's records
+            # CRITICAL: Create historical records for BOTH old and new classrooms
+            # This ensures students NEVER disappear from their old classroom
             from .models import StudentClassroom
+
             for student in students:
+                # 1. First, preserve the OLD classroom record (if they have one)
+                if student.current_class:
+                    StudentClassroom.objects.get_or_create(
+                        student=student,
+                        classroom=student.current_class,
+                        academic_year=student.current_class.academic_year,
+                        defaults={'assignment_type': 'initial'}
+                    )
+
+                # 2. Then, create NEW classroom record (for promotion)
                 StudentClassroom.objects.get_or_create(
                     student=student,
                     classroom=classroom,
@@ -2127,17 +2151,17 @@ class ClassroomAllocateStudentsView(APIView):
                     defaults={'assignment_type': 'promotion'}
                 )
 
-            # If set_as_current is True, ALSO move students to the new classroom as current
-            # Otherwise, students are allocated for future but remain in current class for now
+            # If set_as_current is True, ALSO update current_class pointer
+            # Otherwise, students are allocated for future but current_class doesn't change
             if set_as_current:
                 students.update(current_class=classroom)
                 # Invalidate cache when students are actually moved
                 invalidate_students_cache(request.active_branch.id)
-                message = f'Successfully moved {count} student(s) to {classroom.name} and set as current classroom'
+                message = f'Successfully moved {count} student(s) to {classroom.name} as current classroom (preserved in old classroom records)'
             else:
-                # Students are allocated for promotion but remain in their current class
-                # They will appear in the new classroom's historical records
-                message = f'Successfully allocated {count} student(s) for promotion to {classroom.name} (they remain in current class for now)'
+                # Students are allocated for promotion but current_class pointer doesn't change
+                # They will appear in BOTH old and new classroom's records
+                message = f'Successfully allocated {count} student(s) to {classroom.name} (they remain in current class and appear in both classroom records)'
 
             logger.info(f"Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
@@ -2186,18 +2210,21 @@ class ClassroomCrossBranchAssignView(APIView):
             old_branch_id = request.active_branch.id
             new_branch_id = classroom.branch.id
 
-            # CRITICAL: Update BOTH current_class AND branch
-            # The student should now belong to the new branch's student list
-            # They will remain in old classroom's historical records via StudentClassroom
-            students.update(
-                current_class=classroom,
-                branch=classroom.branch  # ← This is the fix!
-            )
-
-            # Create historical records for students in their new classroom
-            # This preserves the academic year records
+            # CRITICAL: Create historical records for BOTH old and new classrooms
+            # This ensures students remain in old classroom records forever
             from .models import StudentClassroom
+
             for student in students:
+                # 1. First, preserve the OLD classroom record (if they have one)
+                if student.current_class:
+                    StudentClassroom.objects.get_or_create(
+                        student=student,
+                        classroom=student.current_class,
+                        academic_year=student.current_class.academic_year,
+                        defaults={'assignment_type': 'initial'}
+                    )
+
+                # 2. Then, create NEW classroom record (in new branch)
                 StudentClassroom.objects.get_or_create(
                     student=student,
                     classroom=classroom,
@@ -2205,12 +2232,20 @@ class ClassroomCrossBranchAssignView(APIView):
                     defaults={'assignment_type': 'cross_branch'}
                 )
 
+            # 3. Update BOTH current_class AND branch
+            # The student now belongs to the new branch's student list
+            # But they remain in old classroom's historical records
+            students.update(
+                current_class=classroom,
+                branch=classroom.branch
+            )
+
             # Invalidate cache for both branches (source and destination)
             invalidate_students_cache(old_branch_id)
             if new_branch_id != old_branch_id:
                 invalidate_students_cache(new_branch_id)
 
-            logger.info(f"Assigned {count} students across branch to {classroom.name} (Branch: {classroom.branch.name})")
+            logger.info(f"Assigned {count} students across branch to {classroom.name} (Branch: {classroom.branch.name}), preserved old records")
 
             return Response({
                 'success': True,
@@ -2277,7 +2312,7 @@ class ClassroomAddSubjectsView(APIView):
                         student=student,
                         subject=subject,
                         classroom=classroom,
-                        defaults={'is_compulsory': subject.is_compulsory}
+                        defaults={'is_compulsory': False}  # Default to not compulsory
                     )
                     if created:
                         added_count += 1

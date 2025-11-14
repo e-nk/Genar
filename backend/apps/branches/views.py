@@ -20,11 +20,21 @@ class BranchListView(APIView):
         """Get all branches."""
         branches = Branch.objects.filter(is_active=True).order_by('-is_main', 'name')
         logger.info(f"🔍 Fetching branches - Found {branches.count()} active branches")
-        for branch in branches:
-            logger.info(f"  📌 Branch: {branch.name} (ID: {branch.id}, Active: {branch.is_active}, Logo: {branch.logo})")
+
+        # Log first branch details
+        if branches.exists():
+            first = branches.first()
+            logger.info(f"  📌 First branch: {first.name}")
+            logger.info(f"     - ID: {first.id}, Logo: {first.logo}, Type: {first.type}, Level: {first.level}")
+            logger.info(f"     - Phone: {first.phone}, Email: {first.email}")
 
         serializer = BranchSerializer(branches, many=True)
-        logger.info(f"📤 Returning {len(serializer.data)} branches to frontend")
+        logger.info(f"📤 Serializer created with {len(serializer.data)} items")
+
+        # Log first serialized item
+        if serializer.data:
+            logger.info(f"  📋 First serialized item keys: {list(serializer.data[0].keys())}")
+            logger.info(f"  📋 First serialized item: {serializer.data[0]}")
 
         return Response({
             'branches': serializer.data

@@ -593,6 +593,10 @@ export default function ClassroomDetailPage() {
       setSetAsCurrentClassroom(false);
       setClassroomSearchQuery('');
       setSelectedStudents([]);
+
+      // Refresh data to show updated lists and stats
+      fetchStudents();
+      fetchClassroom();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.error || 'Failed to allocate students';
       toast.error(errorMessage);
@@ -631,6 +635,10 @@ export default function ClassroomDetailPage() {
       setSelectedClassroomId(null);
       setCrossBranchSearchQuery('');
       setSelectedStudents([]);
+
+      // Refresh data to show updated lists and stats
+      fetchStudents();
+      fetchClassroom();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.error || 'Failed to assign students';
       toast.error(errorMessage);
@@ -680,6 +688,10 @@ export default function ClassroomDetailPage() {
       setSubjectSearchQuery('');
       setSubjectAction('add');
       setSelectedStudents([]);
+
+      // Refresh data to show updated lists
+      fetchStudents();
+      fetchClassroom();
     } catch (error: any) {
       const errorMessage = error?.response?.data?.error || `Failed to ${subjectAction} subjects`;
       toast.error(errorMessage);
@@ -869,7 +881,7 @@ export default function ClassroomDetailPage() {
                     </button>
                     <button
                       onClick={handleDelete}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-red-600 hover:bg-red-50"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-left text-red-600 hover:bg-red-50"
                     >
                       <Trash2 className="w-4 h-4" />
                       <span>Delete</span>

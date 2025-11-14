@@ -2066,24 +2066,21 @@ class ClassroomRemoveStudentsView(APIView):
 
             count = students.count()
 
-            # FIRST: Create historical records so students remain in classroom's history
+            # DELETE StudentClassroom records for these students in this classroom
+            # This ensures they disappear from the classroom list entirely
             from .models import StudentClassroom
-            for student in students:
-                StudentClassroom.objects.get_or_create(
-                    student=student,
-                    classroom=classroom,
-                    academic_year=classroom.academic_year,
-                    defaults={'assignment_type': 'initial'}
-                )
+            deleted_count = StudentClassroom.objects.filter(
+                student_id__in=student_ids,
+                classroom=classroom
+            ).delete()[0]
 
-            # THEN: Remove from current_class (they're unassigned now)
-            # But they'll still appear in this classroom's historical records
+            # Set current_class to None (they're unassigned now)
             students.update(current_class=None)
 
             # Invalidate cache
             invalidate_students_cache(request.active_branch.id)
 
-            logger.info(f"Removed {count} students from current_class (preserved in classroom history)")
+            logger.info(f"Removed {count} students from classroom (deleted {deleted_count} historical records)")
 
             return Response({
                 'success': True,

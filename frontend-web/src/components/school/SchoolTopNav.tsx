@@ -182,14 +182,35 @@ export default function SchoolTopNav() {
     const fetchBranches = async () => {
       try {
         const data = await api.get<{ branches: any[] }>('/api/school/branches');
-        setBranches(data.branches);
-        setIsMultiBranch(data.branches.length > 1);
-        
+
+        // Fetch full details for all branches to get logo_url
+        const branchesWithDetails = await Promise.all(
+          data.branches.map(async (branch) => {
+            try {
+              const fullBranch = await api.get(`/api/school/branches/${branch.id}`);
+              return fullBranch;
+            } catch {
+              return branch;
+            }
+          })
+        );
+
+        setBranches(branchesWithDetails);
+        setIsMultiBranch(branchesWithDetails.length > 1);
+
         const storedBranch = sessionStorage.getItem('active_branch');
         if (storedBranch) {
-          setActiveBranch(JSON.parse(storedBranch));
+          const parsedBranch = JSON.parse(storedBranch);
+          // Find the full branch details from our fetched branches
+          const fullBranch = branchesWithDetails.find(b => b.id === parsedBranch.id);
+          if (fullBranch) {
+            setActiveBranch(fullBranch);
+            sessionStorage.setItem('active_branch', JSON.stringify(fullBranch));
+          } else {
+            setActiveBranch(parsedBranch);
+          }
         } else {
-          const mainBranch = data.branches.find((b: any) => b.is_main);
+          const mainBranch = branchesWithDetails.find((b: any) => b.is_main);
           if (mainBranch) {
             setActiveBranch(mainBranch);
             sessionStorage.setItem('active_branch', JSON.stringify(mainBranch));
@@ -262,9 +283,12 @@ export default function SchoolTopNav() {
 
   const switchBranch = async (branch: any) => {
     try {
+      // Fetch full branch details to get logo_url
+      const fullBranch = await api.get(`/api/school/branches/${branch.id}`);
+
       await api.post('/api/school/branches/switch', { branch_id: branch.id });
-      setActiveBranch(branch);
-      sessionStorage.setItem('active_branch', JSON.stringify(branch));
+      setActiveBranch(fullBranch);
+      sessionStorage.setItem('active_branch', JSON.stringify(fullBranch));
       setShowBranchMenu(false);
       toast.success(`Switched to ${branch.name}`);
       window.location.reload();
@@ -438,7 +462,24 @@ export default function SchoolTopNav() {
                     onClick={() => setShowBranchMenu(!showBranchMenu)}
                     className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
                   >
-                    <Building2 className="w-5 h-5 text-gray-600" />
+                    {activeBranch.logo_url ? (
+                      <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
+                        <Image
+                          src={activeBranch.logo_url}
+                          alt={activeBranch.name}
+                          width={32}
+                          height={32}
+                          className="object-contain"
+                        />
+                      </div>
+                    ) : (
+                      <div
+                        className="p-1.5 rounded-lg flex-shrink-0"
+                        style={{ backgroundColor: '#D0E76A' }}
+                      >
+                        <Building2 className="w-4 h-4 text-gray-800" />
+                      </div>
+                    )}
                     <div className="text-left">
                       <p className="text-xs text-gray-500">Branch</p>
                       <p className="text-sm font-medium text-gray-900">
@@ -465,11 +506,26 @@ export default function SchoolTopNav() {
                             }`}
                           >
                             <div className="flex items-center gap-3">
+                              {branch.logo_url ? (
+                                <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
+                                  <Image
+                                    src={branch.logo_url}
+                                    alt={branch.name}
+                                    width={32}
+                                    height={32}
+                                    className="object-contain"
+                                  />
+                                </div>
+                              ) : (
+                                <div
+                                  className="p-1.5 rounded-lg flex-shrink-0"
+                                  style={{ backgroundColor: '#D0E76A' }}
+                                >
+                                  <Building2 className="w-4 h-4 text-gray-800" />
+                                </div>
+                              )}
                               {activeBranch?.id === branch.id && (
                                 <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
-                              )}
-                              {activeBranch?.id !== branch.id && (
-                                <div className="w-4 h-4 flex-shrink-0" />
                               )}
                               <div className="flex-1">
                                 <p className="text-sm font-medium text-gray-900">

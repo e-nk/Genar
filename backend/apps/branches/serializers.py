@@ -3,7 +3,10 @@ from .models import Branch
 
 
 class BranchSerializer(serializers.ModelSerializer):
-    """Serializer for Branch model."""
+    """
+    Serializer for Branch model.
+    Version: 2.0 - Includes all fields
+    """
 
     logo_url = serializers.SerializerMethodField()
 

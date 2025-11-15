@@ -21,7 +21,8 @@ class BranchListView(APIView):
         serializer = BranchSerializer(branches, many=True, context={'request': request})
 
         return Response({
-            'branches': serializer.data
+            'branches': serializer.data,
+            'version': '2.0'  # Version marker to verify deployment
         })
 
 

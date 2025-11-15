@@ -1,8 +1,3 @@
-"""
-Branch management views
-Version: 2.0 - Full field support
-Updated: 2025-11-15
-"""
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -17,20 +12,16 @@ from .serializers import BranchSerializer
 
 
 class BranchListView(APIView):
-    """List all branches - Version 2.0."""
+    """List all branches with full details."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Get all branches."""
-        import datetime
+        """Get all branches with complete information."""
         branches = Branch.objects.filter(is_active=True).order_by('-is_main', 'name')
         serializer = BranchSerializer(branches, many=True, context={'request': request})
 
         return Response({
-            'branches': serializer.data,
-            'version': '2.0',  # Version marker to verify deployment
-            'timestamp': datetime.datetime.now().isoformat(),
-            'serializer_fields': list(BranchSerializer.Meta.fields)  # Show what fields are configured
+            'branches': serializer.data
         })
 
 

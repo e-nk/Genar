@@ -77,6 +77,7 @@ export const api = {
       method: 'GET',
       credentials: 'include',
       headers,
+      cache: 'no-store',  // Disable browser caching for API calls
     });
     
     if (response.status === 401) {

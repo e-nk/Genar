@@ -1,3 +1,8 @@
+"""
+Branch management views
+Version: 2.0 - Full field support
+Updated: 2025-11-15
+"""
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status

@@ -971,10 +971,15 @@ class CrossBranchAssignView(APIView):
                 ).first()
 
                 if not existing:
+                    # Generate a shorter employee_id (max 20 chars)
+                    # Format: First 2 letters of first name + first 2 letters of last name + 6 digit number
+                    import random
+                    new_emp_id = f"{employee.first_name[:2]}{employee.last_name[:2]}{random.randint(100000, 999999)}".upper()
+
                     # Create new employee in target branch
                     Employee.objects.create(
                         branch=target_branch,
-                        employee_id=f"{target_branch.code}-{employee.first_name[:3]}-{employee.last_name[:3]}".upper(),
+                        employee_id=new_emp_id[:20],  # Truncate to 20 chars max
                         first_name=employee.first_name,
                         middle_name=employee.middle_name,
                         last_name=employee.last_name,

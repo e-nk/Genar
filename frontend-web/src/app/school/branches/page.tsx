@@ -1,16 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Building2, Trash2, Upload, X, Eye, Search, ChevronDown, Edit2 } from 'lucide-react';
+import { Plus, Building2, Trash2, Upload, X, Eye, Search, Edit2, AlertTriangle } from 'lucide-react';
 import Image from 'next/image';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Branch {
@@ -43,7 +37,10 @@ export default function BranchesPage() {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deletingBranch, setDeletingBranch] = useState<Branch | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   // Form state
   const [formData, setFormData] = useState({
@@ -98,7 +95,7 @@ export default function BranchesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
+    setSaving(true);
 
     try {
       const formDataToSend = new FormData();
@@ -151,7 +148,7 @@ export default function BranchesPage() {
     } catch (error: any) {
       toast.error(error.message || 'Failed to save branch');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -189,17 +186,27 @@ export default function BranchesPage() {
     setLoading(false);
   };
 
-  const handleDelete = async (branch: Branch) => {
-    if (!confirm(`Are you sure you want to delete ${branch.name}?`)) return;
+  const handleDeleteClick = (branch: Branch) => {
+    setDeletingBranch(branch);
+    setShowDeleteModal(true);
+  };
 
+  const handleDeleteConfirm = async () => {
+    if (!deletingBranch) return;
+
+    setDeleting(true);
     try {
-      await api.delete(`/api/school/branches/${branch.id}`);
+      await api.delete(`/api/school/branches/${deletingBranch.id}`);
       toast.success('Branch deleted successfully');
+      setShowDeleteModal(false);
+      setDeletingBranch(null);
       setShowEditSheet(false);
       resetForm();
       fetchBranches();
     } catch (error) {
       toast.error('Failed to delete branch');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -261,10 +268,10 @@ export default function BranchesPage() {
           </div>
         )}
         <div className="text-center">
-          <Label htmlFor="logo" className="cursor-pointer text-school-primary-blue hover:underline text-sm">
+          <label htmlFor="logo" className="cursor-pointer hover:underline text-sm" style={{ color: '#1E293B' }}>
             {logoPreview ? 'Change Logo' : 'Upload Logo'}
-          </Label>
-          <Input
+          </label>
+          <input
             id="logo"
             type="file"
             accept="image/*"
@@ -277,77 +284,75 @@ export default function BranchesPage() {
 
       {/* Form Fields */}
       <div>
-        <Label htmlFor="name" className="text-sm font-medium text-gray-700 mb-1.5 block">Branch Name *</Label>
-        <Input
+        <label htmlFor="name" className="block text-xs font-medium text-gray-700 mb-1">Branch Name *</label>
+        <input
           id="name"
+          type="text"
           value={formData.name}
           onChange={(e) => setFormData({ ...formData, name: e.target.value })}
           placeholder="e.g., Downtown Campus"
-          className="h-9 text-sm"
+          className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
           required
         />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label htmlFor="type" className="text-sm font-medium text-gray-700 mb-1.5 block">Branch Type *</Label>
-          <Select
+          <label htmlFor="type" className="block text-xs font-medium text-gray-700 mb-1">Branch Type *</label>
+          <select
+            id="type"
             value={formData.type}
-            onValueChange={(value) => setFormData({ ...formData, type: value })}
+            onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+            required
           >
-            <SelectTrigger className="h-9 text-sm">
-              <SelectValue placeholder="Select type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="campus">Campus</SelectItem>
-              <SelectItem value="section">Section</SelectItem>
-              <SelectItem value="school">School</SelectItem>
-            </SelectContent>
-          </Select>
+            <option value="campus">Campus</option>
+            <option value="section">Section</option>
+            <option value="school">School</option>
+          </select>
         </div>
 
         <div>
-          <Label htmlFor="level" className="text-sm font-medium text-gray-700 mb-1.5 block">Education Level *</Label>
-          <Select
+          <label htmlFor="level" className="block text-xs font-medium text-gray-700 mb-1">Education Level *</label>
+          <select
+            id="level"
             value={formData.level}
-            onValueChange={(value) => setFormData({ ...formData, level: value })}
+            onChange={(e) => setFormData({ ...formData, level: e.target.value })}
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+            required
           >
-            <SelectTrigger className="h-9 text-sm">
-              <SelectValue placeholder="Select level" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="group">Group</SelectItem>
-              <SelectItem value="kindergarten">Kindergarten</SelectItem>
-              <SelectItem value="primary">Primary</SelectItem>
-              <SelectItem value="secondary">Secondary</SelectItem>
-            </SelectContent>
-          </Select>
+            <option value="group">Group</option>
+            <option value="kindergarten">Kindergarten</option>
+            <option value="primary">Primary</option>
+            <option value="secondary">Secondary</option>
+          </select>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label htmlFor="student_number_prefix" className="text-sm font-medium text-gray-700 mb-1.5 block">Student Number Prefix</Label>
-          <Input
+          <label htmlFor="student_number_prefix" className="block text-xs font-medium text-gray-700 mb-1">Student Number Prefix</label>
+          <input
             id="student_number_prefix"
+            type="text"
             value={formData.student_number_prefix}
             onChange={(e) => setFormData({ ...formData, student_number_prefix: e.target.value.toUpperCase() })}
             placeholder="e.g., CIA"
-            className="h-9 text-sm"
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
             maxLength={10}
           />
           <p className="text-xs text-gray-500 mt-1">For admission numbers (e.g., CIA001)</p>
         </div>
 
         <div>
-          <Label htmlFor="serialize_students_from" className="text-sm font-medium text-gray-700 mb-1.5 block">Serialize Students From</Label>
-          <Input
+          <label htmlFor="serialize_students_from" className="block text-xs font-medium text-gray-700 mb-1">Serialize Students From</label>
+          <input
             id="serialize_students_from"
             type="number"
             value={formData.serialize_students_from || ''}
             onChange={(e) => setFormData({ ...formData, serialize_students_from: e.target.value ? parseInt(e.target.value) : undefined })}
             placeholder="e.g., 1000"
-            className="h-9 text-sm"
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
             min="1"
           />
           <p className="text-xs text-gray-500 mt-1">Starting student ID number</p>
@@ -355,61 +360,63 @@ export default function BranchesPage() {
       </div>
 
       <div>
-        <Label htmlFor="tax_id" className="text-sm font-medium text-gray-700 mb-1.5 block">Tax ID / PIN / Registration Number</Label>
-        <Input
+        <label htmlFor="tax_id" className="block text-xs font-medium text-gray-700 mb-1">Tax ID / PIN / Registration Number</label>
+        <input
           id="tax_id"
+          type="text"
           value={formData.tax_id}
           onChange={(e) => setFormData({ ...formData, tax_id: e.target.value })}
           placeholder="e.g., P051234567X"
-          className="h-9 text-sm"
+          className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
         />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <Label htmlFor="phone" className="text-sm font-medium text-gray-700 mb-1.5 block">Phone Number</Label>
-          <Input
+          <label htmlFor="phone" className="block text-xs font-medium text-gray-700 mb-1">Phone Number</label>
+          <input
             id="phone"
+            type="text"
             value={formData.phone}
             onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
             placeholder="+254 700 000000"
-            className="h-9 text-sm"
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
           />
         </div>
 
         <div>
-          <Label htmlFor="email" className="text-sm font-medium text-gray-700 mb-1.5 block">Email Address</Label>
-          <Input
+          <label htmlFor="email" className="block text-xs font-medium text-gray-700 mb-1">Email Address</label>
+          <input
             id="email"
             type="email"
             value={formData.email}
             onChange={(e) => setFormData({ ...formData, email: e.target.value })}
             placeholder="branch@school.com"
-            className="h-9 text-sm"
+            className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
           />
         </div>
       </div>
 
       <div>
-        <Label htmlFor="website" className="text-sm font-medium text-gray-700 mb-1.5 block">Website</Label>
-        <Input
+        <label htmlFor="website" className="block text-xs font-medium text-gray-700 mb-1">Website</label>
+        <input
           id="website"
           type="url"
           value={formData.website}
           onChange={(e) => setFormData({ ...formData, website: e.target.value })}
           placeholder="https://branch.school.com"
-          className="h-9 text-sm"
+          className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
         />
       </div>
 
       <div>
-        <Label htmlFor="address" className="text-sm font-medium text-gray-700 mb-1.5 block">Physical Address</Label>
-        <Textarea
+        <label htmlFor="address" className="block text-xs font-medium text-gray-700 mb-1">Physical Address</label>
+        <textarea
           id="address"
           value={formData.address}
           onChange={(e) => setFormData({ ...formData, address: e.target.value })}
           placeholder="123 Street Name, City"
-          className="text-sm resize-none"
+          className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500 resize-none"
           rows={2}
         />
       </div>
@@ -419,121 +426,232 @@ export default function BranchesPage() {
 
   if (loading && branches.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading branches...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading branches...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   return (
-    <div className="space-y-5 max-w-[1400px] mx-auto">
-      {/* Compact Header */}
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="p-4" style={{ backgroundColor: '#D0E76A' }}>
-          <div className="flex items-center justify-between gap-4">
-            {/* Left: Title */}
-            <div className="flex items-center gap-3">
-              <div className="p-2 rounded-lg bg-white/40">
-                <Building2 className="w-5 h-5 text-gray-800" />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold text-gray-900">Branches</h1>
-                <p className="text-sm text-gray-700">Manage your school's branch locations</p>
-              </div>
+    <>
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Branches</h1>
+              <p className="text-sm text-gray-600 mt-0.5">
+                Manage your school's branch locations
+              </p>
             </div>
-
-            {/* Right: Actions Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setShowActionsMenu(!showActionsMenu)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity text-sm"
-                style={{ backgroundColor: '#1E293B' }}
-              >
-                Actions
-                <ChevronDown className="w-4 h-4" />
-              </button>
-
-              {showActionsMenu && (
-                <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
-                  <div className="p-2">
-                    <button
-                      onClick={() => {
-                        setShowActionsMenu(false);
-                        setShowCreateDialog(true);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Add Branch</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            <button
+              onClick={() => setShowCreateDialog(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: '#1E293B' }}
+            >
+              <Plus className="w-4 h-4" />
+              Add Branch
+            </button>
           </div>
-        </div>
 
-        {/* Search Bar */}
-        <div className="p-4 bg-white border-t border-gray-200">
+          {/* Search Bar */}
           <div className="relative">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
+            <input
+              type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search branches by name or code..."
-              className="pl-10"
+              className="w-full pl-10 px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
             />
           </div>
-        </div>
-      </div>
 
-      {/* Results Count */}
-      {searchQuery && (
-        <p className="text-sm text-gray-600">
-          Found {filteredBranches.length} branch{filteredBranches.length !== 1 ? 'es' : ''}
-        </p>
-      )}
 
-      {/* Create Branch Dialog */}
-      <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
-        <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto p-0">
-          <div className="px-4 py-3 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
-            <h2 className="text-base font-semibold text-gray-900">Create New Branch</h2>
-            <button
-              type="button"
-              onClick={resetForm}
-              className="p-1 hover:bg-black/10 rounded-lg transition-colors"
-            >
-              <X className="w-4 h-4 text-gray-800" />
-            </button>
-          </div>
-          <form onSubmit={handleSubmit} className="p-4">
-            {renderFormFields()}
-            <div className="flex gap-2 justify-end pt-4 mt-4 border-t">
-              <Button type="button" variant="outline" onClick={resetForm} className="h-9 text-sm">
-                Cancel
-              </Button>
+          {/* Branches Table */}
+          {filteredBranches.length === 0 && !searchQuery ? (
+            <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+                style={{ backgroundColor: '#D0E76A' }}
+              >
+                <Building2 className="w-8 h-8 text-gray-800" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No Branches Yet</h3>
+              <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                Get started by creating your first branch location
+              </p>
               <button
-                type="submit"
-                disabled={loading}
-                className="px-4 py-2 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                onClick={() => setShowCreateDialog(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: '#1E293B' }}
               >
-                {loading ? 'Creating...' : 'Create Branch'}
+                <Plus className="w-4 h-4" />
+                Create Your First Branch
               </button>
             </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+          ) : filteredBranches.length === 0 ? (
+            <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
+              <Search className="w-12 h-12 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-600">No branches match your search</p>
+            </div>
+          ) : (
+            <div className="bg-white rounded-lg border border-gray-200">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Name
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Code
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {filteredBranches.map((branch) => (
+                      <tr
+                        key={branch.id}
+                        className="hover:bg-gray-50 transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            {branch.logo_url ? (
+                              <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
+                                <Image
+                                  src={branch.logo_url}
+                                  alt={branch.name}
+                                  width={32}
+                                  height={32}
+                                  className="object-contain"
+                                />
+                              </div>
+                            ) : (
+                              <div
+                                className="p-2 rounded-lg flex-shrink-0"
+                                style={{ backgroundColor: '#D0E76A' }}
+                              >
+                                <Building2 className="w-4 h-4 text-gray-800" />
+                              </div>
+                            )}
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <p className="text-sm font-medium text-gray-900">{branch.name}</p>
+                                {branch.is_main && (
+                                  <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">
+                                    Main
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900">{branch.code}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => handleEdit(branch)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                            style={{ color: '#1E293B' }}
+                          >
+                            <Eye className="w-4 h-4" />
+                            Update
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </A4Container>
 
-      {/* Edit Branch Sheet */}
-      <Sheet open={showEditSheet} onOpenChange={setShowEditSheet}>
-        <SheetContent className="overflow-y-auto w-full sm:max-w-md p-0">
-          <div className="px-4 py-3" style={{ backgroundColor: '#D0E76A' }}>
-            <div className="flex items-center justify-between">
+      {/* Create Branch Modal */}
+      {showCreateDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !saving && setShowCreateDialog(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Create New Branch</h2>
+              <button
+                type="button"
+                onClick={() => !saving && setShowCreateDialog(false)}
+                disabled={saving}
+                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4">
+              {renderFormFields()}
+            </form>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCreateDialog(false)}
+                disabled={saving}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={saving}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {saving ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Creating...
+                  </>
+                ) : (
+                  'Create Branch'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Branch Slide-in Form */}
+      {showEditSheet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-end">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !saving && setShowEditSheet(false)}
+          ></div>
+
+          <div className="relative bg-white shadow-2xl w-full max-w-md h-full overflow-y-auto flex flex-col">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
               <div className="flex items-center gap-2">
                 <Edit2 className="w-4 h-4 text-gray-800" />
                 <div>
@@ -545,143 +663,139 @@ export default function BranchesPage() {
               </div>
               <button
                 type="button"
-                onClick={resetForm}
-                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+                onClick={() => !saving && setShowEditSheet(false)}
+                disabled={saving}
+                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
               >
-                {/* <X className="w-4 h-4 text-gray-800" /> */}
+                <X className="w-4 h-4 text-gray-800" />
               </button>
             </div>
-          </div>
-          <form onSubmit={handleSubmit} className="p-4">
-            {renderFormFields()}
 
-            {/* Delete Option */}
-            {editingBranch && !editingBranch.is_main && (
-              <div className="mt-4 pt-4 border-t">
-                <p
-                  onClick={() => editingBranch && handleDelete(editingBranch)}
-                  className="flex items-center gap-2 text-sm text-gray-600 hover:text-red-600 cursor-pointer transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>Delete Branch</span>
-                </p>
-              </div>
-            )}
+            {/* Form Content */}
+            <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
+              {renderFormFields()}
 
-            <div className="flex gap-2 justify-end pt-4 mt-4 border-t">
-              <Button type="button" variant="outline" onClick={resetForm} className="h-9 text-sm">
-                Cancel
-              </Button>
+              {/* Delete Button (only for non-main branches) */}
+              {editingBranch && !editingBranch.is_main && (
+                <div className="pt-4 border-t border-gray-200">
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteClick(editingBranch)}
+                    className="flex items-center gap-1.5 text-sm text-gray-500 hover:text-red-600 cursor-pointer transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Branch
+                  </button>
+                </div>
+              )}
+            </form>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
               <button
-                type="submit"
-                disabled={loading}
-                className="px-4 py-2 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                type="button"
+                onClick={() => setShowEditSheet(false)}
+                disabled={saving}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmit}
+                disabled={saving}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ backgroundColor: '#1E293B' }}
               >
-                {loading ? 'Updating...' : 'Update Branch'}
+                {saving ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Updating...
+                  </>
+                ) : (
+                  'Update Branch'
+                )}
               </button>
             </div>
-          </form>
-        </SheetContent>
-      </Sheet>
-
-      {/* Branches Table */}
-      {filteredBranches.length === 0 && !searchQuery ? (
-        <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-          <div className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#E0F2FE' }}>
-            <Building2 className="w-8 h-8" style={{ color: '#1E293B' }} />
           </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-2">No Branches Yet</h3>
-          <p className="text-gray-600 mb-6 max-w-md mx-auto">
-            Get started by creating your first branch location.
-          </p>
-          <button
-            onClick={() => setShowCreateDialog(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: '#1E293B' }}
-          >
-            <Plus className="w-5 h-5" />
-            Create Branch
-          </button>
-        </div>
-      ) : filteredBranches.length === 0 ? (
-        <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-          <Search className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-          <p className="text-gray-600">No branches match your search</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-          <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Name
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Code
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredBranches.map((branch) => (
-                <tr
-                  key={branch.id}
-                  className="hover:bg-gray-50 transition-colors"
-                >
-                  <td className="px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      {branch.logo_url ? (
-                        <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
-                          <Image
-                            src={branch.logo_url}
-                            alt={branch.name}
-                            width={32}
-                            height={32}
-                            className="object-contain"
-                          />
-                        </div>
-                      ) : (
-                        <div
-                          className="p-1.5 rounded-lg flex-shrink-0"
-                          style={{ backgroundColor: '#D0E76A' }}
-                        >
-                          <Building2 className="w-4 h-4 text-gray-800" />
-                        </div>
-                      )}
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-medium text-gray-900">{branch.name}</p>
-                          {branch.is_main && (
-                            <span className="bg-green-100 text-green-700 text-xs font-medium px-1.5 py-0.5 rounded">
-                              Main
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-3 py-2 text-sm text-gray-700">
-                    {branch.code}
-                  </td>
-                  <td className="px-3 py-2">
-                    <button
-                      onClick={() => handleEdit(branch)}
-                      className="inline-flex items-center gap-1 text-sm font-medium hover:underline"
-                      style={{ color: '#1E293B' }}
-                    >
-                      <Eye className="w-4 h-4" />
-                      View
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
-    </div>
+
+      {/* Delete Modal */}
+      {showDeleteModal && deletingBranch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
+                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Branch?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                You are about to delete the branch <strong>{deletingBranch.name}</strong>. This action will:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                <li>Remove this branch from the system</li>
+                <li>Affect all data associated with this branch</li>
+              </ul>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  This action cannot be undone. Are you sure you want to proceed?
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+              >
+                {deleting ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

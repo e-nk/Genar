@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
-  ArrowLeft,
   Edit,
   ChevronDown,
   ThumbsUp,
@@ -14,24 +13,11 @@ import {
   Trash2,
   AlertTriangle,
   BookOpen,
-  GraduationCap
+  GraduationCap,
+  Building2
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface AcademicYear {
@@ -44,6 +30,7 @@ interface AcademicYear {
   curriculum: number | null;
   curriculum_name: string | null;
   curriculum_code: string | null;
+  branch_name: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -77,6 +64,7 @@ export default function AcademicYearDetailPage() {
   const [curricula, setCurricula] = useState<Curriculum[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
 
   // Update modal
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -89,7 +77,7 @@ export default function AcademicYearDetailPage() {
   });
 
   // Delete modal
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // Session management
@@ -105,7 +93,7 @@ export default function AcademicYearDetailPage() {
 
   // Delete term
   const [termToDelete, setTermToDelete] = useState<Term | null>(null);
-  const [deleteTermDialogOpen, setDeleteTermDialogOpen] = useState(false);
+  const [showDeleteTermModal, setShowDeleteTermModal] = useState(false);
   const [deletingTerm, setDeletingTerm] = useState(false);
 
   useEffect(() => {
@@ -171,7 +159,7 @@ export default function AcademicYearDetailPage() {
   };
 
   const handleDeleteClick = () => {
-    setDeleteDialogOpen(true);
+    setShowDeleteModal(true);
   };
 
   const handleDeleteConfirm = async () => {
@@ -183,7 +171,7 @@ export default function AcademicYearDetailPage() {
     } catch (error: any) {
       const errorMessage = error.error || error.message || 'Failed to delete academic year';
       toast.error(errorMessage);
-      setDeleteDialogOpen(false);
+      setShowDeleteModal(false);
     } finally {
       setDeleting(false);
     }
@@ -243,7 +231,7 @@ export default function AcademicYearDetailPage() {
 
   const handleDeleteTermClick = (term: Term) => {
     setTermToDelete(term);
-    setDeleteTermDialogOpen(true);
+    setShowDeleteTermModal(true);
   };
 
   const handleDeleteTermConfirm = async () => {
@@ -253,7 +241,7 @@ export default function AcademicYearDetailPage() {
       setDeletingTerm(true);
       await api.delete(`/api/school/academics/academic-years/${yearId}/terms/${termToDelete.id}`);
       toast.success('Session deleted successfully');
-      setDeleteTermDialogOpen(false);
+      setShowDeleteTermModal(false);
       setTermToDelete(null);
       fetchData();
     } catch (error) {
@@ -265,221 +253,256 @@ export default function AcademicYearDetailPage() {
 
   if (loading || !year) {
     return (
-      <div className="flex items-center justify-center h-96">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-green"></div>
-      </div>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading academic year...</p>
+          </div>
+        </div>
+      </A4Container>
     );
   }
 
   return (
-    <div className="space-y-4 max-w-[1600px]">
-      {/* Back Button */}
-      <Button
-        variant="ghost"
-        onClick={() => router.push('/school/academics/academic-years')}
-        className="text-gray-700 hover:text-gray-900 px-0"
-      >
-        <ArrowLeft className="w-4 h-4 mr-2" />
-        Back to Academic Years
-      </Button>
-
-      {/* Header - Compact Lime Green */}
-      <div
-        className="rounded-lg border overflow-hidden"
-        style={{ borderColor: '#bcd654' }}
-      >
-        <div
-          className="p-5"
-          style={{ backgroundColor: '#D0E76A' }}
-        >
-          <div className="flex items-center justify-between gap-4">
-            <div className="flex items-center gap-4 flex-1">
-              <div
-                className="p-3 rounded-lg"
-                style={{ backgroundColor: '#bcd654' }}
+    <A4Container>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-2xl font-bold text-gray-900">{year.name}</h1>
+              {year.is_current && (
+                <span
+                  className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
+                  style={{ backgroundColor: '#4ade80', color: '#166534' }}
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  Current
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-gray-600 mt-0.5">
+              Academic year details and sessions
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleUpdateClick}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: '#1E293B' }}
+            >
+              <Edit className="w-4 h-4" />
+              Update
+            </button>
+            <div className="relative">
+              <button
+                onClick={() => setShowActionsMenu(!showActionsMenu)}
+                className="inline-flex items-center gap-1 px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 transition-colors"
               >
-                <GraduationCap className="w-7 h-7 text-gray-800" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h1 className="text-xl font-bold text-gray-900">{year.name}</h1>
-                  {year.is_current && (
-                    <span
-                      className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
-                      style={{ backgroundColor: '#4ade80', color: '#166534' }}
+                Actions
+                <ChevronDown className="w-4 h-4" />
+              </button>
+              {showActionsMenu && (
+                <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                  <div className="p-1">
+                    <button
+                      onClick={() => {
+                        setShowActionsMenu(false);
+                        handleDeleteClick();
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
                     >
-                      <CheckCircle2 className="w-3 h-3" />
-                      Current
-                    </span>
+                      <Trash2 className="w-4 h-4" />
+                      <span>Delete</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Content Grid - 3 columns */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left side - Academic Year Details */}
+          <div className="space-y-4">
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="text-sm font-semibold text-gray-900 mb-4">Academic Year Details</h3>
+              <div className="space-y-4">
+                {/* Curriculum */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Curriculum</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {year.curriculum_name ? year.curriculum_name : 'Not assigned'}
+                  </p>
+                  {year.curriculum_code && (
+                    <p className="text-xs text-gray-500">{year.curriculum_code}</p>
                   )}
                 </div>
-                <div className="flex items-center gap-3 text-sm text-gray-700 mt-1">
-                  <span className="flex items-center gap-1">
-                    <BookOpen className="w-3.5 h-3.5" />
-                    {year.curriculum_name ? `${year.curriculum_name} (${year.curriculum_code})` : 'No curriculum'}
-                  </span>
-                  <span>•</span>
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5" />
-                    {new Date(year.start_date).toLocaleDateString()} - {new Date(year.end_date).toLocaleDateString()}
-                  </span>
+
+                {/* Branch */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Branch</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {year.branch_name || 'N/A'}
+                  </p>
+                </div>
+
+                {/* Starts */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Starts</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {new Date(year.start_date).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}
+                  </p>
+                </div>
+
+                {/* Ends */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Ends</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {new Date(year.end_date).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}
+                  </p>
                 </div>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleUpdateClick}
-                className="bg-white hover:bg-gray-50"
-              >
-                <Edit className="w-4 h-4 mr-2" />
-                Edit
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="bg-white hover:bg-gray-50">
-                    Actions
-                    <ChevronDown className="w-4 h-4 ml-2" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem
-                    onClick={handleDeleteClick}
-                    className="text-red-600 focus:text-red-700 cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    Delete
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-        </div>
 
-        {/* Status Bar */}
-        <div className="grid grid-cols-2 bg-white border-t" style={{ borderColor: '#bcd654' }}>
-          <div className="p-4 text-center border-r border-gray-200">
-            <p className="text-xs font-medium text-gray-600 mb-1">Status</p>
-            <span
-              className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${
-                year.is_active
-                  ? 'text-green-700'
-                  : 'bg-gray-100 text-gray-700'
-              }`}
-              style={year.is_active ? { backgroundColor: '#D0E76A' } : {}}
-            >
-              {year.is_active ? 'Active' : 'Inactive'}
-            </span>
-          </div>
-          <div className="p-4 text-center">
-            <p className="text-xs font-medium text-gray-600 mb-1">Sessions</p>
-            <p className="text-2xl font-bold text-gray-900">{terms.length}</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Academic Sessions */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="text-lg font-semibold text-gray-900">Academic Sessions</h2>
-              <Button
-                size="sm"
-                onClick={handleAddSession}
-                style={{ backgroundColor: '#623CA7' }}
-                className="text-white"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Add Session
-              </Button>
-            </div>
-
-            {terms.length === 0 ? (
-              <div className="text-center py-8 text-sm text-gray-500">
-                No sessions added yet
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {terms.map((term) => (
-                  <div
-                    key={term.id}
-                    className="flex items-center justify-between p-3 rounded-lg border hover:bg-gray-50 transition-colors"
-                    style={{ borderColor: '#D0E76A' }}
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="font-medium text-gray-900">
-                          {term.name} ({term.abbreviation})
-                        </h3>
-                        {term.is_current && (
-                          <span
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
-                            style={{ backgroundColor: '#4ade80', color: '#166534' }}
-                          >
-                            <CheckCircle2 className="w-3 h-3" />
-                            Current
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>
-                          {new Date(term.start_date).toLocaleDateString()} -{' '}
-                          {new Date(term.end_date).toLocaleDateString()}
-                        </span>
-                      </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleEditSession(term)}
-                    >
-                      <Edit className="w-3.5 h-3.5 mr-2" />
-                      Update
-                    </Button>
+            {/* Activity */}
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="text-sm font-semibold text-gray-900 mb-3">Activity</h3>
+              <div className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+                    <ThumbsUp className="w-4 h-4 text-gray-800" />
                   </div>
-                ))}
+                  <div>
+                    <p className="text-xs text-gray-500">
+                      Created {new Date(year.created_at).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })}, {new Date(year.created_at).toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true
+                      })}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#4ade80' }}>
+                    <CheckCircle2 className="w-4 h-4 text-green-800" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">
+                      Updated {new Date(year.updated_at).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })}, {new Date(year.updated_at).toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true
+                      })}
+                    </p>
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
           </div>
-        </div>
 
-        {/* Activity */}
-        <div className="lg:col-span-1">
-          <div className="bg-white rounded-lg border border-gray-200 p-4">
-            <h2 className="text-lg font-semibold text-gray-900 mb-3">Activity</h2>
-            <div className="space-y-3">
-              <div className="flex items-start gap-2.5">
-                <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
-                  <ThumbsUp className="w-4 h-4 text-gray-800" />
-                </div>
-                <div>
-                  <p className="text-xs font-medium text-gray-500 mb-0.5">Created</p>
-                  <p className="text-sm text-gray-900 leading-tight">
-                    {new Date(year.created_at).toLocaleDateString()}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {new Date(year.created_at).toLocaleTimeString()}
-                  </p>
-                </div>
+          {/* Center/Right - Academic Sessions (spans 2 columns) */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-gray-900">Academic Sessions</h3>
+                <button
+                  onClick={handleAddSession}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-white text-sm font-medium hover:opacity-90 transition-opacity"
+                  style={{ backgroundColor: '#1E293B' }}
+                >
+                  <Plus className="w-4 h-4" />
+                  Add
+                </button>
               </div>
-              <div className="flex items-start gap-2.5">
-                <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#4ade80' }}>
-                  <CheckCircle2 className="w-4 h-4 text-green-800" />
+
+              {terms.length === 0 ? (
+                <div className="text-center py-12">
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3"
+                    style={{ backgroundColor: '#D0E76A' }}
+                  >
+                    <Calendar className="w-6 h-6 text-gray-800" />
+                  </div>
+                  <p className="text-sm text-gray-500">No sessions added yet</p>
                 </div>
-                <div>
-                  <p className="text-xs font-medium text-gray-500 mb-0.5">Updated</p>
-                  <p className="text-sm text-gray-900 leading-tight">
-                    {new Date(year.updated_at).toLocaleDateString()}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {new Date(year.updated_at).toLocaleTimeString()}
-                  </p>
+              ) : (
+                <div className="space-y-3">
+                  {terms.map((term) => (
+                    <div
+                      key={term.id}
+                      className="flex items-center justify-between p-3 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 flex-1">
+                        <div
+                          className="p-2 rounded-lg flex-shrink-0"
+                          style={{ backgroundColor: '#D0E76A' }}
+                        >
+                          <Calendar className="w-4 h-4 text-gray-800" />
+                        </div>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{term.name}</p>
+                              <p className="text-xs text-gray-500">{term.abbreviation}</p>
+                            </div>
+                            {term.is_current && (
+                              <span
+                                className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded-full"
+                                style={{ backgroundColor: '#4ade80', color: '#166534' }}
+                              >
+                                <CheckCircle2 className="w-3 h-3" />
+                                Current
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-4 mt-1.5 text-xs text-gray-600">
+                            <span>
+                              <span className="font-medium">Starts:</span> {new Date(term.start_date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </span>
+                            <span>
+                              <span className="font-medium">Ends:</span> {new Date(term.end_date).toLocaleDateString('en-US', {
+                                month: 'short',
+                                day: 'numeric',
+                                year: 'numeric'
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => handleEditSession(term)}
+                        className="px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                        style={{ color: '#1E293B' }}
+                      >
+                        Update
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
           </div>
         </div>
@@ -490,24 +513,25 @@ export default function AcademicYearDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowUpdateModal(false)}
+            onClick={() => !updating && setShowUpdateModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
-            <div
-              className="sticky top-0 px-4 py-3 flex items-center justify-between rounded-t-lg"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
               <h2 className="text-base font-semibold text-gray-900">Update Academic Year</h2>
               <button
-                onClick={() => setShowUpdateModal(false)}
-                className="text-gray-700 hover:text-gray-900"
+                type="button"
+                onClick={() => !updating && setShowUpdateModal(false)}
+                disabled={updating}
+                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
               >
-                ✕
+                <X className="w-4 h-4 text-gray-800" />
               </button>
             </div>
 
-            <form onSubmit={handleUpdateSubmit} className="p-4 space-y-3">
+            {/* Content */}
+            <form onSubmit={handleUpdateSubmit} className="flex-1 overflow-y-auto p-4 space-y-3">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
                   Curriculum *
@@ -515,7 +539,7 @@ export default function AcademicYearDetailPage() {
                 <select
                   value={updateForm.curriculum}
                   onChange={(e) => setUpdateForm({ ...updateForm, curriculum: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-school-primary-green"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 >
                   <option value="">Select curriculum</option>
@@ -535,7 +559,7 @@ export default function AcademicYearDetailPage() {
                   type="date"
                   value={updateForm.start_date}
                   onChange={(e) => setUpdateForm({ ...updateForm, start_date: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-school-primary-green"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 />
               </div>
@@ -546,7 +570,7 @@ export default function AcademicYearDetailPage() {
                   id="update_is_current"
                   checked={updateForm.is_current}
                   onChange={(e) => setUpdateForm({ ...updateForm, is_current: e.target.checked })}
-                  className="w-3.5 h-3.5 text-school-primary-green focus:ring-school-primary-green border-gray-300 rounded"
+                  className="w-3.5 h-3.5 rounded border-gray-300"
                 />
                 <label htmlFor="update_is_current" className="text-xs font-medium text-gray-700">
                   Set as Current Academic Year
@@ -559,32 +583,41 @@ export default function AcademicYearDetailPage() {
                   id="update_is_active"
                   checked={updateForm.is_active}
                   onChange={(e) => setUpdateForm({ ...updateForm, is_active: e.target.checked })}
-                  className="w-3.5 h-3.5 text-school-primary-green focus:ring-school-primary-green border-gray-300 rounded"
+                  className="w-3.5 h-3.5 rounded border-gray-300"
                 />
                 <label htmlFor="update_is_active" className="text-xs font-medium text-gray-700">
                   Active
                 </label>
               </div>
-
-              <div className="flex gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowUpdateModal(false)}
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition-colors"
-                  disabled={updating}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-3 py-1.5 text-sm text-white rounded hover:opacity-90 transition-opacity disabled:opacity-50"
-                  style={{ backgroundColor: '#623CA7' }}
-                  disabled={updating}
-                >
-                  {updating ? 'Updating...' : 'Update'}
-                </button>
-              </div>
             </form>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(false)}
+                disabled={updating}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleUpdateSubmit}
+                disabled={updating}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {updating ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Updating...
+                  </>
+                ) : (
+                  'Update'
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -594,26 +627,28 @@ export default function AcademicYearDetailPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-end">
           <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowSessionForm(false)}
+            onClick={() => !submittingSession && setShowSessionForm(false)}
           ></div>
 
-          <div className="relative bg-white shadow-2xl w-full max-w-md h-full overflow-y-auto">
+          <div className="relative bg-white shadow-2xl w-full max-w-md h-full overflow-y-auto flex flex-col">
             <div
-              className="sticky top-0 px-4 py-3 flex items-center justify-between z-10"
+              className="px-4 py-3 flex items-center justify-between"
               style={{ backgroundColor: '#D0E76A' }}
             >
               <h2 className="text-base font-semibold text-gray-900">
                 {editingTerm ? 'Update Session' : 'Add Session'}
               </h2>
               <button
-                onClick={() => setShowSessionForm(false)}
-                className="text-gray-700 hover:text-gray-900"
+                type="button"
+                onClick={() => !submittingSession && setShowSessionForm(false)}
+                disabled={submittingSession}
+                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4 text-gray-800" />
               </button>
             </div>
 
-            <form onSubmit={handleSessionSubmit} className="p-4 space-y-4">
+            <form onSubmit={handleSessionSubmit} className="flex-1 overflow-y-auto p-4 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-gray-700 mb-1">
                   Session Number *
@@ -621,7 +656,7 @@ export default function AcademicYearDetailPage() {
                 <select
                   value={sessionForm.term_number}
                   onChange={(e) => setSessionForm({ ...sessionForm, term_number: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-school-primary-green"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                   disabled={!!editingTerm}
                 >
@@ -646,7 +681,7 @@ export default function AcademicYearDetailPage() {
                   type="date"
                   value={sessionForm.start_date}
                   onChange={(e) => setSessionForm({ ...sessionForm, start_date: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-school-primary-green"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 />
               </div>
@@ -659,7 +694,7 @@ export default function AcademicYearDetailPage() {
                   type="date"
                   value={sessionForm.end_date}
                   onChange={(e) => setSessionForm({ ...sessionForm, end_date: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-school-primary-green"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 />
               </div>
@@ -670,7 +705,7 @@ export default function AcademicYearDetailPage() {
                   id="session_is_current"
                   checked={sessionForm.is_current}
                   onChange={(e) => setSessionForm({ ...sessionForm, is_current: e.target.checked })}
-                  className="w-3.5 h-3.5 text-school-primary-green focus:ring-school-primary-green border-gray-300 rounded"
+                  className="w-3.5 h-3.5 rounded border-gray-300"
                 />
                 <label htmlFor="session_is_current" className="text-xs font-medium text-gray-700">
                   Set as Current Session
@@ -678,110 +713,204 @@ export default function AcademicYearDetailPage() {
               </div>
 
               {editingTerm && (
-                <div className="pt-10 mb-80 border-t border-gray-200">
-									<p
-										className="flex items-center justify-left gap-1.5 w-full text-sm text-gray-500 hover:text-red-600 cursor-pointer transition-colors"
-										onClick={() => {
-											setShowSessionForm(false);
-											handleDeleteTermClick(editingTerm);
-										}}
-									>
-										<Trash2 className="w-4 h-4" />
-										Delete Session
-									</p>
-								</div>
+                <div className="pt-4 border-t border-gray-200">
+                  <button
+                    type="button"
+                    className="flex items-center gap-1.5 w-full text-sm text-gray-500 hover:text-red-600 cursor-pointer transition-colors"
+                    onClick={() => {
+                      setShowSessionForm(false);
+                      handleDeleteTermClick(editingTerm);
+                    }}
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Session
+                  </button>
+                </div>
               )}
-
-              <div className="flex gap-2 ">
-                <button
-                  type="button"
-                  onClick={() => setShowSessionForm(false)}
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition-colors"
-                  disabled={submittingSession}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="flex-1 px-3 py-1.5 text-sm text-white rounded hover:opacity-90 transition-opacity disabled:opacity-50"
-                  style={{ backgroundColor: '#623CA7' }}
-                  disabled={submittingSession}
-                >
-                  {submittingSession ? 'Saving...' : editingTerm ? 'Update' : 'Create'}
-                </button>
-              </div>
             </form>
+
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowSessionForm(false)}
+                disabled={submittingSession}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSessionSubmit}
+                disabled={submittingSession}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {submittingSession ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Saving...
+                  </>
+                ) : (
+                  editingTerm ? 'Update' : 'Create'
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Delete Academic Year Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="w-5 h-5" />
-              Delete Record
-            </DialogTitle>
-            <DialogDescription className="text-gray-600">
-              All data associated will be lost.
-              <br />
-              <br />
-              Are you sure you want to delete <strong>{year.name}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteDialogOpen(false)}
-              disabled={deleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteConfirm}
-              disabled={deleting}
-            >
-              {deleting ? 'Deleting...' : 'Delete'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {/* Delete Academic Year Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          ></div>
 
-      {/* Delete Term Dialog */}
-      <Dialog open={deleteTermDialogOpen} onOpenChange={setDeleteTermDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="w-5 h-5" />
-              Delete Record
-            </DialogTitle>
-            <DialogDescription className="text-gray-600">
-              All data associated will be lost.
-              <br />
-              <br />
-              Are you sure you want to delete <strong>{termToDelete?.name}</strong>?
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setDeleteTermDialogOpen(false)}
-              disabled={deletingTerm}
-            >
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteTermConfirm}
-              disabled={deletingTerm}
-            >
-              {deletingTerm ? 'Deleting...' : 'Delete'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
+                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Academic Year?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                You are about to delete <strong>{year.name}</strong>. This action will:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                <li>Remove all associated terms/sessions</li>
+                <li>Affect all classrooms using this academic year</li>
+                <li>Remove all related academic data</li>
+              </ul>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  This action cannot be undone. Are you sure you want to proceed?
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+              >
+                {deleting ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Term Modal */}
+      {showDeleteTermModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deletingTerm && setShowDeleteTermModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
+                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Session?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deletingTerm && setShowDeleteTermModal(false)}
+                disabled={deletingTerm}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                You are about to delete <strong>{termToDelete?.name}</strong>. This action will:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                <li>Remove this session from the academic year</li>
+                <li>Affect all academic records associated with this session</li>
+              </ul>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  This action cannot be undone. Are you sure you want to proceed?
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteTermModal(false)}
+                disabled={deletingTerm}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteTermConfirm}
+                disabled={deletingTerm}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+              >
+                {deletingTerm ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </A4Container>
   );
 }

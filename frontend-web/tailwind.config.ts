@@ -42,6 +42,7 @@ const config: Config = {
       fontFamily: {
         poppins: ['Poppins', 'sans-serif'],  // Primary font
 				//garamond: ['Didact Gothic', 'serif'],  // Primary font
+				//source_sans: ['Source Sans Pro', 'sans-serif'],
       },
     },
   },

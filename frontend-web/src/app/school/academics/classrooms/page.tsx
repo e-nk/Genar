@@ -248,8 +248,8 @@ export default function ClassroomsPage() {
 
     try {
       const endpoint = batchAction === 'add'
-        ? '/api/school/academics/classrooms/batch-assign-subjects/'
-        : '/api/school/academics/classrooms/batch-remove-subjects/';
+        ? '/api/school/academics/classrooms/batch-assign-subjects'
+        : '/api/school/academics/classrooms/batch-remove-subjects';
 
       const response = await api.post(endpoint, {
         classroom_ids: selectedClassrooms,
@@ -420,6 +420,28 @@ export default function ClassroomsPage() {
 
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-2">
+            {/* Batch Actions - show when classrooms are selected */}
+            {selectedClassrooms.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm">
+                    <Zap className="w-4 h-4" />
+                    Batch Action ({selectedClassrooms.length})
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <DropdownMenuItem
+                    onClick={handleBatchSubjectsClick}
+                    className="flex items-center gap-2 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add / Remove Subjects</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+
             {/* SMS Button */}
             <button
               onClick={handleSmsClick}
@@ -439,27 +461,27 @@ export default function ClassroomsPage() {
             </button>
 
             {/* Actions Menu */}
-            <Menubar className="border-0 bg-transparent p-0 h-auto shadow-none">
-              <MenubarMenu>
-                <MenubarTrigger
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity cursor-pointer"
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
                   style={{ backgroundColor: '#1E293B' }}
                 >
                   Actions
                   <ChevronDown className="w-4 h-4" />
-                </MenubarTrigger>
-                <MenubarContent align="end" className="w-64">
-                  <MenubarItem onClick={handleAddClassroomClick} className="cursor-pointer">
-                    <Plus className="w-4 h-4" />
-                    <span>Add Classroom</span>
-                  </MenubarItem>
-                  <MenubarItem onClick={handlePromoteStudentsClick} className="cursor-pointer">
-                    <ArrowUpCircle className="w-4 h-4" />
-                    <span>Promote All Students</span>
-                  </MenubarItem>
-                </MenubarContent>
-              </MenubarMenu>
-            </Menubar>
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem onClick={handleAddClassroomClick} className="flex items-center gap-2 cursor-pointer">
+                  <Plus className="w-4 h-4" />
+                  <span>Add Classroom</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={handlePromoteStudentsClick} className="flex items-center gap-2 cursor-pointer">
+                  <ArrowUpCircle className="w-4 h-4" />
+                  <span>Promote All Students</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -474,35 +496,13 @@ export default function ClassroomsPage() {
           />
         </div>
 
-        {/* Results Count & Selected Count */}
-        <div className="flex items-center justify-between">
-          {(searchQuery || filterYearId) && (
-            <p className="text-sm text-gray-600">
-              Found {filteredClassrooms.length} classroom{filteredClassrooms.length !== 1 ? 's' : ''}
-              {filterYearId && ` in ${selectedFilterYear?.name}`}
-            </p>
-          )}
-          {selectedClassrooms.length > 0 && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm">
-                  <Zap className="w-4 h-4" />
-                  Batch Action ({selectedClassrooms.length})
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuItem
-                  onClick={handleBatchSubjectsClick}
-                  className="flex items-center gap-2 cursor-pointer"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add / Remove Subjects</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )}
-        </div>
+        {/* Results Count */}
+        {(searchQuery || filterYearId) && (
+          <p className="text-sm text-gray-600">
+            Found {filteredClassrooms.length} classroom{filteredClassrooms.length !== 1 ? 's' : ''}
+            {filterYearId && ` in ${selectedFilterYear?.name}`}
+          </p>
+        )}
 
         {/* Empty State */}
         {filteredClassrooms.length === 0 && !searchQuery && !filterYearId ? (
@@ -900,10 +900,10 @@ export default function ClassroomsPage() {
 
       {/* Batch Add/Remove Subjects Modal */}
       <Dialog open={showBatchSubjectsModal} onOpenChange={setShowBatchSubjectsModal}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Subjects</DialogTitle>
-            <DialogDescription className="text-xs">
+        <DialogContent className="sm:max-w-md p-0">
+          <DialogHeader className="px-6 py-4 rounded-t-lg" style={{ backgroundColor: '#D0E76A' }}>
+            <DialogTitle className="text-gray-900">Subjects</DialogTitle>
+            <DialogDescription className="text-xs text-gray-700">
               {selectedClassrooms.length} classroom{selectedClassrooms.length !== 1 ? 's' : ''} selected
             </DialogDescription>
           </DialogHeader>

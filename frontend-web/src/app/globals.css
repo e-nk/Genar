@@ -52,6 +52,26 @@
   font-display: swap;
 }
 
+/* Font declarations for Source Sans Pro */
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/Source_Sans_3/SourceSansPro-Regular.ttf') format('truetype');
+	font-weight: 400;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/Source_Sans_3/SourceSansPro-SemiBold.ttf') format('truetype');
+	font-weight: 600;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: ;
+	src: url();
+}
+
 
 /* Font declarations for Poppins */
 @font-face {

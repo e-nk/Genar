@@ -16,7 +16,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className="font-poppins">
+      <body className="font-source_sans">
         {children}
         <Toaster position="top-right" richColors />
       </body>

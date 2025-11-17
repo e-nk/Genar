@@ -55,22 +55,90 @@
 /* Font declarations for Source Sans Pro */
 @font-face {
 	font-family: 'Source Sans Pro';
-	src: url('/fonts/Source_Sans_3/SourceSansPro-Regular.ttf') format('truetype');
-	font-weight: 400;
-	font-style: normal;
-	font-display: swap;
+  src: url('/fonts/source_sans/SourceSans3-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
 }
 @font-face {
 	font-family: 'Source Sans Pro';
-	src: url('/fonts/Source_Sans_3/SourceSansPro-SemiBold.ttf') format('truetype');
+	src: url('/fonts/source_sans/SourceSans3-SemiBold.ttf') format('truetype');
 	font-weight: 600;
 	font-style: normal;
 	font-display: swap;
 }
 @font-face {
-	font-family: ;
-	src: url();
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-Bold.ttf') format('truetype');
+	font-weight: 700;
+	font-style: normal;
+	font-display: swap;
 }
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-Italic.ttf') format('truetype');
+	font-weight: 400;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-SemiBoldItalic.ttf') format('truetype');
+	font-weight: 600;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-BoldItalic.ttf') format('truetype');
+	font-weight: 700;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-Light.ttf') format('truetype');
+	font-weight: 300;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-LightItalic.ttf') format('truetype');
+	font-weight: 300;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-ExtraLight.ttf') format('truetype');
+	font-weight: 200;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-ExtraLightItalic.ttf') format('truetype');
+	font-weight: 200;
+	font-style: italic;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-Medium.ttf') format('truetype');
+	font-weight: 500;
+	font-style: normal;
+	font-display: swap;
+}
+@font-face {
+	font-family: 'Source Sans Pro';
+	src: url('/fonts/source_sans/SourceSans3-MediumItalic.ttf') format('truetype');
+	font-weight: 500;
+	font-style: italic;	
+	font-display: swap;
+}
+
+
 
 
 /* Font declarations for Poppins */

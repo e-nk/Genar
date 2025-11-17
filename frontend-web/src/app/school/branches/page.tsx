@@ -228,9 +228,7 @@ export default function BranchesPage() {
     const query = searchQuery.toLowerCase();
     return (
       branch.name.toLowerCase().includes(query) ||
-      branch.code.toLowerCase().includes(query) ||
-      (branch.type && branch.type.toLowerCase().includes(query)) ||
-      (branch.level && branch.level.toLowerCase().includes(query))
+      branch.code.toLowerCase().includes(query)
     );
   });
 
@@ -485,7 +483,7 @@ export default function BranchesPage() {
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search branches by name, code, type, or level..."
+              placeholder="Search branches by name or code..."
               className="pl-10"
             />
           </div>
@@ -623,15 +621,6 @@ export default function BranchesPage() {
                   Code
                 </th>
                 <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Type
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Level
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Branch ID
-                </th>
-                <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Action
                 </th>
               </tr>
@@ -676,15 +665,6 @@ export default function BranchesPage() {
                   </td>
                   <td className="px-3 py-2 text-sm text-gray-700">
                     {branch.code}
-                  </td>
-                  <td className="px-3 py-2 text-sm text-gray-700 capitalize">
-                    {branch.type || '-'}
-                  </td>
-                  <td className="px-3 py-2 text-sm text-gray-700 capitalize">
-                    {branch.level || '-'}
-                  </td>
-                  <td className="px-3 py-2 text-sm text-gray-700">
-                    {branch.id}
                   </td>
                   <td className="px-3 py-2">
                     <button

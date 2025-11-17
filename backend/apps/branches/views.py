@@ -5,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 from django.db import transaction
 from django.utils.text import slugify
+from django.db.models import ProtectedError
 import re
 
 from .models import Branch
@@ -150,6 +151,38 @@ class BranchDetailView(APIView):
                     'error': 'Cannot delete the main branch'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            # Check for related data before deleting
+            related_data = []
+
+            # Check for students
+            if hasattr(branch, 'student_set') and branch.student_set.exists():
+                related_data.append(f'{branch.student_set.count()} student(s)')
+
+            # Check for parents
+            if hasattr(branch, 'parent_set') and branch.parent_set.exists():
+                related_data.append(f'{branch.parent_set.count()} parent(s)')
+
+            # Check for academic years
+            if hasattr(branch, 'academicyear_set') and branch.academicyear_set.exists():
+                related_data.append(f'{branch.academicyear_set.count()} academic year(s)')
+
+            # Check for streams
+            if hasattr(branch, 'stream_set') and branch.stream_set.exists():
+                related_data.append(f'{branch.stream_set.count()} stream(s)')
+
+            # Check for classes
+            if hasattr(branch, 'class_set') and branch.class_set.exists():
+                related_data.append(f'{branch.class_set.count()} class(es)')
+
+            # Check for curricula
+            if hasattr(branch, 'curriculum_set') and branch.curriculum_set.exists():
+                related_data.append(f'{branch.curriculum_set.count()} curriculum(s)')
+
+            if related_data:
+                return Response({
+                    'error': f'Cannot delete this branch because it has: {", ".join(related_data)}. Please remove or reassign these items first.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
             # Hard delete
             branch.delete()
 
@@ -162,3 +195,8 @@ class BranchDetailView(APIView):
             return Response({
                 'error': 'Branch not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        except ProtectedError as e:
+            # Fallback error handling if we missed any protected relations
+            return Response({
+                'error': 'Cannot delete this branch because it has related data. Please remove students, classes, and other related items first.'
+            }, status=status.HTTP_400_BAD_REQUEST)

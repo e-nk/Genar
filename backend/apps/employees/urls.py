@@ -35,4 +35,9 @@ urlpatterns = [
     path('<int:employee_id>/students/link/', LinkStudentToEmployeeView.as_view(), name='link-student'),
     path('<int:employee_id>/students/<int:link_id>/', UnlinkStudentFromEmployeeView.as_view(), name='unlink-student'),
     path('<int:employee_id>/students/<int:link_id>/update/', UpdateEmployeeStudentLinkView.as_view(), name='update-student-link'),
+
+	# Batch Actions
+    path('send-login-mail/', views.SendLoginMailView.as_view(), name='send-login-mail'),
+    path('cross-branch-assign/', views.CrossBranchAssignView.as_view(), name='cross-branch-assign'),
+    path('batch-delete/', views.BatchDeleteEmployeesView.as_view(), name='batch-delete'),
 ]

@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, Plus, Search, Filter, UserCheck, UserX } from 'lucide-react';
+import { Users, Plus, Search, Filter, UserCheck, UserX, Eye, Zap, ChevronDown, Mail, GitBranch, Trash2, X, Loader2, AlertTriangle } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 
 interface Employee {
@@ -22,8 +21,14 @@ interface Employee {
   employment_type: string;
   employment_status: string;
   has_system_access: boolean;
-  classroom_count?: number; // NEW: Add this
-  roles?: { id: number; name: string }[]; // Make optional with ?
+  classroom_count?: number;
+  roles?: { id: number; name: string }[];
+  gender?: string;
+}
+
+interface Branch {
+  id: number;
+  name: string;
 }
 
 interface Stats {
@@ -41,9 +46,31 @@ export default function EmployeesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
 
+  // Selection state
+  const [selectedEmployees, setSelectedEmployees] = useState<number[]>([]);
+  const [selectAll, setSelectAll] = useState(false);
+
+  // Modals
+  const [showBatchMenu, setShowBatchMenu] = useState(false);
+  const [showCrossBranchModal, setShowCrossBranchModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+
+  // Data for dropdowns
+  const [branches, setBranches] = useState<Branch[]>([]);
+
+  // Batch action states
+  const [targetBranch, setTargetBranch] = useState<number | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   useEffect(() => {
     fetchEmployees();
+    fetchBranches();
   }, [statusFilter]);
+
+  useEffect(() => {
+    setSelectAll(selectedEmployees.length === employees.length && employees.length > 0);
+  }, [selectedEmployees, employees]);
 
   const fetchEmployees = async () => {
     try {
@@ -60,9 +87,18 @@ export default function EmployeesPage() {
     }
   };
 
+  const fetchBranches = async () => {
+    try {
+      const data = await api.get<{ branches: Branch[] }>('/api/school/branches');
+      setBranches(data.branches || []);
+    } catch (error) {
+      console.error('Failed to load branches');
+    }
+  };
+
   const filteredEmployees = employees.filter(emp => {
 		if (!searchTerm) return true;
-		
+
 		const searchLower = searchTerm.toLowerCase();
 		return (
 			(emp.full_name?.toLowerCase() || '').includes(searchLower) ||
@@ -72,6 +108,95 @@ export default function EmployeesPage() {
 			(emp.department?.toLowerCase() || '').includes(searchLower)
 		);
 	});
+
+  const toggleSelectAll = () => {
+    if (selectAll) {
+      setSelectedEmployees([]);
+    } else {
+      setSelectedEmployees(filteredEmployees.map(e => e.id));
+    }
+  };
+
+  const toggleEmployeeSelection = (employeeId: number) => {
+    if (selectedEmployees.includes(employeeId)) {
+      setSelectedEmployees(selectedEmployees.filter(id => id !== employeeId));
+    } else {
+      setSelectedEmployees([...selectedEmployees, employeeId]);
+    }
+  };
+
+  const handleSendLoginMail = async () => {
+    if (selectedEmployees.length === 0) {
+      toast.error('Please select at least one employee');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await api.post('/api/school/employees/send-login-mail/', {
+        employee_ids: selectedEmployees,
+      });
+
+      toast.success(response.message || 'Login mails sent successfully');
+      setSelectedEmployees([]);
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to send login mails');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCrossBranchAssign = async () => {
+    if (!targetBranch) {
+      toast.error('Please select a target branch');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const response = await api.post('/api/school/employees/cross-branch-assign/', {
+        employee_ids: selectedEmployees,
+        target_branch: targetBranch,
+      });
+
+      toast.success(response.message || 'Employees assigned to new branch successfully');
+      setShowCrossBranchModal(false);
+      setTargetBranch(null);
+      setSelectedEmployees([]);
+      fetchEmployees();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to assign employees to new branch');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSelected = () => {
+    if (selectedEmployees.length === 0) {
+      toast.error('Please select at least one employee');
+      return;
+    }
+    toast.warning('This action cannot be undone');
+    setShowDeleteModal(true);
+  };
+
+  const handleDeleteConfirm = async () => {
+    setDeleting(true);
+    try {
+      await api.post('/api/school/employees/batch-delete/', {
+        employee_ids: selectedEmployees,
+      });
+
+      toast.success('Employees deleted successfully');
+      setShowDeleteModal(false);
+      setSelectedEmployees([]);
+      fetchEmployees();
+    } catch (error: any) {
+      toast.error(error.response?.data?.error || 'Failed to delete employees');
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const getStatusColor = (status: string) => {
     switch (status) {
@@ -112,13 +237,68 @@ export default function EmployeesPage() {
           <h1 className="text-3xl font-bold text-gray-900 mb-2">Employees</h1>
           <p className="text-gray-600">Manage staff and employee information</p>
         </div>
-        <Button
-          onClick={() => router.push('/school/people/employees/create')}
-          className="bg-school-primary-blue hover:bg-school-primary-violet"
-        >
-          <Plus className="w-5 h-5 mr-2" />
-          Add Employee
-        </Button>
+        <div className="flex items-center gap-2">
+          {/* Batch Actions - show when employees are selected */}
+          {selectedEmployees.length > 0 && (
+            <div className="relative">
+              <button
+                onClick={() => setShowBatchMenu(!showBatchMenu)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm"
+              >
+                <Zap className="w-4 h-4" />
+                Batch Action ({selectedEmployees.length})
+                <ChevronDown className="w-4 h-4" />
+              </button>
+
+              {/* Dropdown Menu */}
+              {showBatchMenu && (
+                <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                  <div className="p-2">
+                    <button
+                      onClick={() => {
+                        handleSendLoginMail();
+                        setShowBatchMenu(false);
+                      }}
+                      disabled={submitting}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
+                    >
+                      <Mail className="w-4 h-4" />
+                      <span>Send Login Mail</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setShowCrossBranchModal(true);
+                        setShowBatchMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
+                    >
+                      <GitBranch className="w-4 h-4" />
+                      <span>Assign Across Branch</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleDeleteSelected();
+                        setShowBatchMenu(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-red-600"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>Delete Selected</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <button
+            onClick={() => router.push('/school/people/employees/create')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity bg-school-primary-blue"
+          >
+            <Plus className="w-5 h-5" />
+            Add Employee
+          </button>
+        </div>
       </div>
 
       {/* Statistics Cards */}
@@ -213,26 +393,28 @@ export default function EmployeesPage() {
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
+                <th className="px-6 py-3 text-left">
+                  <input
+                    type="checkbox"
+                    checked={selectAll}
+                    onChange={toggleSelectAll}
+                    className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                  />
+                </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Employee
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Job Title
+                  Role
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Contact
+                  Gender
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Branch
+                  Phone
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Type
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Roles
+                  Email
                 </th>
                 <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Actions
@@ -241,7 +423,18 @@ export default function EmployeesPage() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {filteredEmployees.map((employee) => (
-                <tr key={employee.id} className="hover:bg-gray-50">
+                <tr key={employee.id} className={`hover:bg-gray-50 ${
+                  selectedEmployees.includes(employee.id) ? 'bg-blue-50' : ''
+                }`}>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <input
+                      type="checkbox"
+                      checked={selectedEmployees.includes(employee.id)}
+                      onChange={() => toggleEmployeeSelection(employee.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                    />
+                  </td>
                   <td className="px-6 py-4 whitespace-nowrap">
                     <div className="flex items-center gap-3">
                       {employee.photo ? (
@@ -264,29 +457,6 @@ export default function EmployeesPage() {
                     </div>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <p className="text-sm text-gray-900">{employee.job_title}</p>
-                    {employee.department && (
-                      <p className="text-sm text-gray-500">{employee.department}</p>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <p className="text-sm text-gray-900">{employee.email}</p>
-                    <p className="text-sm text-gray-500">{employee.phone}</p>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <p className="text-sm text-gray-900">{employee.branch_name}</p>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getEmploymentTypeColor(employee.employment_type)}`}>
-                      {employee.employment_type.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(employee.employment_status)}`}>
-                      {employee.employment_status.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
 										{employee.has_system_access && employee.roles && employee.roles.length > 0 ? (
 											<div className="flex flex-wrap gap-1">
 												{employee.roles.slice(0, 2).map(role => (
@@ -305,13 +475,22 @@ export default function EmployeesPage() {
 										)}
 									</td>
                   <td className="px-6 py-4 whitespace-nowrap">
-                    <Button
+                    <span className="text-sm text-gray-900 capitalize">{employee.gender || '-'}</span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className="text-sm text-gray-900">{employee.phone || '-'}</span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <span className="text-sm text-gray-600">{employee.email || '-'}</span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap">
+                    <button
                       onClick={() => router.push(`/school/people/employees/${employee.id}`)}
-                      variant="outline"
-                      size="sm"
+                      className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors text-gray-700"
                     >
+                      <Eye className="w-4 h-4" />
                       View
-                    </Button>
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -327,17 +506,170 @@ export default function EmployeesPage() {
               {searchTerm ? 'Try adjusting your search' : 'Get started by adding your first employee'}
             </p>
             {!searchTerm && (
-              <Button
+              <button
                 onClick={() => router.push('/school/people/employees/create')}
-                className="bg-school-primary-blue hover:bg-school-primary-violet"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity bg-school-primary-blue"
               >
-                <Plus className="w-5 h-5 mr-2" />
+                <Plus className="w-5 h-5" />
                 Add Employee
-              </Button>
+              </button>
             )}
           </div>
         )}
       </div>
+
+      {/* Cross-Branch Assign Modal */}
+      {showCrossBranchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !submitting && setShowCrossBranchModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Cross-Branch Assign</h2>
+              <button
+                type="button"
+                onClick={() => !submitting && setShowCrossBranchModal(false)}
+                disabled={submitting}
+                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6">
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">
+                  Target Branch <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={targetBranch?.toString() || ''}
+                  onChange={(e) => setTargetBranch(e.target.value ? parseInt(e.target.value) : null)}
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+                >
+                  <option value="">Select target branch...</option>
+                  {branches.map((branch) => (
+                    <option key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowCrossBranchModal(false)}
+                disabled={submitting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleCrossBranchAssign}
+                disabled={submitting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  'Submit'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden flex flex-col">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
+                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Employees?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                You are about to delete <strong>{selectedEmployees.length}</strong> employee{selectedEmployees.length !== 1 ? 's' : ''}. This action will:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                <li>Remove selected employees from the system</li>
+                <li>Affect all data associated with these employees</li>
+              </ul>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  This action cannot be undone. Are you sure you want to proceed?
+                </p>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

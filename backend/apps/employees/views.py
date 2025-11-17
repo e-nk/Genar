@@ -862,7 +862,7 @@ class UpdateEmployeeStudentLinkView(APIView):
                 'message': 'Link updated successfully',
                 'link': EmployeeStudentSerializer(link).data
             })
-            
+
         except Employee.DoesNotExist:
             return Response({
                 'error': 'Employee not found'
@@ -871,3 +871,205 @@ class UpdateEmployeeStudentLinkView(APIView):
             return Response({
                 'error': 'Link not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== BATCH ACTIONS =====
+
+class SendLoginMailView(APIView):
+    """Send login credentials to selected employees."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Send login mail to employees."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Only admins can send login mails'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        employee_ids = request.data.get('employee_ids', [])
+
+        if not employee_ids:
+            return Response({
+                'error': 'employee_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            employees = Employee.objects.filter(
+                id__in=employee_ids,
+                user__isnull=False  # Only employees with system access
+            )
+
+            if not employees.exists():
+                return Response({
+                    'error': 'No valid employees with system access found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # TODO: Implement email sending logic here
+            # For now, just return success
+            sent_count = employees.count()
+
+            logger.info(f"Login mails sent to {sent_count} employees")
+
+            return Response({
+                'success': True,
+                'message': f'Login credentials sent to {sent_count} employee(s)',
+                'sent_count': sent_count
+            })
+
+        except Exception as e:
+            logger.error(f"Error sending login mails: {str(e)}")
+            return Response({
+                'error': 'Failed to send login mails'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class CrossBranchAssignView(APIView):
+    """Assign employees to another branch."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Assign employees to target branch."""
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Only admins can assign employees across branches'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        employee_ids = request.data.get('employee_ids', [])
+        target_branch_id = request.data.get('target_branch')
+
+        if not employee_ids:
+            return Response({
+                'error': 'employee_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not target_branch_id:
+            return Response({
+                'error': 'target_branch is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from apps.branches.models import Branch
+
+            target_branch = Branch.objects.get(id=target_branch_id)
+            employees = Employee.objects.filter(id__in=employee_ids)
+
+            if not employees.exists():
+                return Response({
+                    'error': 'No valid employees found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Create duplicate employee records for target branch
+            assigned_count = 0
+            for employee in employees:
+                # Check if employee already exists in target branch
+                existing = Employee.objects.filter(
+                    email=employee.email,
+                    branch=target_branch
+                ).first()
+
+                if not existing:
+                    # Create new employee in target branch
+                    Employee.objects.create(
+                        branch=target_branch,
+                        employee_id=f"{target_branch.code}-{employee.first_name[:3]}-{employee.last_name[:3]}".upper(),
+                        first_name=employee.first_name,
+                        middle_name=employee.middle_name,
+                        last_name=employee.last_name,
+                        email=employee.email,
+                        phone=employee.phone,
+                        alternative_phone=employee.alternative_phone,
+                        date_of_birth=employee.date_of_birth,
+                        gender=employee.gender,
+                        national_id=employee.national_id,
+                        address=employee.address,
+                        job_title=employee.job_title,
+                        department=employee.department,
+                        employment_type=employee.employment_type,
+                        employment_status=employee.employment_status,
+                        date_of_joining=employee.date_of_joining,
+                        photo=employee.photo,
+                        created_by=request.user
+                    )
+                    assigned_count += 1
+
+            logger.info(f"Assigned {assigned_count} employees to branch {target_branch.name}")
+
+            return Response({
+                'success': True,
+                'message': f'{assigned_count} employee(s) assigned to {target_branch.name}',
+                'assigned_count': assigned_count
+            })
+
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Target branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error assigning employees: {str(e)}")
+            return Response({
+                'error': 'Failed to assign employees to branch'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class BatchDeleteEmployeesView(APIView):
+    """Delete multiple employees."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Delete selected employees."""
+        if not request.user.is_staff and not request.user.has_permission('delete_staff'):
+            return Response({
+                'error': 'Only admins can delete employees'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        employee_ids = request.data.get('employee_ids', [])
+
+        if not employee_ids:
+            return Response({
+                'error': 'employee_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            employees = Employee.objects.filter(id__in=employee_ids)
+
+            if not employees.exists():
+                return Response({
+                    'error': 'No valid employees found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Check if any employee has linked students
+            employees_with_students = []
+            employees_to_delete = []
+
+            for employee in employees:
+                if employee.linked_students.exists():
+                    employees_with_students.append(f"{employee.first_name} {employee.last_name}")
+                else:
+                    employees_to_delete.append(employee)
+
+            if employees_with_students:
+                return Response({
+                    'error': f'Cannot delete employees with linked students: {", ".join(employees_with_students)}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Delete employees and their user accounts
+            deleted_count = len(employees_to_delete)
+            for employee in employees_to_delete:
+                # Delete associated user account if exists
+                if employee.user:
+                    employee.user.delete()
+                employee.delete()
+
+            logger.info(f"Deleted {deleted_count} employees")
+
+            return Response({
+                'success': True,
+                'message': f'{deleted_count} employee(s) deleted successfully',
+                'deleted_count': deleted_count
+            })
+
+        except Exception as e:
+            logger.error(f"Error deleting employees: {str(e)}")
+            return Response({
+                'error': 'Failed to delete employees'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

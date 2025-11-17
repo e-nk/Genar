@@ -2,28 +2,20 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { 
-  Plus, 
-  BookOpen, 
-  Eye, 
-  Trash2, 
-  GraduationCap, 
-  FileText, 
+import {
+  Plus,
+  BookOpen,
+  Eye,
+  Trash2,
+  GraduationCap,
+  FileText,
   AlertTriangle,
-  Grid3x3,
-  LayoutGrid,
-  List
+  ChevronDown,
+  X
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Curriculum {
@@ -41,24 +33,16 @@ interface Curriculum {
   created_at: string;
 }
 
-type ViewMode = '3-column' | '4-column' | 'list';
-
 export default function CurriculaPage() {
   const router = useRouter();
   const [curricula, setCurricula] = useState<Curriculum[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedCurriculum, setSelectedCurriculum] = useState<Curriculum | null>(null);
   const [deleting, setDeleting] = useState(false);
-  const [viewMode, setViewMode] = useState<ViewMode>('3-column');
+  const [showActionsMenu, setShowActionsMenu] = useState<number | null>(null);
 
   useEffect(() => {
-    // Load saved view preference
-    const savedView = localStorage.getItem('curricula_view_mode') as ViewMode;
-    if (savedView) {
-      setViewMode(savedView);
-    }
-    
     fetchCurricula();
   }, []);
 
@@ -73,15 +57,10 @@ export default function CurriculaPage() {
     }
   };
 
-  const handleViewModeChange = (mode: ViewMode) => {
-    setViewMode(mode);
-    localStorage.setItem('curricula_view_mode', mode);
-    toast.success(`Switched to ${mode === 'list' ? 'list' : mode} view`);
-  };
-
   const handleDeleteClick = (curriculum: Curriculum) => {
+    setShowActionsMenu(null);
     setSelectedCurriculum(curriculum);
-    setDeleteDialogOpen(true);
+    setShowDeleteModal(true);
   };
 
   const handleDeleteConfirm = async () => {
@@ -91,7 +70,7 @@ export default function CurriculaPage() {
     try {
       await api.delete(`/api/school/academics/curricula/${selectedCurriculum.id}`);
       toast.success('Curriculum deleted successfully');
-      setDeleteDialogOpen(false);
+      setShowDeleteModal(false);
       setSelectedCurriculum(null);
       fetchCurricula();
     } catch (error) {
@@ -103,32 +82,21 @@ export default function CurriculaPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-blue border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading curricula...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading curricula...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
-  const getGridClass = () => {
-    switch (viewMode) {
-      case '3-column':
-        return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
-      case '4-column':
-        return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4';
-      case 'list':
-        return 'space-y-3';
-      default:
-        return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
-    }
-  };
-
   return (
-    <>
-      <div className="space-y-6 max-w-[1400px]">
-        {/* Header with View Switcher */}
+    <A4Container>
+      <div className="space-y-6">
+        {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Curricula</h1>
@@ -136,58 +104,20 @@ export default function CurriculaPage() {
               Manage your school's academic curricula and programs
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            {/* View Mode Switcher */}
-            <div className="flex items-center bg-white border border-gray-200 rounded-lg p-1">
-              <button
-                onClick={() => handleViewModeChange('3-column')}
-                className={`p-2 rounded transition-colors ${
-                  viewMode === '3-column'
-                    ? 'bg-school-primary-blue text-white'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-                title="3 Column Grid"
-              >
-                <Grid3x3 className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleViewModeChange('4-column')}
-                className={`p-2 rounded transition-colors ${
-                  viewMode === '4-column'
-                    ? 'bg-school-primary-blue text-white'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-                title="4 Column Grid"
-              >
-                <LayoutGrid className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => handleViewModeChange('list')}
-                className={`p-2 rounded transition-colors ${
-                  viewMode === 'list'
-                    ? 'bg-school-primary-blue text-white'
-                    : 'text-gray-600 hover:bg-gray-100'
-                }`}
-                title="List View"
-              >
-                <List className="w-4 h-4" />
-              </button>
-            </div>
-
-            <Button
-              onClick={() => router.push('/school/academics/curricula/create')}
-              className="bg-school-primary-blue hover:bg-school-primary-blue/90"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Curriculum
-            </Button>
-          </div>
+          <button
+            onClick={() => router.push('/school/academics/curricula/create')}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+            style={{ backgroundColor: '#1E293B' }}
+          >
+            <Plus className="w-4 h-4" />
+            Add Curriculum
+          </button>
         </div>
 
-        {/* Empty State */}
+        {/* Curricula Table */}
         {curricula.length === 0 ? (
           <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-            <div 
+            <div
               className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
               style={{ backgroundColor: '#D0E76A' }}
             >
@@ -197,209 +127,167 @@ export default function CurriculaPage() {
             <p className="text-gray-600 mb-6 max-w-md mx-auto">
               Get started by creating your first curriculum. Define subjects, grades, and assessment types.
             </p>
-            <Button
+            <button
               onClick={() => router.push('/school/academics/curricula/create')}
-              className="bg-school-primary-blue hover:bg-school-primary-blue/90"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: '#1E293B' }}
             >
-              <Plus className="w-4 h-4 mr-2" />
+              <Plus className="w-4 h-4" />
               Create Your First Curriculum
-            </Button>
+            </button>
           </div>
         ) : (
-          /* Curricula Display */
-          <div className={getGridClass()}>
-            {curricula.map((curriculum) => (
-              viewMode === 'list' ? (
-                /* List View */
-                <div
-                  key={curriculum.id}
-                  className="bg-white rounded-lg border border-gray-200 hover:shadow-md transition-all p-4"
-                >
-                  <div className="flex items-center gap-4">
-                    {/* Icon */}
-                    <div 
-                      className="p-3 rounded-lg flex-shrink-0"
-                      style={{ backgroundColor: '#D0E76A' }}
-                    >
-                      <GraduationCap className="w-6 h-6 text-gray-800" />
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="text-base font-bold text-gray-900 truncate">
-                          {curriculum.name}
-                        </h3>
-                        {curriculum.is_active && (
-                          <span 
-                            className="text-xs font-medium px-2 py-1 rounded"
-                            style={{ backgroundColor: '#D0E76A', color: '#1F2937' }}
+          <div className="bg-white rounded-lg border border-gray-200">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-gray-50 border-b border-gray-200">
+                  <tr>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Curriculum
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Code
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Session
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Levels
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Subjects
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {curricula.map((curriculum) => (
+                    <tr key={curriculum.id} className="hover:bg-gray-50 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div
+                            className="p-2 rounded-lg flex-shrink-0"
+                            style={{ backgroundColor: '#D0E76A' }}
                           >
-                            Active
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-4 text-xs text-gray-600">
-                        <span className="flex items-center gap-1">
-                          <FileText className="w-3 h-3" />
-                          {curriculum.code}
-                        </span>
-                        <span>•</span>
-                        <span>{curriculum.levels_count} Levels</span>
-                        <span>•</span>
-                        <span>{curriculum.subjects_count} Subjects</span>
-                        <span>•</span>
-                        <span className="capitalize">{curriculum.session_name}</span>
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex gap-2 flex-shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => router.push(`/school/academics/curricula/${curriculum.id}`)}
-                        className="text-school-primary-blue border-school-primary-blue/20 hover:bg-school-primary-blue/5"
-                      >
-                        <Eye className="w-4 h-4 mr-1.5" />
-                        View
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeleteClick(curriculum)}
-                        className="text-red-600 border-red-200 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                /* Grid View (3 or 4 column) */
-                <div
-                  key={curriculum.id}
-                  className="bg-white rounded-lg border border-gray-200 hover:shadow-lg transition-all overflow-hidden group"
-                >
-                  {/* Lime Green Header */}
-                  <div 
-                    className="p-4 border-b"
-                    style={{ backgroundColor: '#D0E76A', borderColor: '#bcd654' }}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-3 flex-1 min-w-0">
-                        <div 
-                          className="p-2 rounded-lg group-hover:opacity-90 transition-opacity"
-                          style={{ backgroundColor: '#bcd654' }}
-                        >
-                          <GraduationCap className="w-5 h-5 text-gray-800" />
+                            <GraduationCap className="w-4 h-4 text-gray-800" />
+                          </div>
+                          <div>
+                            <p className="text-sm font-medium text-gray-900">{curriculum.name}</p>
+                            <p className="text-xs text-gray-500">{curriculum.branch_name}</p>
+                          </div>
                         </div>
-                        <div className="flex-1 min-w-0">
-                          <h3 className="text-base font-bold text-gray-900 truncate">
-                            {curriculum.name}
-                          </h3>
-                          <p className="text-xs text-gray-700 flex items-center gap-1">
-                            <FileText className="w-3 h-3" />
-                            {curriculum.code}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-gray-900 font-mono">{curriculum.code}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-gray-900 capitalize">{curriculum.session_name}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div>
+                          <p className="text-sm text-gray-900">{curriculum.levels_count} Level{curriculum.levels_count !== 1 ? 's' : ''}</p>
+                          <p className="text-xs text-gray-500">
+                            {curriculum.level_name} {curriculum.level_starts_from} - {curriculum.level_ends_at}
                           </p>
                         </div>
-                      </div>
-                      {curriculum.is_active && (
-                        <span 
-                          className="text-xs font-medium px-2 py-1 rounded flex-shrink-0"
-                          style={{ backgroundColor: '#bcd654', color: '#1F2937' }}
-                        >
-                          Active
-                        </span>
-                      )}
-                    </div>
-                  </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-gray-900">{curriculum.subjects_count} Subject{curriculum.subjects_count !== 1 ? 's' : ''}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        {curriculum.is_active ? (
+                          <span className="px-2 py-1 text-xs font-medium rounded" style={{ backgroundColor: '#D0E76A', color: '#1F2937' }}>
+                            Active
+                          </span>
+                        ) : (
+                          <span className="px-2 py-1 text-xs font-medium rounded bg-gray-100 text-gray-700">
+                            Inactive
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="relative">
+                          <button
+                            onClick={() => setShowActionsMenu(showActionsMenu === curriculum.id ? null : curriculum.id)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                            style={{ color: '#1E293B' }}
+                          >
+                            Actions
+                            <ChevronDown className="w-4 h-4" />
+                          </button>
 
-                  {/* Content */}
-                  <div className="p-4 space-y-3">
-                    {/* Info Grid */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="bg-blue-50 rounded-lg p-3 border border-blue-100">
-                        <p className="text-xs text-gray-600 mb-1">Session Type</p>
-                        <p className="text-sm font-semibold text-gray-900 capitalize">
-                          {curriculum.session_name}
-                        </p>
-                      </div>
-                      <div className="bg-purple-50 rounded-lg p-3 border border-purple-100">
-                        <p className="text-xs text-gray-600 mb-1">Level Name</p>
-                        <p className="text-sm font-semibold text-gray-900 capitalize">
-                          {curriculum.level_name}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Stats Row */}
-                    <div className="flex items-center gap-3 text-xs">
-                      <div className="flex items-center gap-1.5 text-gray-600">
-                        <div 
-                          className="w-1.5 h-1.5 rounded-full" 
-                          style={{ backgroundColor: '#D0E76A' }}
-                        />
-                        <span className="font-medium">{curriculum.levels_count}</span>
-                        <span>Levels</span>
-                      </div>
-                      <div className="w-px h-4 bg-gray-200" />
-                      <div className="flex items-center gap-1.5 text-gray-600">
-                        <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                        <span className="font-medium">{curriculum.subjects_count}</span>
-                        <span>Subjects</span>
-                      </div>
-                    </div>
-
-                    {/* Level Range */}
-                    <div className="bg-gray-50 rounded-lg p-3 border border-gray-100">
-                      <p className="text-xs text-gray-600 mb-1">Academic Levels</p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        {curriculum.level_name} {curriculum.level_starts_from} - {curriculum.level_name}{' '}
-                        {curriculum.level_ends_at}
-                      </p>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex gap-2 pt-2 border-t border-gray-100">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => router.push(`/school/academics/curricula/${curriculum.id}`)}
-                        className="flex-1 text-school-primary-navy border-school-primary-blue/20 hover:bg-school-primary-purple"
-                      >
-                        <Eye className="w-4 h-4 mr-1.5" />
-                        View
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleDeleteClick(curriculum)}
-                        className="text-red-600 border-red-200 hover:bg-red-50"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              )
-            ))}
+                          {showActionsMenu === curriculum.id && (
+                            <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                              <div className="p-1">
+                                <button
+                                  onClick={() => {
+                                    setShowActionsMenu(null);
+                                    router.push(`/school/academics/curricula/${curriculum.id}`);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                  <span>View Details</span>
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteClick(curriculum)}
+                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                  <span>Delete</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
+    </A4Container>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <div className="p-2 bg-red-100 rounded-lg">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100"
+            >
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
+                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Curriculum?</h2>
               </div>
-              Delete Curriculum?
-            </DialogTitle>
-            <DialogDescription className="space-y-3 pt-2">
-              <p>
+              <button
+                type="button"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <p className="text-sm text-gray-700">
                 You are about to delete <strong>{selectedCurriculum?.name}</strong>. This action will:
               </p>
               <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
@@ -407,44 +295,44 @@ export default function CurriculaPage() {
                 <li>Affect classrooms using this curriculum</li>
                 <li>Remove all grading presets and assessment types</li>
               </ul>
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3 mt-3">
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
                 <p className="text-sm font-semibold text-red-900">
                   This action cannot be undone. Are you sure you want to proceed?
                 </p>
               </div>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setDeleteDialogOpen(false);
-                setSelectedCurriculum(null);
-              }}
-              disabled={deleting}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleDeleteConfirm}
-              disabled={deleting}
-              className="bg-red-600 hover:bg-red-700 text-white"
-            >
-              {deleting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                  Deleting...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Yes, Delete Curriculum
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+              >
+                {deleting ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
   );
 }

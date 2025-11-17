@@ -94,167 +94,162 @@ export default function CurriculaPage() {
   }
 
   return (
-    <A4Container>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Curricula</h1>
-            <p className="text-sm text-gray-600 mt-0.5">
-              Manage your school's academic curricula and programs
-            </p>
-          </div>
-          <button
-            onClick={() => router.push('/school/academics/curricula/create')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: '#1E293B' }}
-          >
-            <Plus className="w-4 h-4" />
-            Add Curriculum
-          </button>
-        </div>
-
-        {/* Curricula Table */}
-        {curricula.length === 0 ? (
-          <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-            <div
-              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
-              <BookOpen className="w-8 h-8 text-gray-800" />
+    <> {/* <--- START: React Fragment to wrap all returned JSX elements */}
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Curricula</h1>
+              <p className="text-sm text-gray-600 mt-0.5">
+                Manage your school's academic curricula and programs
+              </p>
             </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">No Curricula Yet</h3>
-            <p className="text-gray-600 mb-6 max-w-md mx-auto">
-              Get started by creating your first curriculum. Define subjects, grades, and assessment types.
-            </p>
             <button
               onClick={() => router.push('/school/academics/curricula/create')}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
               style={{ backgroundColor: '#1E293B' }}
             >
               <Plus className="w-4 h-4" />
-              Create Your First Curriculum
+              Add Curriculum
             </button>
           </div>
-        ) : (
-          <div className="bg-white rounded-lg border border-gray-200">
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Curriculum
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Code
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Session
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Levels
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Subjects
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Status
-                    </th>
-                    <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {curricula.map((curriculum) => (
-                    <tr key={curriculum.id} className="hover:bg-gray-50 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div
-                            className="p-2 rounded-lg flex-shrink-0"
-                            style={{ backgroundColor: '#D0E76A' }}
-                          >
-                            <GraduationCap className="w-4 h-4 text-gray-800" />
-                          </div>
-                          <div>
-                            <p className="text-sm font-medium text-gray-900">{curriculum.name}</p>
-                            <p className="text-xs text-gray-500">{curriculum.branch_name}</p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900 font-mono">{curriculum.code}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900 capitalize">{curriculum.session_name}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div>
-                          <p className="text-sm text-gray-900">{curriculum.levels_count} Level{curriculum.levels_count !== 1 ? 's' : ''}</p>
-                          <p className="text-xs text-gray-500">
-                            {curriculum.level_name} {curriculum.level_starts_from} - {curriculum.level_ends_at}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <p className="text-sm text-gray-900">{curriculum.subjects_count} Subject{curriculum.subjects_count !== 1 ? 's' : ''}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        {curriculum.is_active ? (
-                          <span className="px-2 py-1 text-xs font-medium rounded" style={{ backgroundColor: '#D0E76A', color: '#1F2937' }}>
-                            Active
-                          </span>
-                        ) : (
-                          <span className="px-2 py-1 text-xs font-medium rounded bg-gray-100 text-gray-700">
-                            Inactive
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="relative">
-                          <button
-                            onClick={() => setShowActionsMenu(showActionsMenu === curriculum.id ? null : curriculum.id)}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
-                            style={{ color: '#1E293B' }}
-                          >
-                            Actions
-                            <ChevronDown className="w-4 h-4" />
-                          </button>
 
-                          {showActionsMenu === curriculum.id && (
-                            <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
-                              <div className="p-1">
-                                <button
-                                  onClick={() => {
-                                    setShowActionsMenu(null);
-                                    router.push(`/school/academics/curricula/${curriculum.id}`);
-                                  }}
-                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                  <span>View Details</span>
-                                </button>
-                                <button
-                                  onClick={() => handleDeleteClick(curriculum)}
-                                  className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
-                                >
-                                  <Trash2 className="w-4 h-4" />
-                                  <span>Delete</span>
-                                </button>
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* Curricula Table */}
+          {curricula.length === 0 ? (
+            <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+                style={{ backgroundColor: '#D0E76A' }}
+              >
+                <BookOpen className="w-8 h-8 text-gray-800" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No Curricula Yet</h3>
+              <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                Get started by creating your first curriculum. Define subjects, grades, and assessment types.
+              </p>
+              <button
+                onClick={() => router.push('/school/academics/curricula/create')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                <Plus className="w-4 h-4" />
+                Create Your First Curriculum
+              </button>
             </div>
-          </div>
-        )}
-      </div>
-    </A4Container>
+          ) : (
+            <div className="bg-white rounded-lg border border-gray-200">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Curriculum
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Code
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Session
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Levels
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Subjects
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Status
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {curricula.map((curriculum) => (
+                      <tr
+                        key={curriculum.id}
+                        onClick={() => router.push(`/school/academics/curricula/${curriculum.id}`)}
+                        className="hover:bg-gray-50 transition-colors cursor-pointer"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className="p-2 rounded-lg flex-shrink-0"
+                              style={{ backgroundColor: '#D0E76A' }}
+                            >
+                              <GraduationCap className="w-4 h-4 text-gray-800" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{curriculum.name}</p>
+                              <p className="text-xs text-gray-500">{curriculum.branch_name}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900 font-mono">{curriculum.code}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900 capitalize">{curriculum.session_name}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div>
+                            <p className="text-sm text-gray-900">{curriculum.levels_count} Level{curriculum.levels_count !== 1 ? 's' : ''}</p>
+                            <p className="text-xs text-gray-500">
+                              {curriculum.level_name} {curriculum.level_starts_from} - {curriculum.level_ends_at}
+                            </p>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900">{curriculum.subjects_count} Subject{curriculum.subjects_count !== 1 ? 's' : ''}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          {curriculum.is_active ? (
+                            <span className="px-2 py-1 text-xs font-medium rounded" style={{ backgroundColor: '#D0E76A', color: '#1F2937' }}>
+                              Active
+                            </span>
+                          ) : (
+                            <span className="px-2 py-1 text-xs font-medium rounded bg-gray-100 text-gray-700">
+                              Inactive
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                          <div className="relative">
+                            <button
+                              onClick={() => setShowActionsMenu(showActionsMenu === curriculum.id ? null : curriculum.id)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                              style={{ color: '#1E293B' }}
+                            >
+                              Actions
+                              <ChevronDown className="w-4 h-4" />
+                            </button>
+
+                            {showActionsMenu === curriculum.id && (
+                              <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                                <div className="p-1">
+                                  <button
+                                    onClick={() => handleDeleteClick(curriculum)}
+                                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </A4Container>
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
@@ -334,5 +329,6 @@ export default function CurriculaPage() {
           </div>
         </div>
       )}
+    </> // <--- END: React Fragment
   );
 }

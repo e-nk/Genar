@@ -725,10 +725,9 @@ export default function ClassroomsPage() {
                       label: level.name,
                       description: level.abbreviation
                     }))}
-                    selected={selectedLevels.map(id => id.toString())}
+                    value={selectedLevels.map(id => id.toString())}
                     onChange={(values) => setSelectedLevels(values.map(v => Number(v)))}
                     placeholder="Select curriculum levels"
-                    searchPlaceholder="Search levels..."
                   />
                 </div>
               )}
@@ -745,10 +744,9 @@ export default function ClassroomsPage() {
                       label: stream.name,
                       description: stream.abbreviation
                     }))}
-                    selected={selectedStreams.map(id => id.toString())}
+                    value={selectedStreams.map(id => id.toString())}
                     onChange={(values) => setSelectedStreams(values.map(v => Number(v)))}
                     placeholder="Select streams"
-                    searchPlaceholder="Search streams..."
                   />
                 </div>
               )}

@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, Check } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Permission {
@@ -25,6 +24,7 @@ export default function CreateRolePage() {
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState<GroupedPermissions>({});
   const [selectedPermissions, setSelectedPermissions] = useState<Set<number>>(new Set());
+  const [expandedModules, setExpandedModules] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -36,11 +36,30 @@ export default function CreateRolePage() {
     try {
       const data = await api.get<{ permissions: GroupedPermissions }>('/api/school/roles/permissions');
       setPermissions(data.permissions);
+
+      // Find "academics" module or default to first module
+      const moduleNames = Object.keys(data.permissions);
+      const academicsModule = moduleNames.find(name => name.toLowerCase() === 'academics');
+      const defaultModule = academicsModule || moduleNames[0];
+
+      if (defaultModule) {
+        setExpandedModules(new Set([defaultModule]));
+      }
     } catch (error) {
       toast.error('Failed to load permissions');
     } finally {
       setLoading(false);
     }
+  };
+
+  const toggleModule = (moduleName: string) => {
+    const newExpanded = new Set(expandedModules);
+    if (newExpanded.has(moduleName)) {
+      newExpanded.delete(moduleName);
+    } else {
+      newExpanded.add(moduleName);
+    }
+    setExpandedModules(newExpanded);
   };
 
   const togglePermission = (permissionId: number) => {
@@ -53,12 +72,12 @@ export default function CreateRolePage() {
     setSelectedPermissions(newSelected);
   };
 
-  const toggleModule = (moduleName: string) => {
+  const toggleModulePermissions = (moduleName: string) => {
     const modulePermissions = permissions[moduleName];
     const allSelected = modulePermissions.every(p => selectedPermissions.has(p.id));
-    
+
     const newSelected = new Set(selectedPermissions);
-    
+
     if (allSelected) {
       // Deselect all in module
       modulePermissions.forEach(p => newSelected.delete(p.id));
@@ -66,7 +85,7 @@ export default function CreateRolePage() {
       // Select all in module
       modulePermissions.forEach(p => newSelected.add(p.id));
     }
-    
+
     setSelectedPermissions(newSelected);
   };
 
@@ -111,142 +130,175 @@ export default function CreateRolePage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading permissions...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading permissions...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Roles
-        </Button>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Create New Role</h1>
-        <p className="text-gray-600">Define a new role and assign permissions</p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Basic Information */}
-        <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">Basic Information</h2>
-
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="name">Role Name *</Label>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., Teacher, Accountant, Librarian"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                required
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="description">Description (Optional)</Label>
-              <textarea
-                id="description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Describe what this role is for..."
-                rows={3}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
+    <A4Container>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Create New Role</h1>
+            <p className="text-sm text-gray-600 mt-0.5">
+              Define a new role and assign permissions
+            </p>
           </div>
         </div>
 
-        {/* Permissions */}
-        <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-xl font-bold text-gray-900">Permissions</h2>
-              <p className="text-sm text-gray-600 mt-1">
-                {selectedPermissions.size} / {Object.values(permissions).flat().length} permissions selected
-              </p>
-            </div>
-          </div>
+        <form onSubmit={handleSubmit} className="space-y-6">
+          {/* Basic Information */}
+          <div className="bg-white rounded-lg p-4 border border-gray-200">
+            <h2 className="text-sm font-semibold text-gray-900 mb-4">Basic Information</h2>
 
-          <div className="space-y-6">
-            {Object.entries(permissions).map(([moduleName, modulePermissions]) => (
-              <div key={moduleName} className="border border-gray-200 rounded-lg overflow-hidden">
-                {/* Module Header */}
-                <div className="bg-gray-50 px-4 py-3 border-b border-gray-200">
-                  <label className="flex items-center gap-3 cursor-pointer">
-                    <div className="relative">
-                      <input
-                        type="checkbox"
-                        checked={isModuleFullySelected(moduleName)}
-                        onChange={() => toggleModule(moduleName)}
-                        className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      {isModulePartiallySelected(moduleName) && (
-                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                          <div className="w-2.5 h-2.5 bg-blue-600 rounded-sm" />
-                        </div>
-                      )}
-                    </div>
-                    <span className="font-bold text-gray-900 text-lg">{moduleName}</span>
-                    <span className="text-sm text-gray-500">
-                      ({modulePermissions.filter(p => selectedPermissions.has(p.id)).length}/{modulePermissions.length})
-                    </span>
-                  </label>
-                </div>
-
-                {/* Permissions Grid */}
-                <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {modulePermissions.map((permission) => (
-                    <label
-                      key={permission.id}
-                      className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 cursor-pointer"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selectedPermissions.has(permission.id)}
-                        onChange={() => togglePermission(permission.id)}
-                        className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                      />
-                      <span className="text-sm text-gray-700">{permission.name}</span>
-                    </label>
-                  ))}
-                </div>
+            <div className="space-y-3">
+              <div>
+                <label htmlFor="name" className="block text-xs font-medium text-gray-700 mb-1">
+                  Role Name *
+                </label>
+                <input
+                  id="name"
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g., Teacher, Accountant, Librarian"
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+                  required
+                />
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Actions */}
-        <div className="flex gap-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => router.back()}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            disabled={saving || !name.trim()}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
-          >
-            {saving ? 'Creating...' : 'Create Role'}
-          </Button>
-        </div>
-      </form>
-    </div>
+              <div>
+                <label htmlFor="description" className="block text-xs font-medium text-gray-700 mb-1">
+                  Description (Optional)
+                </label>
+                <textarea
+                  id="description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Describe what this role is for..."
+                  rows={3}
+                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Permissions */}
+          <div className="bg-white rounded-lg p-4 border border-gray-200">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-sm font-semibold text-gray-900">Permissions</h2>
+                <p className="text-xs text-gray-600 mt-0.5">
+                  {selectedPermissions.size} / {Object.values(permissions).flat().length} permissions selected
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {Object.entries(permissions).map(([moduleName, modulePermissions]) => {
+                const isExpanded = expandedModules.has(moduleName);
+                const selectedCount = modulePermissions.filter(p => selectedPermissions.has(p.id)).length;
+
+                return (
+                  <div key={moduleName} className="border border-gray-200 rounded-lg overflow-hidden">
+                    {/* Module Header - Clickable */}
+                    <div
+                      className="px-4 py-2.5 flex items-center justify-between cursor-pointer hover:bg-opacity-90 transition-colors"
+                      style={{ backgroundColor: '#D0E76A' }}
+                      onClick={() => toggleModule(moduleName)}
+                    >
+                      <div className="flex items-center gap-3 flex-1">
+                        <div className="relative" onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={isModuleFullySelected(moduleName)}
+                            onChange={() => toggleModulePermissions(moduleName)}
+                            className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                          />
+                          {isModulePartiallySelected(moduleName) && (
+                            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                              <div className="w-2 h-2 bg-gray-800 rounded-sm" />
+                            </div>
+                          )}
+                        </div>
+                        <span className="font-semibold text-gray-900 text-sm">{moduleName}</span>
+                        <span className="text-xs text-gray-600">
+                          ({selectedCount}/{modulePermissions.length})
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="p-1 hover:bg-lime-200 rounded transition-colors"
+                      >
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4 text-gray-800" />
+                        ) : (
+                          <ChevronDown className="w-4 h-4 text-gray-800" />
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Permissions Grid - Collapsible */}
+                    {isExpanded && (
+                      <div className="p-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 bg-white">
+                        {modulePermissions.map((permission) => (
+                          <label
+                            key={permission.id}
+                            className="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-50 cursor-pointer"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={selectedPermissions.has(permission.id)}
+                              onChange={() => togglePermission(permission.id)}
+                              className="w-4 h-4 rounded border-gray-300"
+                            />
+                            <span className="text-xs text-gray-700">{permission.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Actions */}
+          <div className="flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => router.back()}
+              disabled={saving}
+              className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !name.trim()}
+              className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              style={{ backgroundColor: '#1E293B' }}
+            >
+              {saving ? (
+                <>
+                  <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                  Creating...
+                </>
+              ) : (
+                'Create Role'
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </A4Container>
   );
 }

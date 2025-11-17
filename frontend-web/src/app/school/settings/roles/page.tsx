@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Shield, Plus, Edit, Copy, Trash2, Eye } from 'lucide-react';
+import { Shield, Plus, Edit, Copy, Trash2, Eye, AlertTriangle, X } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Role {
@@ -21,7 +21,9 @@ export default function RolesPage() {
   const router = useRouter();
   const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [roleToDelete, setRoleToDelete] = useState<Role | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     fetchRoles();
@@ -48,170 +50,289 @@ export default function RolesPage() {
     }
   };
 
-  const handleDelete = async (roleId: number, roleName: string) => {
-    if (!confirm(`Are you sure you want to delete "${roleName}"?`)) {
-      return;
-    }
+  const handleDeleteClick = (role: Role) => {
+    setRoleToDelete(role);
+    setShowDeleteModal(true);
+  };
 
-    setDeletingId(roleId);
+  const handleDeleteConfirm = async () => {
+    if (!roleToDelete) return;
+
+    setDeleting(true);
     try {
-      await api.delete(`/api/school/roles/${roleId}`);
+      await api.delete(`/api/school/roles/${roleToDelete.id}`);
       toast.success('Role deleted successfully');
+      setShowDeleteModal(false);
+      setRoleToDelete(null);
       fetchRoles();
     } catch (error: any) {
       toast.error(error.message || 'Failed to delete role');
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading roles...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading roles...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Roles & Permissions</h1>
-          <p className="text-gray-600">Manage user roles and their permissions</p>
-        </div>
-        <Button
-          onClick={() => router.push('/school/settings/roles/create')}
-          className="bg-school-primary-blue hover:bg-school-primary-violet"
-        >
-          <Plus className="w-5 h-5 mr-2" />
-          Create Role
-        </Button>
-      </div>
+    <>
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Roles & Permissions</h1>
+              <p className="text-sm text-gray-600 mt-0.5">
+                Manage user roles and their permissions
+              </p>
+            </div>
+            <button
+              onClick={() => router.push('/school/settings/roles/create')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: '#1E293B' }}
+            >
+              <Plus className="w-4 h-4" />
+              Create Role
+            </button>
+          </div>
 
-      {/* Roles Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {roles.map((role) => (
+          {/* Roles Table */}
+          {roles.length === 0 ? (
+            <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+                style={{ backgroundColor: '#D0E76A' }}
+              >
+                <Shield className="w-8 h-8 text-gray-800" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No Roles Yet</h3>
+              <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                Create your first role to manage user permissions
+              </p>
+              <button
+                onClick={() => router.push('/school/settings/roles/create')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                <Plus className="w-4 h-4" />
+                Create Your First Role
+              </button>
+            </div>
+          ) : (
+            <div className="bg-white rounded-lg border border-gray-200">
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    <tr>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Role
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Description
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Permissions
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Status
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100">
+                    {roles.map((role) => (
+                      <tr
+                        key={role.id}
+                        className="hover:bg-gray-50 transition-colors"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className="p-2 rounded-lg flex-shrink-0"
+                              style={{ backgroundColor: '#D0E76A' }}
+                            >
+                              <Shield className="w-4 h-4 text-gray-800" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-medium text-gray-900">{role.name}</p>
+                              <div className="flex items-center gap-2 mt-0.5">
+                                {role.is_default && (
+                                  <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded">
+                                    Default
+                                  </span>
+                                )}
+                                {role.is_editable ? (
+                                  <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">
+                                    Editable
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded">
+                                    Locked
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-600 line-clamp-2 max-w-md">
+                            {role.description || 'No description'}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="text-sm text-gray-900">
+                            {role.permission_count} permission{role.permission_count !== 1 ? 's' : ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className="inline-flex px-2 py-1 text-xs font-medium rounded"
+                            style={{ backgroundColor: '#D0E76A', color: '#1F2937' }}
+                          >
+                            Active
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => router.push(`/school/settings/roles/${role.id}`)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                              style={{ color: '#1E293B' }}
+                              title="View Details"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+
+                            {role.is_editable && (
+                              <button
+                                onClick={() => router.push(`/school/settings/roles/${role.id}/edit`)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                                style={{ color: '#1E293B' }}
+                                title="Edit Role"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            )}
+
+                            <button
+                              onClick={() => handleDuplicate(role.id, role.name)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                              style={{ color: '#1E293B' }}
+                              title="Duplicate Role"
+                            >
+                              <Copy className="w-4 h-4" />
+                            </button>
+
+                            {!role.is_default && (
+                              <button
+                                onClick={() => handleDeleteClick(role)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-red-50 transition-colors text-red-600"
+                                title="Delete Role"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      </A4Container>
+
+      {/* Delete Modal */}
+      {showDeleteModal && roleToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div
-            key={role.id}
-            className="bg-white rounded-xl p-6 border border-gray-200 hover:shadow-lg transition-shadow"
-          >
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
             {/* Header */}
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <div className={`p-3 rounded-lg ${
-                  role.is_default 
-                    ? 'bg-purple-100' 
-                    : 'bg-blue-100'
-                }`}>
-                  <Shield className={`w-6 h-6 ${
-                    role.is_default 
-                      ? 'text-purple-600' 
-                      : 'text-blue-600'
-                  }`} />
+            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-red-100 rounded-lg">
+                  <AlertTriangle className="w-4 h-4 text-red-600" />
                 </div>
-                <div>
-                  <h3 className="font-bold text-gray-900">{role.name}</h3>
-                  <p className="text-sm text-gray-500">
-                    {role.permission_count} permission{role.permission_count !== 1 ? 's' : ''}
-                  </p>
-                </div>
+                <h2 className="text-base font-semibold text-gray-900">Delete Role?</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deleting && setShowDeleteModal(false)}
+                disabled={deleting}
+                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-3">
+              <p className="text-sm text-gray-700">
+                You are about to delete the role <strong>{roleToDelete.name}</strong>. This action will:
+              </p>
+              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                <li>Remove this role from the system</li>
+                <li>Affect all users currently assigned to this role</li>
+                <li>Remove all associated permissions</li>
+              </ul>
+              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                <p className="text-sm font-semibold text-red-900">
+                  This action cannot be undone. Are you sure you want to proceed?
+                </p>
               </div>
             </div>
 
-            {/* Description */}
-            {role.description && (
-              <p className="text-sm text-gray-600 mb-4 line-clamp-2">
-                {role.description}
-              </p>
-            )}
-
-            {/* Badges */}
-            <div className="flex gap-2 mb-4">
-              {role.is_default && (
-                <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded">
-                  Default
-                </span>
-              )}
-              {role.is_editable ? (
-                <span className="px-2 py-1 bg-green-100 text-green-700 text-xs font-medium rounded">
-                  Editable
-                </span>
-              ) : (
-                <span className="px-2 py-1 bg-red-100 text-red-700 text-xs font-medium rounded">
-                  Locked
-                </span>
-              )}
-            </div>
-
-            {/* Actions */}
-            <div className="flex gap-2">
-              <Button
-                onClick={() => router.push(`/school/settings/roles/${role.id}`)}
-                variant="outline"
-                size="sm"
-                className="flex-1"
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
               >
-                <Eye className="w-4 h-4 mr-2" />
-                View
-              </Button>
-
-              {role.is_editable && (
-                <Button
-                  onClick={() => router.push(`/school/settings/roles/${role.id}/edit`)}
-                  variant="outline"
-                  size="sm"
-                >
-                  <Edit className="w-4 h-4" />
-                </Button>
-              )}
-
-              <Button
-                onClick={() => handleDuplicate(role.id, role.name)}
-                variant="outline"
-                size="sm"
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteConfirm}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
               >
-                <Copy className="w-4 h-4" />
-              </Button>
-
-              {!role.is_default && (
-                <Button
-                  onClick={() => handleDelete(role.id, role.name)}
-                  variant="outline"
-                  size="sm"
-                  disabled={deletingId === role.id}
-                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  {deletingId === role.id ? (
-                    <div className="w-4 h-4 border-2 border-red-600 border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <Trash2 className="w-4 h-4" />
-                  )}
-                </Button>
-              )}
+                {deleting ? (
+                  <>
+                    <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="inline-block w-4 h-4 mr-2" />
+                    Yes, Delete
+                  </>
+                )}
+              </button>
             </div>
           </div>
-        ))}
-      </div>
-
-      {roles.length === 0 && (
-        <div className="text-center py-12">
-          <Shield className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-xl font-bold text-gray-900 mb-2">No Roles Yet</h3>
-          <p className="text-gray-600 mb-6">Create your first role to get started</p>
-          <Button
-            onClick={() => router.push('/school/settings/roles/create')}
-            className="bg-school-primary-blue hover:bg-school-primary-violet"
-          >
-            <Plus className="w-5 h-5 mr-2" />
-            Create Role
-          </Button>
         </div>
       )}
-    </div>
+    </>
   );
 }

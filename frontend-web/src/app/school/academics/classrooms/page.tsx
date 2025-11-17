@@ -37,6 +37,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Checkbox } from '@/components/ui/checkbox';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
+import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 
 interface Classroom {
   id: number;

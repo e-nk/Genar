@@ -1065,40 +1065,44 @@ export default function ClassroomDetailPage() {
         </div>
 
         {/* Right side - Teacher & Activity */}
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* Assigned Teachers/Staff */}
-          <div className="bg-white rounded-lg border border-gray-200 p-5">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Assigned Teachers / Staff</h3>
+          <div className="bg-white rounded-lg border border-gray-200 p-4">
+            <h3 className="text-sm font-semibold text-gray-900 mb-3">Assigned Teachers / Staff</h3>
             {classroom.teacher_name ? (
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-gray-200 flex items-center justify-center">
-                  <User className="w-6 h-6 text-gray-500" />
+                <div className="w-10 h-10 rounded-full bg-gray-200 flex items-center justify-center">
+                  <User className="w-5 h-5 text-gray-500" />
                 </div>
                 <div>
                   <p className="text-sm font-medium text-gray-900">{classroom.teacher_name}</p>
-                  <p className="text-xs text-gray-600">Class Teacher</p>
+                  <p className="text-xs text-gray-500">Class Teacher</p>
                 </div>
               </div>
             ) : (
-              <p className="text-sm text-gray-600">No teacher assigned</p>
+              <p className="text-sm text-gray-500">No teacher assigned</p>
             )}
           </div>
 
           {/* Activity */}
-          <div className="bg-white rounded-lg border border-gray-200 p-5">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Activity</h3>
-            <div className="space-y-4">
+          <div className="bg-white rounded-lg border border-gray-200 p-4">
+            <h3 className="text-sm font-semibold text-gray-900 mb-3">Activity</h3>
+            <div className="space-y-3">
               <div className="flex items-start gap-3">
                 <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
                   <ThumbsUp className="w-4 h-4 text-gray-800" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-gray-500 mb-0.5">Created</p>
-                  <p className="text-sm text-gray-900 leading-tight">
-                    {new Date(classroom.created_at).toLocaleDateString()}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {new Date(classroom.created_at).toLocaleTimeString()}
+                  <p className="text-xs text-gray-500">
+                    Created {new Date(classroom.created_at).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}, {new Date(classroom.created_at).toLocaleTimeString('en-US', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      hour12: true
+                    })}
                   </p>
                 </div>
               </div>
@@ -1107,12 +1111,16 @@ export default function ClassroomDetailPage() {
                   <Edit className="w-4 h-4" style={{ color: '#1E293B' }} />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-gray-500 mb-0.5">Updated</p>
-                  <p className="text-sm text-gray-900 leading-tight">
-                    {new Date(classroom.updated_at).toLocaleDateString()}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    {new Date(classroom.updated_at).toLocaleTimeString()}
+                  <p className="text-xs text-gray-500">
+                    Updated {new Date(classroom.updated_at).toLocaleDateString('en-US', {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric'
+                    })}, {new Date(classroom.updated_at).toLocaleTimeString('en-US', {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                      hour12: true
+                    })}
                   </p>
                 </div>
               </div>

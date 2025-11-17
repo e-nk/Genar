@@ -413,13 +413,16 @@ export default function ParentsPage() {
                         Parent
                       </th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
+                        Balances
+                      </th>
+                      <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
                         Gender
                       </th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                        Contact
+                        Phone
                       </th>
                       <th className="text-left px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
-                        Occupation
+                        Email
                       </th>
                       <th className="text-center px-4 py-3 text-xs font-medium text-gray-700 uppercase tracking-wider">
                         Children
@@ -455,24 +458,18 @@ export default function ParentsPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3">
+                          <span className={`text-sm font-medium ${(parent.account_balance || 0) > 0 ? 'text-red-600' : 'text-green-600'}`}>
+                            KES {(parent.account_balance || 0).toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
                           <span className="text-sm text-gray-900 capitalize">{parent.gender}</span>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2 text-sm text-gray-900">
-                              <Phone className="w-3.5 h-3.5 text-gray-400" />
-                              {parent.phone_number}
-                            </div>
-                            {parent.email && (
-                              <div className="flex items-center gap-2 text-sm text-gray-600">
-                                <Mail className="w-3.5 h-3.5 text-gray-400" />
-                                {parent.email}
-                              </div>
-                            )}
-                          </div>
+                          <span className="text-sm text-gray-900">{parent.phone_number || '-'}</span>
                         </td>
                         <td className="px-4 py-3">
-                          <span className="text-sm text-gray-900">{parent.occupation || '-'}</span>
+                          <span className="text-sm text-gray-600">{parent.email || '-'}</span>
                         </td>
                         <td className="px-4 py-3 text-center">
                           <span className="inline-flex items-center px-2.5 py-1 bg-blue-100 text-blue-700 rounded text-xs font-medium">

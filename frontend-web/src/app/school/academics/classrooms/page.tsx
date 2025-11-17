@@ -65,6 +65,15 @@ interface Stream {
   abbreviation: string;
 }
 
+interface Employee {
+  id: number;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  employee_id: string;
+  job_title: string;
+}
+
 type ViewMode = 'grid-3' | 'grid-4' | 'list';
 
 const VIEW_MODE_KEY = 'classrooms_view_mode';
@@ -89,9 +98,11 @@ export default function ClassroomsPage() {
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [selectedLevels, setSelectedLevels] = useState<number[]>([]);
   const [selectedStreams, setSelectedStreams] = useState<number[]>([]);
+  const [selectedTeacher, setSelectedTeacher] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
 
   // Filter modal temp state
@@ -144,10 +155,19 @@ export default function ClassroomsPage() {
     }
   };
 
+  const fetchEmployees = async () => {
+    try {
+      const data = await api.get<{ employees: Employee[] }>('/api/school/employees/');
+      setEmployees(data.employees);
+    } catch (error) {
+      toast.error('Failed to load employees');
+    }
+  };
+
   const handleAddClassroomClick = async () => {
     setShowActionsMenu(false);
     setShowCreateModal(true);
-    await fetchStreams();
+    await Promise.all([fetchStreams(), fetchEmployees()]);
   };
 
   const handlePromoteStudentsClick = () => {
@@ -229,17 +249,25 @@ export default function ClassroomsPage() {
     setCreating(true);
 
     try {
-      const response = await api.post('/api/school/academics/classrooms/create/', {
+      const payload: any = {
         academic_year: selectedYear,
         curriculum_levels: selectedLevels,
         streams: selectedStreams
-      });
+      };
+
+      // Add teacher if selected
+      if (selectedTeacher) {
+        payload.class_teacher = selectedTeacher;
+      }
+
+      const response = await api.post('/api/school/academics/classrooms/create/', payload);
 
       toast.success(response.message || 'Classrooms created successfully');
       setShowCreateModal(false);
       setSelectedYear(null);
       setSelectedLevels([]);
       setSelectedStreams([]);
+      setSelectedTeacher(null);
       setLevels([]);
       fetchClassrooms();
     } catch (error: any) {
@@ -302,7 +330,7 @@ export default function ClassroomsPage() {
 
   return (
     <>
-      <div className="space-y-6 max-w-[1600px]">
+      <div className="space-y-6 max-w-[1400px] mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between gap-4">
           <div>
@@ -467,9 +495,6 @@ export default function ClassroomsPage() {
                     Name
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                    ID
-                  </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Active
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
@@ -499,9 +524,6 @@ export default function ClassroomsPage() {
                           <p className="text-xs text-gray-600">{classroom.code}</p>
                         </div>
                       </div>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      {classroom.id}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-700">
                       {classroom.active_students_count}
@@ -747,6 +769,32 @@ export default function ClassroomsPage() {
                       Selected: {streams.filter(s => selectedStreams.includes(s.id)).map(s => s.name).join(', ')}
                     </p>
                   )}
+                </div>
+              )}
+
+              {/* Assign Teacher */}
+              {employees.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Assign Teacher (Optional)
+                  </label>
+                  <select
+                    value={selectedTeacher || ''}
+                    onChange={(e) => setSelectedTeacher(e.target.value ? Number(e.target.value) : null)}
+                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  >
+                    <option value="">No teacher assigned</option>
+                    {employees.map(employee => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.full_name} - {employee.job_title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {combinationsCount > 1
+                      ? 'This teacher will be assigned to all created classrooms'
+                      : 'Select a teacher for this classroom'}
+                  </p>
                 </div>
               )}
 

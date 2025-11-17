@@ -1423,6 +1423,7 @@ class ClassroomCreateView(APIView):
     def _bulk_create(self, request, branch, curriculum_levels, streams):
         """Create multiple classrooms from combinations of levels and streams."""
         academic_year_id = request.data.get('academic_year')
+        class_teacher_id = request.data.get('class_teacher')
 
         if not academic_year_id:
             return Response({
@@ -1488,13 +1489,20 @@ class ClassroomCreateView(APIView):
                         errors.append(f"Classroom already exists: {existing.name}")
                         continue
 
-                    classroom = Class.objects.create(
-                        branch=branch,
-                        academic_year=academic_year,
-                        curriculum=curriculum,
-                        curriculum_level=level,
-                        stream=stream
-                    )
+                    # Prepare classroom data
+                    classroom_data = {
+                        'branch': branch,
+                        'academic_year': academic_year,
+                        'curriculum': curriculum,
+                        'curriculum_level': level,
+                        'stream': stream
+                    }
+
+                    # Add class teacher if provided
+                    if class_teacher_id:
+                        classroom_data['class_teacher_id'] = class_teacher_id
+
+                    classroom = Class.objects.create(**classroom_data)
                     created_classrooms.append(classroom)
 
                 except Exception as e:

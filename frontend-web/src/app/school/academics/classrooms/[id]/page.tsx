@@ -116,6 +116,15 @@ interface Subject {
   is_compulsory: boolean;
 }
 
+interface Employee {
+  id: number;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  employee_id: string;
+  job_title: string;
+}
+
 export default function ClassroomDetailPage() {
   const router = useRouter();
   const params = useParams();
@@ -135,9 +144,11 @@ export default function ClassroomDetailPage() {
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [levels, setLevels] = useState<CurriculumLevel[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   const [selectedStream, setSelectedStream] = useState<number | null>(null);
+  const [selectedTeacher, setSelectedTeacher] = useState<number | null>(null);
   const [updating, setUpdating] = useState(false);
 
   // Batch action modals state
@@ -223,15 +234,27 @@ export default function ClassroomDetailPage() {
     }
   };
 
+  const fetchEmployees = async () => {
+    try {
+      const data = await api.get<{ employees: Employee[] }>('/api/school/employees/');
+      setEmployees(data.employees);
+      return data.employees;
+    } catch (error) {
+      toast.error('Failed to load employees');
+      return [];
+    }
+  };
+
   const handleUpdateClick = async () => {
     setShowActionsMenu(false);
 
     if (!classroom) return;
 
     // Fetch all necessary data and use the returned values
-    const [fetchedYears, fetchedStreams] = await Promise.all([
+    const [fetchedYears, fetchedStreams, fetchedEmployees] = await Promise.all([
       fetchAcademicYears(),
-      fetchStreams()
+      fetchStreams(),
+      fetchEmployees()
     ]);
 
     // Set the selected year
@@ -254,6 +277,11 @@ export default function ClassroomDetailPage() {
     if (currentStream) {
       setSelectedStream(currentStream.id);
     }
+
+    // Pre-select the current teacher (if assigned)
+    // Note: We need to add class_teacher_id to the Classroom interface
+    // For now, we'll set it to null and the user can select a teacher
+    setSelectedTeacher(null);
 
     // Now open the modal with everything ready
     setShowUpdateModal(true);
@@ -279,11 +307,18 @@ export default function ClassroomDetailPage() {
     setUpdating(true);
 
     try {
-      const response = await api.patch(`/api/school/academics/classrooms/${classroomId}/`, {
+      const payload: any = {
         academic_year: selectedYear,
         curriculum_level: selectedLevel,
         stream: selectedStream
-      });
+      };
+
+      // Add teacher if selected (can be null to unassign)
+      if (selectedTeacher !== null) {
+        payload.class_teacher = selectedTeacher;
+      }
+
+      const response = await api.patch(`/api/school/academics/classrooms/${classroomId}/`, payload);
 
       toast.success('Classroom updated successfully');
       closeUpdateModal();
@@ -301,6 +336,7 @@ export default function ClassroomDetailPage() {
     setSelectedYear(null);
     setSelectedLevel(null);
     setSelectedStream(null);
+    setSelectedTeacher(null);
     setLevels([]);
   };
 
@@ -725,7 +761,7 @@ export default function ClassroomDetailPage() {
   const allSelected = selectedStudents.length === filteredStudents.length && filteredStudents.length > 0;
 
   return (
-    <div className="space-y-6 max-w-[1800px]">
+    <div className="space-y-6 max-w-[1400px] mx-auto">
       {/* Back Button */}
       <Button
         variant="ghost"
@@ -1192,6 +1228,30 @@ export default function ClassroomDetailPage() {
                       );
                     })}
                   </div>
+                </div>
+              )}
+
+              {/* Assign Teacher */}
+              {employees.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Assign Teacher (Optional)
+                  </label>
+                  <select
+                    value={selectedTeacher || ''}
+                    onChange={(e) => setSelectedTeacher(e.target.value ? Number(e.target.value) : null)}
+                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  >
+                    <option value="">No teacher assigned</option>
+                    {employees.map(employee => (
+                      <option key={employee.id} value={employee.id}>
+                        {employee.full_name} - {employee.job_title}
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Select a teacher to assign to this classroom
+                  </p>
                 </div>
               )}
             </div>

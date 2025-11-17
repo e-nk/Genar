@@ -6,8 +6,6 @@ import {
   Plus,
   Users,
   Search,
-  LayoutGrid,
-  List as ListIcon,
   X,
   GraduationCap,
   ChevronRight,
@@ -17,6 +15,7 @@ import {
   ArrowUpCircle,
   Check,
   Eye,
+  Zap,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -30,6 +29,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Checkbox } from '@/components/ui/checkbox';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 
 interface Classroom {
@@ -83,23 +89,26 @@ interface Employee {
   job_title: string;
 }
 
-type ViewMode = 'grid-3' | 'grid-4' | 'list';
-
-const VIEW_MODE_KEY = 'classrooms_view_mode';
+interface Subject {
+  id: number;
+  name: string;
+  code: string;
+  curriculum: number;
+}
 
 export default function ClassroomsPage() {
   const router = useRouter();
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [filterYearId, setFilterYearId] = useState<number | null>(null);
+  const [selectedClassrooms, setSelectedClassrooms] = useState<number[]>([]);
 
   // Modals state
-  const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showPromoteModal, setShowPromoteModal] = useState(false);
+  const [showBatchSubjectsModal, setShowBatchSubjectsModal] = useState(false);
   const [promoteYearId, setPromoteYearId] = useState<number | null>(null);
   const [promoting, setPromoting] = useState(false);
 
@@ -114,14 +123,16 @@ export default function ClassroomsPage() {
   const [selectedTeacher, setSelectedTeacher] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
 
+  // Batch actions state
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [selectedSubjects, setSelectedSubjects] = useState<number[]>([]);
+  const [batchAction, setBatchAction] = useState<'add' | 'remove'>('add');
+  const [batchProcessing, setBatchProcessing] = useState(false);
+
   // Filter modal temp state
   const [tempFilterYearId, setTempFilterYearId] = useState<number | null>(null);
 
   useEffect(() => {
-    // Load saved view mode
-    const saved = localStorage.getItem(VIEW_MODE_KEY) as ViewMode;
-    if (saved) setViewMode(saved);
-
     fetchClassrooms();
     fetchAcademicYears();
   }, []);
@@ -174,14 +185,81 @@ export default function ClassroomsPage() {
   };
 
   const handleAddClassroomClick = async () => {
-    setShowActionsMenu(false);
     setShowCreateModal(true);
     await Promise.all([fetchStreams(), fetchEmployees()]);
   };
 
   const handlePromoteStudentsClick = () => {
-    setShowActionsMenu(false);
     setShowPromoteModal(true);
+  };
+
+  const handleSelectAll = () => {
+    if (selectedClassrooms.length === filteredClassrooms.length) {
+      setSelectedClassrooms([]);
+    } else {
+      setSelectedClassrooms(filteredClassrooms.map(c => c.id));
+    }
+  };
+
+  const handleSelectClassroom = (classroomId: number) => {
+    setSelectedClassrooms(prev =>
+      prev.includes(classroomId)
+        ? prev.filter(id => id !== classroomId)
+        : [...prev, classroomId]
+    );
+  };
+
+  const fetchSubjects = async (curriculumId: number) => {
+    try {
+      const data = await api.get<{ subjects: Subject[] }>(`/api/school/academics/curricula/${curriculumId}/subjects/`);
+      setSubjects(data.subjects);
+    } catch (error) {
+      toast.error('Failed to load subjects');
+    }
+  };
+
+  const handleBatchSubjectsClick = async () => {
+    // Get curriculum from first selected classroom
+    const selectedClassroom = classrooms.find(c => c.id === selectedClassrooms[0]);
+    if (selectedClassroom) {
+      const year = academicYears.find(y => y.id === selectedClassroom.academic_year);
+      if (year && year.curriculum) {
+        await fetchSubjects(year.curriculum);
+      }
+    }
+    setShowBatchSubjectsModal(true);
+  };
+
+  const handleBatchSubjectsSubmit = async () => {
+    if (selectedSubjects.length === 0) {
+      toast.error('Please select at least one subject');
+      return;
+    }
+
+    setBatchProcessing(true);
+
+    try {
+      const endpoint = batchAction === 'add'
+        ? '/api/school/academics/classrooms/batch-assign-subjects/'
+        : '/api/school/academics/classrooms/batch-remove-subjects/';
+
+      const response = await api.post(endpoint, {
+        classroom_ids: selectedClassrooms,
+        subject_ids: selectedSubjects
+      });
+
+      toast.success(response.message || `Subjects ${batchAction === 'add' ? 'assigned' : 'removed'} successfully`);
+      setShowBatchSubjectsModal(false);
+      setSelectedSubjects([]);
+      setSelectedClassrooms([]);
+      setBatchAction('add'); // Reset to default
+      fetchClassrooms();
+    } catch (error: any) {
+      const errorMessage = error?.response?.data?.error || `Failed to ${batchAction} subjects`;
+      toast.error(errorMessage);
+    } finally {
+      setBatchProcessing(false);
+    }
   };
 
   const handlePromoteStudents = async () => {
@@ -287,11 +365,6 @@ export default function ClassroomsPage() {
     }
   };
 
-  const handleViewModeChange = (mode: ViewMode) => {
-    setViewMode(mode);
-    localStorage.setItem(VIEW_MODE_KEY, mode);
-  };
-
   const filteredClassrooms = classrooms.filter(classroom => {
     // Filter by academic year if selected
     if (filterYearId && classroom.academic_year !== filterYearId) {
@@ -309,19 +382,6 @@ export default function ClassroomsPage() {
       classroom.stream_name.toLowerCase().includes(query)
     );
   });
-
-  const getGridClass = () => {
-    switch (viewMode) {
-      case 'grid-3':
-        return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
-      case 'grid-4':
-        return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3';
-      case 'list':
-        return 'flex flex-col gap-3';
-      default:
-        return 'flex flex-col gap-3';
-    }
-  };
 
   if (loading) {
     return (
@@ -370,106 +430,71 @@ export default function ClassroomsPage() {
               {selectedFilterYear ? `${selectedFilterYear.name}` : 'Filter'}
             </button>
 
-            {/* Actions Dropdown */}
-            <div className="relative">
-              <button
-                onClick={() => setShowActionsMenu(!showActionsMenu)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
-                style={{ backgroundColor: '#1E293B' }}
-              >
-                Actions
-                <ChevronDown className="w-4 h-4" />
-              </button>
-
-              {showActionsMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
-                  <div className="p-2">
-                    <button
-                      onClick={handleAddClassroomClick}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Add Classroom</span>
-                    </button>
-                    <button
-                      onClick={handlePromoteStudentsClick}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left whitespace-nowrap"
-                    >
-                      <ArrowUpCircle className="w-4 h-4" />
-                      <span>Promote All Students</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
+            {/* Actions Menu */}
+            <Menubar className="border-0 bg-transparent p-0 h-auto shadow-none">
+              <MenubarMenu>
+                <MenubarTrigger
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity cursor-pointer"
+                  style={{ backgroundColor: '#1E293B' }}
+                >
+                  Actions
+                  <ChevronDown className="w-4 h-4" />
+                </MenubarTrigger>
+                <MenubarContent align="end" className="w-64">
+                  <MenubarItem onClick={handleAddClassroomClick} className="cursor-pointer">
+                    <Plus className="w-4 h-4" />
+                    <span>Add Classroom</span>
+                  </MenubarItem>
+                  <MenubarItem onClick={handlePromoteStudentsClick} className="cursor-pointer">
+                    <ArrowUpCircle className="w-4 h-4" />
+                    <span>Promote All Students</span>
+                  </MenubarItem>
+                </MenubarContent>
+              </MenubarMenu>
+            </Menubar>
           </div>
         </div>
 
-        {/* Search & View Controls */}
-        <div className="flex items-center gap-3">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search classrooms by name, code, curriculum, level, or stream..."
-              className="pl-10"
-            />
-          </div>
-
-          {/* View Mode Buttons */}
-          <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-lg p-1">
-            <button
-              onClick={() => handleViewModeChange('grid-3')}
-              className={`p-2 rounded transition-colors ${
-                viewMode === 'grid-3'
-                  ? 'text-white'
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-              style={viewMode === 'grid-3' ? { backgroundColor: '#1E293B' } : {}}
-              title="3 Column Grid"
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => handleViewModeChange('grid-4')}
-              className={`p-2 rounded transition-colors ${
-                viewMode === 'grid-4'
-                  ? 'text-white'
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-              style={viewMode === 'grid-4' ? { backgroundColor: '#1E293B' } : {}}
-              title="4 Column Grid"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <rect x="3" y="3" width="7" height="7" rx="1" />
-                <rect x="14" y="3" width="7" height="7" rx="1" />
-                <rect x="3" y="14" width="7" height="7" rx="1" />
-                <rect x="14" y="14" width="7" height="7" rx="1" />
-              </svg>
-            </button>
-            <button
-              onClick={() => handleViewModeChange('list')}
-              className={`p-2 rounded transition-colors ${
-                viewMode === 'list'
-                  ? 'text-white'
-                  : 'text-gray-600 hover:bg-gray-100'
-              }`}
-              style={viewMode === 'list' ? { backgroundColor: '#1E293B' } : {}}
-              title="List View"
-            >
-              <ListIcon className="w-4 h-4" />
-            </button>
-          </div>
+        {/* Search */}
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search classrooms by name, code, curriculum, level, or stream..."
+            className="pl-10"
+          />
         </div>
 
-        {/* Results Count */}
-        {(searchQuery || filterYearId) && (
-          <p className="text-sm text-gray-600">
-            Found {filteredClassrooms.length} classroom{filteredClassrooms.length !== 1 ? 's' : ''}
-            {filterYearId && ` in ${selectedFilterYear?.name}`}
-          </p>
-        )}
+        {/* Results Count & Selected Count */}
+        <div className="flex items-center justify-between">
+          {(searchQuery || filterYearId) && (
+            <p className="text-sm text-gray-600">
+              Found {filteredClassrooms.length} classroom{filteredClassrooms.length !== 1 ? 's' : ''}
+              {filterYearId && ` in ${selectedFilterYear?.name}`}
+            </p>
+          )}
+          {selectedClassrooms.length > 0 && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm">
+                  <Zap className="w-4 h-4" />
+                  Batch Action ({selectedClassrooms.length})
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuItem
+                  onClick={handleBatchSubjectsClick}
+                  className="flex items-center gap-2 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add / Remove Subjects</span>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+        </div>
 
         {/* Empty State */}
         {filteredClassrooms.length === 0 && !searchQuery && !filterYearId ? (
@@ -495,12 +520,18 @@ export default function ClassroomsPage() {
             <Search className="w-12 h-12 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-600">No classrooms match your filters</p>
           </div>
-        ) : viewMode === 'list' ? (
+        ) : (
           /* Table View */
           <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider w-12">
+                    <Checkbox
+                      checked={selectedClassrooms.length === filteredClassrooms.length && filteredClassrooms.length > 0}
+                      onCheckedChange={handleSelectAll}
+                    />
+                  </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Name
                   </th>
@@ -524,6 +555,12 @@ export default function ClassroomsPage() {
                     key={classroom.id}
                     className="hover:bg-gray-50 transition-colors"
                   >
+                    <td className="px-4 py-3">
+                      <Checkbox
+                        checked={selectedClassrooms.includes(classroom.id)}
+                        onCheckedChange={() => handleSelectClassroom(classroom.id)}
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-3">
                         <div
@@ -558,34 +595,6 @@ export default function ClassroomsPage() {
                 ))}
               </tbody>
             </table>
-          </div>
-        ) : (
-          /* Grid View */
-          <div className={getGridClass()}>
-            {filteredClassrooms.map((classroom) => (
-              <div
-                key={classroom.id}
-                onClick={() => router.push(`/school/academics/classrooms/${classroom.id}`)}
-                className="bg-white rounded-lg border border-gray-200 p-4 hover:shadow-md transition-shadow cursor-pointer"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div
-                    className="p-2.5 rounded-lg"
-                    style={{ backgroundColor: '#D0E76A' }}
-                  >
-                    <GraduationCap className="w-5 h-5 text-gray-800" />
-                  </div>
-                </div>
-
-                <h3 className="font-semibold text-gray-900 mb-1">{classroom.name}</h3>
-                <p className="text-xs text-gray-600 mb-3">{classroom.code}</p>
-
-                <div className="flex items-center gap-2 text-sm text-gray-600">
-                  <Users className="w-4 h-4" />
-                  <span>{classroom.active_students_count} active / {classroom.total_students_count} total</span>
-                </div>
-              </div>
-            ))}
           </div>
         )}
         </div>
@@ -877,6 +886,101 @@ export default function ClassroomsPage() {
                 style={{ backgroundColor: '#1E293B' }}
               >
                 {promoting ? 'Promoting...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Add/Remove Subjects Modal */}
+      {showBatchSubjectsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowBatchSubjectsModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-[90vw] sm:max-w-md md:max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Subjects</h2>
+              <button
+                type="button"
+                onClick={() => setShowBatchSubjectsModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              <p className="text-sm text-gray-600">
+                Manage subjects for {selectedClassrooms.length} selected classroom{selectedClassrooms.length !== 1 ? 's' : ''}
+              </p>
+
+              {/* Action Type Selection */}
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                  Action <span className="text-red-500">*</span>
+                </label>
+                <Select
+                  value={batchAction}
+                  onValueChange={(value) => setBatchAction(value as 'add' | 'remove')}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select action" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="add">Add Subjects</SelectItem>
+                    <SelectItem value="remove">Remove Subjects</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Subjects */}
+              {subjects.length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                    Subjects <span className="text-red-500">*</span>
+                  </label>
+                  <SearchableMultiSelect
+                    options={subjects.map(subject => ({
+                      value: subject.id.toString(),
+                      label: subject.name
+                    }))}
+                    value={selectedSubjects.map(id => id.toString())}
+                    onChange={(values) => setSelectedSubjects(values.map(v => Number(v)))}
+                    placeholder="Select subjects"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowBatchSubjectsModal(false)}
+                className="px-4 py-2 text-sm text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                disabled={batchProcessing}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleBatchSubjectsSubmit}
+                disabled={batchProcessing || selectedSubjects.length === 0}
+                className="px-4 py-2 text-sm rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                style={{ backgroundColor: '#1E293B' }}
+              >
+                {batchProcessing
+                  ? `${batchAction === 'add' ? 'Adding' : 'Removing'}...`
+                  : `${batchAction === 'add' ? 'Add to' : 'Remove from'} ${selectedClassrooms.length} Classroom${selectedClassrooms.length !== 1 ? 's' : ''}`
+                }
               </button>
             </div>
           </div>

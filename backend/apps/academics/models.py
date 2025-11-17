@@ -256,6 +256,14 @@ class Class(models.Model):
         limit_choices_to={'is_active': True}
     )
 
+    # Subjects offered in this classroom
+    subjects = models.ManyToManyField(
+        'Subject',
+        blank=True,
+        related_name='classes',
+        help_text='Subjects offered in this classroom'
+    )
+
     # Status
     is_active = models.BooleanField(default=True)
 

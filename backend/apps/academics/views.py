@@ -2497,3 +2497,119 @@ class ClassroomPromoteAllView(APIView):
             return Response({
                 'error': 'Academic year not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomBatchAssignSubjectsView(APIView):
+    """Batch assign subjects to multiple classrooms."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Assign subjects to multiple classrooms at once."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can assign subjects to classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom_ids = request.data.get('classroom_ids', [])
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not classroom_ids:
+                return Response({
+                    'error': 'No classrooms selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get classrooms and subjects
+            classrooms = Class.objects.filter(
+                id__in=classroom_ids,
+                branch=request.active_branch
+            )
+            subjects = Subject.objects.filter(id__in=subject_ids)
+
+            if not classrooms.exists():
+                return Response({
+                    'error': 'No valid classrooms found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            if not subjects.exists():
+                return Response({
+                    'error': 'No valid subjects found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Assign subjects to each classroom
+            for classroom in classrooms:
+                classroom.subjects.add(*subjects)
+
+            return Response({
+                'success': True,
+                'message': f'Successfully assigned {subjects.count()} subject(s) to {classrooms.count()} classroom(s)'
+            })
+
+        except Exception as e:
+            logger.error(f"Error in batch assign subjects: {str(e)}")
+            return Response({
+                'error': 'Failed to assign subjects to classrooms'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class ClassroomBatchRemoveSubjectsView(APIView):
+    """Batch remove subjects from multiple classrooms."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Remove subjects from multiple classrooms at once."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can remove subjects from classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            classroom_ids = request.data.get('classroom_ids', [])
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not classroom_ids:
+                return Response({
+                    'error': 'No classrooms selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get classrooms and subjects
+            classrooms = Class.objects.filter(
+                id__in=classroom_ids,
+                branch=request.active_branch
+            )
+            subjects = Subject.objects.filter(id__in=subject_ids)
+
+            if not classrooms.exists():
+                return Response({
+                    'error': 'No valid classrooms found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            if not subjects.exists():
+                return Response({
+                    'error': 'No valid subjects found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Remove subjects from each classroom
+            for classroom in classrooms:
+                classroom.subjects.remove(*subjects)
+
+            return Response({
+                'success': True,
+                'message': f'Successfully removed {subjects.count()} subject(s) from {classrooms.count()} classroom(s)'
+            })
+
+        except Exception as e:
+            logger.error(f"Error in batch remove subjects: {str(e)}")
+            return Response({
+                'error': 'Failed to remove subjects from classrooms'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

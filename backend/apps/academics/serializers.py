@@ -73,6 +73,7 @@ class ClassSerializer(serializers.ModelSerializer):
     student_count = serializers.IntegerField(read_only=True)
     active_students_count = serializers.IntegerField(read_only=True)
     total_students_count = serializers.IntegerField(read_only=True)
+    subjects_count = serializers.SerializerMethodField()
 
     class Meta:
         model = Class
@@ -81,11 +82,12 @@ class ClassSerializer(serializers.ModelSerializer):
             'curriculum', 'curriculum_name', 'curriculum_level', 'level_name',
             'stream', 'stream_name', 'stream_abbreviation',
             'name', 'code', 'class_teacher', 'teacher_name',
+            'subjects', 'subjects_count',
             'student_count', 'active_students_count', 'total_students_count',
             'is_active', 'created_at', 'updated_at'
         ]
         read_only_fields = [
-            'id', 'student_count', 'active_students_count', 'total_students_count',
+            'id', 'student_count', 'active_students_count', 'total_students_count', 'subjects_count',
             'created_at', 'updated_at'
         ]
 
@@ -93,6 +95,9 @@ class ClassSerializer(serializers.ModelSerializer):
         if obj.class_teacher:
             return f"{obj.class_teacher.first_name} {obj.class_teacher.last_name}"
         return None
+
+    def get_subjects_count(self, obj):
+        return obj.subjects.count()
 
 
 class CurriculumLevelSerializer(serializers.ModelSerializer):

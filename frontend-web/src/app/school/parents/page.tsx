@@ -713,4 +713,6 @@ export default function ParentsPage() {
           </div>
         </div>
       )}
-    </>
+		</>
+	);
+}

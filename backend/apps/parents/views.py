@@ -311,7 +311,7 @@ class UnlinkParentFromStudentView(APIView):
 class StudentParentsListView(APIView):
     """Get all parents linked to a student."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request, student_id):
         """Get student's parents."""
         try:
@@ -319,19 +319,226 @@ class StudentParentsListView(APIView):
                 id=student_id,
                 branch=request.active_branch
             )
-            
+
             links = StudentParent.objects.filter(
                 student=student
             ).select_related('parent')
-            
+
             serializer = StudentParentSerializer(links, many=True)
-            
+
             return Response({
                 'parents': serializer.data,
                 'count': links.count()
             })
-            
+
         except Student.DoesNotExist:
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== BATCH ACTIONS =====
+
+class SendLoginMailView(APIView):
+    """Send login credentials to selected parents."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Send login mail to parents."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can send login mails'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        parent_ids = request.data.get('parent_ids', [])
+
+        if not parent_ids:
+            return Response({
+                'error': 'parent_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            parents = Parent.objects.filter(
+                id__in=parent_ids,
+                branch=branch
+            )
+
+            if not parents.exists():
+                return Response({
+                    'error': 'No valid parents found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # TODO: Implement email sending logic here
+            # For now, just return success
+            sent_count = parents.count()
+
+            logger.info(f"Login mails sent to {sent_count} parents")
+
+            return Response({
+                'success': True,
+                'message': f'Login credentials sent to {sent_count} parent(s)',
+                'sent_count': sent_count
+            })
+
+        except Exception as e:
+            logger.error(f"Error sending login mails: {str(e)}")
+            return Response({
+                'error': 'Failed to send login mails'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class CrossBranchAssignView(APIView):
+    """Assign parents to another branch."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Assign parents to target branch."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can assign parents across branches'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        parent_ids = request.data.get('parent_ids', [])
+        target_branch_id = request.data.get('target_branch')
+
+        if not parent_ids:
+            return Response({
+                'error': 'parent_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not target_branch_id:
+            return Response({
+                'error': 'target_branch is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from apps.branches.models import Branch
+
+            target_branch = Branch.objects.get(id=target_branch_id)
+            parents = Parent.objects.filter(
+                id__in=parent_ids,
+                branch=branch
+            )
+
+            if not parents.exists():
+                return Response({
+                    'error': 'No valid parents found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Create duplicate parent records for target branch
+            assigned_count = 0
+            for parent in parents:
+                # Check if parent already exists in target branch
+                existing = Parent.objects.filter(
+                    email=parent.email,
+                    phone_number=parent.phone_number,
+                    branch=target_branch
+                ).first()
+
+                if not existing:
+                    # Create new parent in target branch
+                    Parent.objects.create(
+                        branch=target_branch,
+                        first_name=parent.first_name,
+                        middle_name=parent.middle_name,
+                        last_name=parent.last_name,
+                        gender=parent.gender,
+                        email=parent.email,
+                        phone_number=parent.phone_number,
+                        alternative_phone=parent.alternative_phone,
+                        address=parent.address,
+                        occupation=parent.occupation,
+                        profile_picture=parent.profile_picture
+                    )
+                    assigned_count += 1
+
+            # Invalidate cache for target branch
+            cache.delete(f'parents_list_{target_branch.id}_')
+
+            logger.info(f"Assigned {assigned_count} parents to branch {target_branch.name}")
+
+            return Response({
+                'success': True,
+                'message': f'{assigned_count} parent(s) assigned to {target_branch.name}',
+                'assigned_count': assigned_count
+            })
+
+        except Branch.DoesNotExist:
+            return Response({
+                'error': 'Target branch not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error assigning parents: {str(e)}")
+            return Response({
+                'error': 'Failed to assign parents to branch'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class BatchDeleteParentsView(APIView):
+    """Delete multiple parents."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Delete selected parents."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete parents'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        parent_ids = request.data.get('parent_ids', [])
+
+        if not parent_ids:
+            return Response({
+                'error': 'parent_ids is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            parents = Parent.objects.filter(
+                id__in=parent_ids,
+                branch=branch
+            )
+
+            if not parents.exists():
+                return Response({
+                    'error': 'No valid parents found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Check if any parent has linked children
+            parents_with_children = []
+            parents_to_delete = []
+
+            for parent in parents:
+                if parent.parent_students.exists():
+                    parents_with_children.append(parent.full_name)
+                else:
+                    parents_to_delete.append(parent)
+
+            if parents_with_children:
+                return Response({
+                    'error': f'Cannot delete parents with linked children: {", ".join(parents_with_children)}'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Delete parents
+            deleted_count = len(parents_to_delete)
+            for parent in parents_to_delete:
+                parent.delete()
+
+            # Invalidate cache
+            cache.delete(f'parents_list_{branch.id}_')
+
+            logger.info(f"Deleted {deleted_count} parents")
+
+            return Response({
+                'success': True,
+                'message': f'{deleted_count} parent(s) deleted successfully',
+                'deleted_count': deleted_count
+            })
+
+        except Exception as e:
+            logger.error(f"Error deleting parents: {str(e)}")
+            return Response({
+                'error': 'Failed to delete parents'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

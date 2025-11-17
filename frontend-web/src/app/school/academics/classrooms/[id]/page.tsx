@@ -762,6 +762,7 @@ export default function ClassroomDetailPage() {
   const allSelected = selectedStudents.length === filteredStudents.length && filteredStudents.length > 0;
 
   return (
+    <>
     <A4Container>
       <div className="space-y-6">
         {/* Back Button */}
@@ -1115,13 +1116,13 @@ export default function ClassroomDetailPage() {
       </div>
     </A4Container>
 
-      {/* Update Classroom Modal */}
-      {showUpdateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={closeUpdateModal}
-          ></div>
+    {/* Modals */}
+    {showUpdateModal && (
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div
+          className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+          onClick={closeUpdateModal}
+        ></div>
 
           <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
             {/* Header */}
@@ -1519,6 +1520,6 @@ export default function ClassroomDetailPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

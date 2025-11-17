@@ -31,6 +31,7 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import SearchableSelect from '@/components/SearchableSelect';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
+import A4Container from '@/components/A4Container';
 
 interface Classroom {
   id: number;
@@ -761,8 +762,9 @@ export default function ClassroomDetailPage() {
   const allSelected = selectedStudents.length === filteredStudents.length && filteredStudents.length > 0;
 
   return (
-    <div className="space-y-6 max-w-[1400px] mx-auto">
-      {/* Back Button */}
+    <A4Container>
+      <div className="space-y-6">
+        {/* Back Button */}
       <Button
         variant="ghost"
         onClick={() => router.push('/school/academics/classrooms')}
@@ -773,8 +775,8 @@ export default function ClassroomDetailPage() {
       </Button>
 
       {/* Header */}
-      <div className="bg-white rounded-lg border border-gray-200 p-5">
-        <div className="flex items-center justify-between gap-6">
+      <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
           {/* Left side - Classroom info */}
           <div className="flex items-center gap-4">
             <div className="p-3 rounded-lg" style={{ backgroundColor: '#D0E76A' }}>
@@ -789,7 +791,7 @@ export default function ClassroomDetailPage() {
           </div>
 
           {/* Middle - Stats */}
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <div className="flex items-center gap-2">
               <User className="w-4 h-4 text-blue-600" />
               <div>
@@ -821,7 +823,7 @@ export default function ClassroomDetailPage() {
           </div>
 
           {/* Right side - Action buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Batch Actions - only show when students are selected */}
             {selectedStudents.length > 0 && (
               <div className="relative">
@@ -931,9 +933,9 @@ export default function ClassroomDetailPage() {
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
         {/* Left side - Students List */}
-        <div className="lg:col-span-2">
+        <div className="xl:col-span-2">
           <div className="bg-white rounded-lg border border-gray-200">
             {/* Search */}
             <div className="p-5 border-b border-gray-200">
@@ -1110,6 +1112,8 @@ export default function ClassroomDetailPage() {
           </div>
         </div>
       </div>
+      </div>
+    </A4Container>
 
       {/* Update Classroom Modal */}
       {showUpdateModal && (

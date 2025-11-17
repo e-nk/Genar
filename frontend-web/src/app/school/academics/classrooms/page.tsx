@@ -22,6 +22,7 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
+import A4Container from '@/components/A4Container';
 
 interface Classroom {
   id: number;
@@ -330,9 +331,10 @@ export default function ClassroomsPage() {
 
   return (
     <>
-      <div className="space-y-6 max-w-[1400px] mx-auto">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-4">
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Classrooms</h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -341,7 +343,7 @@ export default function ClassroomsPage() {
           </div>
 
           {/* Action Buttons */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {/* SMS Button */}
             <button
               onClick={handleSmsClick}
@@ -575,7 +577,8 @@ export default function ClassroomsPage() {
             ))}
           </div>
         )}
-      </div>
+        </div>
+      </A4Container>
 
       {/* Filter Modal */}
       {showFilterModal && (

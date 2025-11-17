@@ -16,8 +16,8 @@ class BranchListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        """Get all branches with complete information."""
-        branches = Branch.objects.filter(is_active=True).order_by('-is_main', 'name')
+        """Get all branches with complete information (active and inactive)."""
+        branches = Branch.objects.all().order_by('-is_main', '-is_active', 'name')
         serializer = BranchSerializer(branches, many=True, context={'request': request})
 
         return Response({

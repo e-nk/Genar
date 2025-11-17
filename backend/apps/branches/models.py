@@ -1,4 +1,5 @@
 from django.db import models
+from config.storage_backends import CloudflareR2Storage
 
 
 class Branch(models.Model):
@@ -66,6 +67,7 @@ class Branch(models.Model):
 
     # Branding
     logo = models.ImageField(
+        storage=CloudflareR2Storage(),
         upload_to='school/branches/',
         null=True,
         blank=True,

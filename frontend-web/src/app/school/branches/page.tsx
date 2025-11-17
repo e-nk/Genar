@@ -107,6 +107,7 @@ export default function BranchesPage() {
       formDataToSend.append('name', formData.name);
       formDataToSend.append('type', formData.type);
       formDataToSend.append('level', formData.level);
+      formDataToSend.append('is_active', 'true'); // Always active
       if (formData.student_number_prefix) formDataToSend.append('student_number_prefix', formData.student_number_prefix);
       if (formData.serialize_students_from) formDataToSend.append('serialize_students_from', formData.serialize_students_from.toString());
       if (formData.tax_id) formDataToSend.append('tax_id', formData.tax_id);
@@ -213,7 +214,7 @@ export default function BranchesPage() {
       address: '',
       phone: '',
       email: '',
-      website: ''
+      website: '',
     });
     setLogoFile(null);
     setLogoPreview(null);
@@ -414,6 +415,7 @@ export default function BranchesPage() {
           rows={2}
         />
       </div>
+
     </div>
   );
 

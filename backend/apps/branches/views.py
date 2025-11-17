@@ -135,30 +135,29 @@ class BranchDetailView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
     
     def delete(self, request, branch_id):
-        """Deactivate branch (soft delete) - only admins."""
+        """Delete branch permanently - only admins."""
         if not request.user.is_staff:
             return Response({
                 'error': 'Only school admins can delete branches'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         try:
             branch = Branch.objects.get(id=branch_id)
-            
+
             # Cannot delete main branch
             if branch.is_main:
                 return Response({
                     'error': 'Cannot delete the main branch'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
-            # Soft delete
-            branch.is_active = False
-            branch.save()
-            
+
+            # Hard delete
+            branch.delete()
+
             return Response({
                 'success': True,
-                'message': 'Branch deactivated successfully'
+                'message': 'Branch deleted successfully'
             })
-            
+
         except Branch.DoesNotExist:
             return Response({
                 'error': 'Branch not found'

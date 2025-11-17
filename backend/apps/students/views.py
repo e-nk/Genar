@@ -49,7 +49,6 @@ class StudentListView(APIView):
         # If filtering by classroom, show students from historical records AND current assignments
         if classroom_filter:
             from apps.academics.models import StudentClassroom
-            from django.db.models import Q
 
             # Get student IDs from StudentClassroom historical records
             historical_student_ids = list(StudentClassroom.objects.filter(

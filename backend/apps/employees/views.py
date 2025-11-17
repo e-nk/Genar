@@ -29,28 +29,31 @@ class EmployeeListView(APIView):
     permission_classes = [IsAuthenticated]
     
     def get(self, request):
-        """Get all employees."""
+        """Get all employees filtered by active branch."""
         # Check permission
         if not request.user.is_staff and not request.user.has_permission('view_staff'):
             return Response({
                 'error': 'Permission denied'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         # Get query parameters
-        branch_id = request.query_params.get('branch')
         employment_status = request.query_params.get('status')
         search = request.query_params.get('search')
-        
-        # Base queryset
-        queryset = Employee.objects.select_related('branch', 'user').all()
-        
-        # Apply filters
-        if branch_id:
-            queryset = queryset.filter(branch_id=branch_id)
-        
+
+        # Base queryset filtered by active branch
+        queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
+
+        # Apply additional filters
         if employment_status:
             queryset = queryset.filter(employment_status=employment_status)
-        
+
         if search:
             queryset = queryset.filter(
                 Q(first_name__icontains=search) |
@@ -60,17 +63,17 @@ class EmployeeListView(APIView):
                 Q(phone__icontains=search) |
                 Q(job_title__icontains=search)
             )
-        
+
         serializer = EmployeeListSerializer(queryset, many=True)
-        
-        # Get statistics
+
+        # Get statistics for active branch only
         stats = {
-            'total': Employee.objects.count(),
-            'active': Employee.objects.filter(employment_status='active').count(),
-            'on_leave': Employee.objects.filter(employment_status='on_leave').count(),
-            'with_system_access': Employee.objects.filter(user__isnull=False).count(),
+            'total': Employee.objects.filter(branch=branch).count(),
+            'active': Employee.objects.filter(branch=branch, employment_status='active').count(),
+            'on_leave': Employee.objects.filter(branch=branch, employment_status='on_leave').count(),
+            'with_system_access': Employee.objects.filter(branch=branch, user__isnull=False).count(),
         }
-        
+
         return Response({
             'employees': serializer.data,
             'count': queryset.count(),

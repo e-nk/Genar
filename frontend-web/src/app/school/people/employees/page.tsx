@@ -216,7 +216,7 @@ export default function EmployeesPage() {
 
   return (
     <A4Container>
-      <div className="space-y-8">
+      <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -287,53 +287,53 @@ export default function EmployeesPage() {
         </div>
       </div>
 
-      {/* Statistics Cards */}
+      {/* Statistics Cards - Compact */}
       {stats && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">Total Employees</p>
-                <p className="text-3xl font-bold text-gray-900">{stats.total}</p>
+        <div className="grid grid-cols-4 gap-3">
+          <div className="bg-white rounded-lg p-3 border border-gray-200">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 bg-blue-100 rounded">
+                <Users className="w-4 h-4 text-blue-600" />
               </div>
-              <div className="p-3 bg-blue-100 rounded-lg">
-                <Users className="w-8 h-8 text-blue-600" />
+              <div>
+                <p className="text-xs text-gray-600">Total</p>
+                <p className="text-lg font-bold text-gray-900">{stats.total}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">Active</p>
-                <p className="text-3xl font-bold text-green-600">{stats.active}</p>
+          <div className="bg-white rounded-lg p-3 border border-gray-200">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 bg-green-100 rounded">
+                <UserCheck className="w-4 h-4 text-green-600" />
               </div>
-              <div className="p-3 bg-green-100 rounded-lg">
-                <UserCheck className="w-8 h-8 text-green-600" />
+              <div>
+                <p className="text-xs text-gray-600">Active</p>
+                <p className="text-lg font-bold text-green-600">{stats.active}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">On Leave</p>
-                <p className="text-3xl font-bold text-yellow-600">{stats.on_leave}</p>
+          <div className="bg-white rounded-lg p-3 border border-gray-200">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 bg-yellow-100 rounded">
+                <UserX className="w-4 h-4 text-yellow-600" />
               </div>
-              <div className="p-3 bg-yellow-100 rounded-lg">
-                <UserX className="w-8 h-8 text-yellow-600" />
+              <div>
+                <p className="text-xs text-gray-600">On Leave</p>
+                <p className="text-lg font-bold text-yellow-600">{stats.on_leave}</p>
               </div>
             </div>
           </div>
 
-          <div className="bg-white rounded-xl p-6 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">System Access</p>
-                <p className="text-3xl font-bold text-purple-600">{stats.with_system_access}</p>
+          <div className="bg-white rounded-lg p-3 border border-gray-200">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 bg-purple-100 rounded">
+                <UserCheck className="w-4 h-4 text-purple-600" />
               </div>
-              <div className="p-3 bg-purple-100 rounded-lg">
-                <UserCheck className="w-8 h-8 text-purple-600" />
+              <div>
+                <p className="text-xs text-gray-600">System Access</p>
+                <p className="text-lg font-bold text-purple-600">{stats.with_system_access}</p>
               </div>
             </div>
           </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Users, Plus, Search, Filter, UserCheck, UserX, Eye, Zap, ChevronDown, Mail, GitBranch, Trash2, X, Loader2, AlertTriangle } from 'lucide-react';
 import { api } from '@/lib/api';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Employee {
@@ -220,17 +221,20 @@ export default function EmployeesPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading employees...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading employees...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   return (
-    <div className="space-y-8">
+    <A4Container>
+      <div className="space-y-8">
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
@@ -670,6 +674,7 @@ export default function EmployeesPage() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </A4Container>
   );
 }

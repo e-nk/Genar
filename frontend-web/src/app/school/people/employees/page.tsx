@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Users, Plus, Search, Filter, UserCheck, UserX, Eye, Zap, ChevronDown, Mail, GitBranch, Trash2, X, Loader2, AlertTriangle } from 'lucide-react';
+import { Users, Plus, UserCheck, UserX, Eye, Zap, ChevronDown, Mail, GitBranch, Trash2, X, Loader2, AlertTriangle } from 'lucide-react';
 import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
@@ -44,8 +44,6 @@ export default function EmployeesPage() {
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
 
   // Selection state
   const [selectedEmployees, setSelectedEmployees] = useState<number[]>([]);
@@ -67,7 +65,7 @@ export default function EmployeesPage() {
   useEffect(() => {
     fetchEmployees();
     fetchBranches();
-  }, [statusFilter]);
+  }, []);
 
   useEffect(() => {
     setSelectAll(selectedEmployees.length === employees.length && employees.length > 0);
@@ -75,10 +73,7 @@ export default function EmployeesPage() {
 
   const fetchEmployees = async () => {
     try {
-      const params: any = {};
-      if (statusFilter) params.status = statusFilter;
-
-      const data = await api.get<{ employees: Employee[]; stats: Stats }>(`/api/school/employees?${new URLSearchParams(params)}`);
+      const data = await api.get<{ employees: Employee[]; stats: Stats }>('/api/school/employees');
       setEmployees(data.employees);
       setStats(data.stats);
     } catch (error) {
@@ -97,24 +92,11 @@ export default function EmployeesPage() {
     }
   };
 
-  const filteredEmployees = employees.filter(emp => {
-		if (!searchTerm) return true;
-
-		const searchLower = searchTerm.toLowerCase();
-		return (
-			(emp.full_name?.toLowerCase() || '').includes(searchLower) ||
-			(emp.employee_id?.toLowerCase() || '').includes(searchLower) ||
-			(emp.email?.toLowerCase() || '').includes(searchLower) ||
-			(emp.job_title?.toLowerCase() || '').includes(searchLower) ||
-			(emp.department?.toLowerCase() || '').includes(searchLower)
-		);
-	});
-
   const toggleSelectAll = () => {
     if (selectAll) {
       setSelectedEmployees([]);
     } else {
-      setSelectedEmployees(filteredEmployees.map(e => e.id));
+      setSelectedEmployees(employees.map(e => e.id));
     }
   };
 
@@ -358,46 +340,13 @@ export default function EmployeesPage() {
         </div>
       )}
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl p-6 border border-gray-200">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <input
-              type="text"
-              placeholder="Search by name, ID, email, or job title..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* Status Filter */}
-          <div className="relative">
-            <Filter className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none"
-            >
-              <option value="">All Statuses</option>
-              <option value="active">Active</option>
-              <option value="on_leave">On Leave</option>
-              <option value="suspended">Suspended</option>
-              <option value="terminated">Terminated</option>
-            </select>
-          </div>
-        </div>
-      </div>
-
       {/* Employees Table */}
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full">
-            <thead className="bg-gray-50 border-b border-gray-200">
+            <thead style={{ backgroundColor: '#D0E76A' }}>
               <tr>
-                <th className="px-6 py-3 text-left">
+                <th className="px-4 py-3 text-left">
                   <input
                     type="checkbox"
                     checked={selectAll}
@@ -405,32 +354,35 @@ export default function EmployeesPage() {
                     className="w-4 h-4 rounded border-gray-300 cursor-pointer"
                   />
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Employee
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Role
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Gender
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Phone
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                   Email
                 </th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                  Actions
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Status
+                </th>
+                <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  Action
                 </th>
               </tr>
             </thead>
-            <tbody className="bg-white divide-y divide-gray-200">
-              {filteredEmployees.map((employee) => (
-                <tr key={employee.id} className={`hover:bg-gray-50 ${
+            <tbody className="bg-white divide-y divide-gray-100">
+              {employees.map((employee) => (
+                <tr key={employee.id} className={`hover:bg-gray-50 transition-colors ${
                   selectedEmployees.includes(employee.id) ? 'bg-blue-50' : ''
                 }`}>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <input
                       type="checkbox"
                       checked={selectedEmployees.includes(employee.id)}
@@ -439,28 +391,25 @@ export default function EmployeesPage() {
                       className="w-4 h-4 rounded border-gray-300 cursor-pointer"
                     />
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       {employee.photo ? (
                         <img
                           src={employee.photo}
                           alt={employee.full_name}
-                          className="w-10 h-10 rounded-full object-cover"
+                          className="w-9 h-9 rounded-full object-cover flex-shrink-0"
                         />
                       ) : (
-                        <div className="w-10 h-10 bg-gray-200 rounded-full flex items-center justify-center">
-                          <span className="text-gray-600 font-medium">
+                        <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-semibold text-sm flex-shrink-0" style={{ backgroundColor: '#1E293B' }}>
+                          <span>
                             {employee.first_name[0]}{employee.last_name[0]}
                           </span>
                         </div>
                       )}
-                      <div>
-                        <p className="font-medium text-gray-900">{employee.full_name}</p>
-                        <p className="text-sm text-gray-500">{employee.employee_id}</p>
-                      </div>
+                      <p className="text-sm font-medium text-gray-900">{employee.full_name}</p>
                     </div>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
 										{employee.has_system_access && employee.roles && employee.roles.length > 0 ? (
 											<div className="flex flex-wrap gap-1">
 												{employee.roles.slice(0, 2).map(role => (
@@ -478,23 +427,31 @@ export default function EmployeesPage() {
 											<span className="text-xs text-gray-500">No access</span>
 										)}
 									</td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <span className="text-sm text-gray-900 capitalize">{employee.gender || '-'}</span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <span className="text-sm text-gray-900">{employee.phone || '-'}</span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
+                  <td className="px-4 py-3">
                     <span className="text-sm text-gray-600">{employee.email || '-'}</span>
                   </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <button
-                      onClick={() => router.push(`/school/people/employees/${employee.id}`)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors text-gray-700"
-                    >
-                      <Eye className="w-4 h-4" />
-                      View
-                    </button>
+                  <td className="px-4 py-3">
+                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(employee.employment_status)}`}>
+                      {employee.employment_status.replace('_', ' ')}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end">
+                      <button
+                        onClick={() => router.push(`/school/people/employees/${employee.id}`)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                        style={{ color: '#1E293B' }}
+                      >
+                        <Eye className="w-4 h-4" />
+                        View
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -502,22 +459,26 @@ export default function EmployeesPage() {
           </table>
         </div>
 
-        {filteredEmployees.length === 0 && (
+        {employees.length === 0 && (
           <div className="text-center py-12">
-            <Users className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-gray-900 mb-2">No Employees Found</h3>
-            <p className="text-gray-600 mb-6">
-              {searchTerm ? 'Try adjusting your search' : 'Get started by adding your first employee'}
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <Users className="w-8 h-8 text-gray-800" />
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 mb-2">No Employees Found</h3>
+            <p className="text-gray-600 mb-6 max-w-md mx-auto">
+              Get started by adding your first employee
             </p>
-            {!searchTerm && (
-              <button
-                onClick={() => router.push('/school/people/employees/create')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity bg-school-primary-blue"
-              >
-                <Plus className="w-5 h-5" />
-                Add Employee
-              </button>
-            )}
+            <button
+              onClick={() => router.push('/school/people/employees/create')}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+              style={{ backgroundColor: '#1E293B' }}
+            >
+              <Plus className="w-4 h-4" />
+              Add Your First Employee
+            </button>
           </div>
         )}
       </div>

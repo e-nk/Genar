@@ -35,6 +35,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 
@@ -891,105 +899,77 @@ export default function ClassroomsPage() {
       )}
 
       {/* Batch Add/Remove Subjects Modal */}
-      {showBatchSubjectsModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowBatchSubjectsModal(false)}
-          ></div>
+      <Dialog open={showBatchSubjectsModal} onOpenChange={setShowBatchSubjectsModal}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Subjects</DialogTitle>
+            <DialogDescription className="text-xs">
+              {selectedClassrooms.length} classroom{selectedClassrooms.length !== 1 ? 's' : ''} selected
+            </DialogDescription>
+          </DialogHeader>
 
-          <div className="inline-block align-bottom bg-white rounded-lg text-left shadow-xl transform transition-all sm:my-8 sm:align-middle w-full max-w-sm">
-            {/* Header */}
-            <div className="w-full text-white rounded-t-md overflow-hidden" style={{ backgroundColor: '#D0E76A' }}>
-              <div className="p-4">
-                <div className="flex items-start">
-                  <div className="flex-shrink-0">
-                    <Plus className="h-6 w-6 text-gray-800" />
-                  </div>
-                  <div className="ml-3 w-0 flex-1">
-                    <h3 className="text-lg leading-6 font-medium text-gray-900">Subjects</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowBatchSubjectsModal(false)}
-                    className="ml-3 flex-shrink-0 hover:opacity-70"
-                  >
-                    <X className="h-5 w-5 text-gray-800" />
-                  </button>
-                </div>
-              </div>
+          <div className="space-y-3">
+            {/* Action Type Selection */}
+            <div>
+              <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                Action <span className="text-red-500">*</span>
+              </label>
+              <Select
+                value={batchAction}
+                onValueChange={(value) => setBatchAction(value as 'add' | 'remove')}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue placeholder="Select action" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="add">Add Subjects</SelectItem>
+                  <SelectItem value="remove">Remove Subjects</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
-            {/* Content */}
-            <div className="px-4 pt-3 pb-4">
-              <p className="text-xs text-gray-600 mb-3">
-                {selectedClassrooms.length} classroom{selectedClassrooms.length !== 1 ? 's' : ''} selected
-              </p>
-
-              {/* Action Type Selection */}
-              <div className="mb-3">
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Action <span className="text-red-500">*</span>
+            {/* Subjects */}
+            {subjects.length > 0 && (
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                  Subjects <span className="text-red-500">*</span>
                 </label>
-                <Select
-                  value={batchAction}
-                  onValueChange={(value) => setBatchAction(value as 'add' | 'remove')}
-                >
-                  <SelectTrigger className="w-full h-9 text-sm">
-                    <SelectValue placeholder="Select action" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="add">Add Subjects</SelectItem>
-                    <SelectItem value="remove">Remove Subjects</SelectItem>
-                  </SelectContent>
-                </Select>
+                <SearchableMultiSelect
+                  options={subjects.map(subject => ({
+                    value: subject.id.toString(),
+                    label: subject.name
+                  }))}
+                  value={selectedSubjects.map(id => id.toString())}
+                  onChange={(values) => setSelectedSubjects(values.map(v => Number(v)))}
+                  placeholder="Select subjects"
+                />
               </div>
-
-              {/* Subjects */}
-              {subjects.length > 0 && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Subjects <span className="text-red-500">*</span>
-                  </label>
-                  <SearchableMultiSelect
-                    options={subjects.map(subject => ({
-                      value: subject.id.toString(),
-                      label: subject.name
-                    }))}
-                    value={selectedSubjects.map(id => id.toString())}
-                    onChange={(values) => setSelectedSubjects(values.map(v => Number(v)))}
-                    placeholder="Select subjects"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="px-4 py-3 bg-gray-50 flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowBatchSubjectsModal(false)}
-                className="px-3 py-1.5 text-xs text-gray-700 font-medium hover:bg-gray-200 rounded transition-colors"
-                disabled={batchProcessing}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleBatchSubjectsSubmit}
-                disabled={batchProcessing || selectedSubjects.length === 0}
-                className="px-3 py-1.5 text-xs rounded text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
-                style={{ backgroundColor: '#1E293B' }}
-              >
-                {batchProcessing
-                  ? `${batchAction === 'add' ? 'Adding' : 'Removing'}...`
-                  : batchAction === 'add' ? 'Add' : 'Remove'
-                }
-              </button>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setShowBatchSubjectsModal(false)}
+              disabled={batchProcessing}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleBatchSubjectsSubmit}
+              disabled={batchProcessing || selectedSubjects.length === 0}
+              className="bg-[#1E293B] hover:bg-[#1E293B]/90"
+            >
+              {batchProcessing
+                ? `${batchAction === 'add' ? 'Adding' : 'Removing'}...`
+                : batchAction === 'add' ? 'Add' : 'Remove'
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -32,6 +32,13 @@ import { toast } from 'sonner';
 import SearchableSelect from '@/components/SearchableSelect';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 import A4Container from '@/components/A4Container';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 interface Classroom {
   id: number;
@@ -1124,136 +1131,107 @@ export default function ClassroomDetailPage() {
           onClick={closeUpdateModal}
         ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-[90vw] sm:max-w-md md:max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
             {/* Header */}
             <div
-              className="px-5 py-4 flex items-center justify-between"
+              className="px-4 py-3 flex items-center justify-between"
               style={{ backgroundColor: '#D0E76A' }}
             >
-              <h2 className="text-lg font-semibold text-gray-900">Update Classroom</h2>
+              <h2 className="text-base font-semibold text-gray-900">Update Classroom</h2>
               <button
                 type="button"
                 onClick={closeUpdateModal}
                 className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
-                <X className="w-5 h-5 text-gray-800" />
+                <X className="w-4 h-4 text-gray-800" />
               </button>
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
               {/* Academic Year */}
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label className="block text-xs font-medium text-gray-700 mb-1.5">
                   Academic Year <span className="text-red-500">*</span>
                 </label>
-                <select
-                  value={selectedYear || ''}
-                  onChange={(e) => handleYearChange(Number(e.target.value))}
-                  className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                <Select
+                  value={selectedYear?.toString() || ''}
+                  onValueChange={(value) => handleYearChange(Number(value))}
                 >
-                  <option value="">Select academic year</option>
-                  {academicYears.map(year => (
-                    <option key={year.id} value={year.id}>
-                      {year.name} {year.curriculum_name}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select academic year" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {academicYears.map(year => (
+                      <SelectItem key={year.id} value={year.id.toString()}>
+                        {year.name} {year.curriculum_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {/* Curriculum Levels */}
               {levels.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
                     Curriculum Level <span className="text-red-500">*</span>
                   </label>
-                  <div className="grid grid-cols-2 gap-3">
-                    {levels.map(level => {
-                      const isSelected = selectedLevel === level.id;
-                      return (
-                        <button
-                          key={level.id}
-                          type="button"
-                          onClick={() => setSelectedLevel(level.id)}
-                          className={`relative px-4 py-3 rounded-lg border-2 text-left transition-all ${
-                            isSelected
-                              ? 'border-green-500 bg-green-50'
-                              : 'border-gray-200 bg-white hover:border-gray-300'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className={`font-medium ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
-                              {level.name}
-                            </span>
-                            {isSelected && (
-                              <div className="flex-shrink-0 w-5 h-5 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D0E76A' }}>
-                                <Check className="w-3 h-3 text-gray-900" />
-                              </div>
-                            )}
-                          </div>
-                          <p className="text-xs text-gray-500 mt-1">{level.abbreviation}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SearchableSelect
+                    options={levels.map(level => ({
+                      value: level.id.toString(),
+                      label: level.name,
+                      description: level.abbreviation
+                    }))}
+                    selected={selectedLevel?.toString() || ''}
+                    onChange={(value) => setSelectedLevel(Number(value))}
+                    placeholder="Select curriculum level"
+                    searchPlaceholder="Search levels..."
+                  />
                 </div>
               )}
 
               {/* Streams */}
               {streams.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-3">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
                     Stream <span className="text-red-500">*</span>
                   </label>
-                  <div className="grid grid-cols-4 gap-3">
-                    {streams.map(stream => {
-                      const isSelected = selectedStream === stream.id;
-                      return (
-                        <button
-                          key={stream.id}
-                          type="button"
-                          onClick={() => setSelectedStream(stream.id)}
-                          className={`relative px-4 py-3 rounded-lg border-2 text-center transition-all ${
-                            isSelected
-                              ? 'border-green-500 bg-green-50'
-                              : 'border-gray-200 bg-white hover:border-gray-300'
-                          }`}
-                        >
-                          <div className="flex flex-col items-center gap-1">
-                            <span className={`font-semibold text-lg ${isSelected ? 'text-gray-900' : 'text-gray-700'}`}>
-                              {stream.name}
-                            </span>
-                            {isSelected && (
-                              <div className="w-4 h-4 rounded-full flex items-center justify-center" style={{ backgroundColor: '#D0E76A' }}>
-                                <Check className="w-2.5 h-2.5 text-gray-900" />
-                              </div>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <SearchableSelect
+                    options={streams.map(stream => ({
+                      value: stream.id.toString(),
+                      label: stream.name,
+                      description: stream.abbreviation
+                    }))}
+                    selected={selectedStream?.toString() || ''}
+                    onChange={(value) => setSelectedStream(Number(value))}
+                    placeholder="Select stream"
+                    searchPlaceholder="Search streams..."
+                  />
                 </div>
               )}
 
               {/* Assign Teacher */}
               {employees.length > 0 && (
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
                     Assign Teacher (Optional)
                   </label>
-                  <select
-                    value={selectedTeacher || ''}
-                    onChange={(e) => setSelectedTeacher(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  <Select
+                    value={selectedTeacher?.toString() || ''}
+                    onValueChange={(value) => setSelectedTeacher(value ? Number(value) : null)}
                   >
-                    <option value="">No teacher assigned</option>
-                    {employees.map(employee => (
-                      <option key={employee.id} value={employee.id}>
-                        {employee.full_name} - {employee.job_title}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="No teacher assigned" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {employees.map(employee => (
+                        <SelectItem key={employee.id} value={employee.id.toString()}>
+                          {employee.full_name} - {employee.job_title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   <p className="text-xs text-gray-500 mt-1">
                     Select a teacher to assign to this classroom
                   </p>
@@ -1262,11 +1240,11 @@ export default function ClassroomDetailPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={closeUpdateModal}
-                className="px-5 py-2.5 text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                className="px-4 py-2 text-sm text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
                 disabled={updating}
               >
                 Cancel
@@ -1275,10 +1253,10 @@ export default function ClassroomDetailPage() {
                 type="button"
                 onClick={handleUpdateClassroom}
                 disabled={updating || !selectedYear || !selectedLevel || !selectedStream}
-                className="px-5 py-2.5 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                className="px-4 py-2 text-sm rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ backgroundColor: '#1E293B' }}
               >
-                {updating ? 'Updating...' : 'Update Classroom'}
+                {updating ? 'Updating...' : 'Update'}
               </button>
             </div>
           </div>

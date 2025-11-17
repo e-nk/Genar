@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, Edit, Copy, Shield, Check } from 'lucide-react';
+import { Edit, Copy, Shield, Check, ThumbsUp, CheckCircle2 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
+import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
 
 interface Permission {
@@ -62,23 +62,31 @@ export default function RoleDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading role...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading role...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   if (!role) {
     return (
-      <div className="text-center py-12">
-        <p className="text-gray-600">Role not found</p>
-        <Button onClick={() => router.back()} className="mt-4">
-          Go Back
-        </Button>
-      </div>
+      <A4Container>
+        <div className="text-center py-12">
+          <p className="text-gray-600">Role not found</p>
+          <button
+            onClick={() => router.back()}
+            className="mt-4 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+            style={{ backgroundColor: '#1E293B' }}
+          >
+            Go Back
+          </button>
+        </div>
+      </A4Container>
     );
   }
 
@@ -92,119 +100,166 @@ export default function RoleDetailPage() {
   }, {} as Record<string, Permission[]>);
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.push('/school/settings/roles')}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Roles
-        </Button>
-
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-4">
-            <div className={`p-4 rounded-xl ${
-              role.is_default ? 'bg-purple-100' : 'bg-blue-100'
-            }`}>
-              <Shield className={`w-8 h-8 ${
-                role.is_default ? 'text-purple-600' : 'text-blue-600'
-              }`} />
-            </div>
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">{role.name} Role</h1>
-              <div className="flex gap-2">
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                  role.is_default
-                    ? 'bg-gray-100 text-gray-700'
-                    : 'bg-blue-100 text-blue-700'
-                }`}>
-                  {role.permission_count} permission{role.permission_count !== 1 ? 's' : ''}
-                </span>
-                {role.is_default && (
-                  <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-medium">
-                    Default
-                  </span>
-                )}
-                {role.is_editable ? (
-                  <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">
-                    Editable
-                  </span>
-                ) : (
-                  <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">
-                    Cannot be modified
-                  </span>
-                )}
-              </div>
-            </div>
+    <A4Container>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">{role.name}</h1>
+            <p className="text-sm text-gray-600 mt-0.5">
+              Role details and permissions
+            </p>
           </div>
-
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             {role.is_editable && (
-              <Button
+              <button
                 onClick={() => router.push(`/school/settings/roles/${role.id}/edit`)}
-                className="bg-school-primary-blue hover:bg-school-primary-violet"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+                style={{ backgroundColor: '#1E293B' }}
               >
-                <Edit className="w-4 h-4 mr-2" />
+                <Edit className="w-4 h-4" />
                 Update
-              </Button>
+              </button>
             )}
-            <Button onClick={handleDuplicate} variant="outline">
-              <Copy className="w-4 h-4 mr-2" />
+            <button
+              onClick={handleDuplicate}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 transition-colors"
+            >
+              <Copy className="w-4 h-4" />
               Duplicate
-            </Button>
+            </button>
           </div>
         </div>
-      </div>
 
-      {/* Description */}
-      {role.description && (
-        <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <h2 className="text-lg font-bold text-gray-900 mb-2">Description</h2>
-          <p className="text-gray-600">{role.description}</p>
-        </div>
-      )}
+        {/* Content Grid - 3 columns */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left side - Role Details */}
+          <div className="space-y-4">
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="text-sm font-semibold text-gray-900 mb-4">Role Details</h3>
+              <div className="space-y-4">
+                {/* Name */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Role Name</p>
+                  <p className="text-sm font-medium text-gray-900">{role.name}</p>
+                </div>
 
-      {/* Permissions */}
-      <div className="bg-white rounded-xl p-6 border border-gray-200">
-        <h2 className="text-xl font-bold text-gray-900 mb-6">Permissions</h2>
+                {/* Description */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Description</p>
+                  <p className="text-sm text-gray-900">
+                    {role.description || 'No description provided'}
+                  </p>
+                </div>
 
-        <div className="space-y-6">
-          {Object.entries(groupedPermissions).map(([moduleName, modulePermissions]) => (
-            <div key={moduleName} className="border border-gray-200 rounded-lg overflow-hidden">
-              {/* Module Header */}
-              <div className="bg-gray-50 px-4 py-3 border-b border-gray-200 flex items-center gap-3">
-                <Check className="w-5 h-5 text-green-600" />
-                <span className="font-bold text-gray-900 text-lg">{moduleName}</span>
-                <span className="text-sm text-gray-500">
-                  ({modulePermissions.length} permission{modulePermissions.length !== 1 ? 's' : ''})
-                </span>
-              </div>
+                {/* Permissions Count */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Total Permissions</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {role.permission_count} permission{role.permission_count !== 1 ? 's' : ''}
+                  </p>
+                </div>
 
-              {/* Permissions Grid */}
-              <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                {modulePermissions.map((permission) => (
-                  <div
-                    key={permission.id}
-                    className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg"
-                  >
-                    <Check className="w-4 h-4 text-green-600 flex-shrink-0" />
-                    <span className="text-sm text-gray-700">{permission.name}</span>
+                {/* Status Badges */}
+                <div>
+                  <p className="text-xs text-gray-500 mb-1">Status</p>
+                  <div className="flex flex-wrap gap-2">
+                    {role.is_default && (
+                      <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs font-medium rounded">
+                        Default
+                      </span>
+                    )}
+                    {role.is_editable ? (
+                      <span className="px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded">
+                        Editable
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded">
+                        Locked
+                      </span>
+                    )}
                   </div>
-                ))}
+                </div>
               </div>
             </div>
-          ))}
-        </div>
 
-        {role.permissions.length === 0 && (
-          <div className="text-center py-12 text-gray-500">
-            <p>No permissions assigned to this role</p>
+            {/* Activity */}
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="text-sm font-semibold text-gray-900 mb-3">Activity</h3>
+              <div className="space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-full flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+                    <ThumbsUp className="w-4 h-4 text-gray-800" />
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500">
+                      Created {new Date(role.created_at).toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric'
+                      })}, {new Date(role.created_at).toLocaleTimeString('en-US', {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true
+                      })}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-        )}
+
+          {/* Center/Right - Permissions (spans 2 columns) */}
+          <div className="lg:col-span-2">
+            <div className="bg-white rounded-lg border border-gray-200 p-4">
+              <h3 className="text-sm font-semibold text-gray-900 mb-4">Permissions</h3>
+
+              {role.permissions.length === 0 ? (
+                <div className="text-center py-12">
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-3"
+                    style={{ backgroundColor: '#D0E76A' }}
+                  >
+                    <Shield className="w-6 h-6 text-gray-800" />
+                  </div>
+                  <p className="text-sm text-gray-500">No permissions assigned to this role</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {Object.entries(groupedPermissions).map(([moduleName, modulePermissions]) => (
+                    <div key={moduleName} className="border border-gray-200 rounded-lg overflow-hidden">
+                      {/* Module Header */}
+                      <div
+                        className="px-4 py-2.5 flex items-center gap-3"
+                        style={{ backgroundColor: '#D0E76A' }}
+                      >
+                        <Check className="w-4 h-4 text-gray-800" />
+                        <span className="font-semibold text-gray-900 text-sm">{moduleName}</span>
+                        <span className="text-xs text-gray-600">
+                          ({modulePermissions.length} permission{modulePermissions.length !== 1 ? 's' : ''})
+                        </span>
+                      </div>
+
+                      {/* Permissions Grid */}
+                      <div className="p-3 grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {modulePermissions.map((permission) => (
+                          <div
+                            key={permission.id}
+                            className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg"
+                          >
+                            <Check className="w-3.5 h-3.5 text-green-600 flex-shrink-0" />
+                            <span className="text-xs text-gray-700">{permission.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
-    </div>
+    </A4Container>
   );
 }

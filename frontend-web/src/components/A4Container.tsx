@@ -13,7 +13,11 @@ export default function A4Container({ children, className = '', compact = false 
     <div
       className={`
         mx-auto
-        ${compact ? 'max-w-[800px]' : 'max-w-[1200px]'}
+        w-full
+        ${compact
+          ? 'max-w-[430px] sm:max-w-[600px] md:max-w-[800px]'
+          : 'max-w-[430px] sm:max-w-[600px] md:max-w-[800px] lg:max-w-[1058px]'
+        }
         px-3 sm:px-4 md:px-6 lg:px-8
         ${className}
       `}

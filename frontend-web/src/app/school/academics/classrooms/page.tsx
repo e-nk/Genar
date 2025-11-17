@@ -497,6 +497,9 @@ export default function ClassroomsPage() {
                     Name
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    ID
+                  </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Active
                   </th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
@@ -521,11 +524,11 @@ export default function ClassroomsPage() {
                         >
                           <GraduationCap className="w-4 h-4 text-gray-800" />
                         </div>
-                        <div>
-                          <p className="font-medium text-gray-900">{classroom.name}</p>
-                          <p className="text-xs text-gray-600">{classroom.code}</p>
-                        </div>
+                        <p className="font-medium text-gray-900">{classroom.name}</p>
                       </div>
+                    </td>
+                    <td className="px-4 py-3 text-sm text-gray-700 font-mono">
+                      {classroom.code}
                     </td>
                     <td className="px-4 py-3 text-sm text-gray-700">
                       {classroom.active_students_count}

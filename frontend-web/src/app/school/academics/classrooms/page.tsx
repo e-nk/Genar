@@ -900,38 +900,44 @@ export default function ClassroomsPage() {
             onClick={() => setShowBatchSubjectsModal(false)}
           ></div>
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-[90vw] sm:max-w-md md:max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
+          <div className="inline-block align-bottom bg-white rounded-lg text-left shadow-xl transform transition-all sm:my-8 sm:align-middle w-full max-w-sm">
             {/* Header */}
-            <div
-              className="px-4 py-3 flex items-center justify-between"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
-              <h2 className="text-base font-semibold text-gray-900">Subjects</h2>
-              <button
-                type="button"
-                onClick={() => setShowBatchSubjectsModal(false)}
-                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
-              >
-                <X className="w-4 h-4 text-gray-800" />
-              </button>
+            <div className="w-full text-white rounded-t-md overflow-hidden" style={{ backgroundColor: '#D0E76A' }}>
+              <div className="p-4">
+                <div className="flex items-start">
+                  <div className="flex-shrink-0">
+                    <Plus className="h-6 w-6 text-gray-800" />
+                  </div>
+                  <div className="ml-3 w-0 flex-1">
+                    <h3 className="text-lg leading-6 font-medium text-gray-900">Subjects</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowBatchSubjectsModal(false)}
+                    className="ml-3 flex-shrink-0 hover:opacity-70"
+                  >
+                    <X className="h-5 w-5 text-gray-800" />
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Content */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              <p className="text-sm text-gray-600">
-                Manage subjects for {selectedClassrooms.length} selected classroom{selectedClassrooms.length !== 1 ? 's' : ''}
+            <div className="px-4 pt-3 pb-4">
+              <p className="text-xs text-gray-600 mb-3">
+                {selectedClassrooms.length} classroom{selectedClassrooms.length !== 1 ? 's' : ''} selected
               </p>
 
               {/* Action Type Selection */}
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1.5">
+              <div className="mb-3">
+                <label className="block text-xs font-medium text-gray-700 mb-1">
                   Action <span className="text-red-500">*</span>
                 </label>
                 <Select
                   value={batchAction}
                   onValueChange={(value) => setBatchAction(value as 'add' | 'remove')}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full h-9 text-sm">
                     <SelectValue placeholder="Select action" />
                   </SelectTrigger>
                   <SelectContent>
@@ -944,7 +950,7 @@ export default function ClassroomsPage() {
               {/* Subjects */}
               {subjects.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1.5">
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
                     Subjects <span className="text-red-500">*</span>
                   </label>
                   <SearchableMultiSelect
@@ -961,11 +967,11 @@ export default function ClassroomsPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+            <div className="px-4 py-3 bg-gray-50 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowBatchSubjectsModal(false)}
-                className="px-4 py-2 text-sm text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                className="px-3 py-1.5 text-xs text-gray-700 font-medium hover:bg-gray-200 rounded transition-colors"
                 disabled={batchProcessing}
               >
                 Cancel
@@ -974,12 +980,12 @@ export default function ClassroomsPage() {
                 type="button"
                 onClick={handleBatchSubjectsSubmit}
                 disabled={batchProcessing || selectedSubjects.length === 0}
-                className="px-4 py-2 text-sm rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                className="px-3 py-1.5 text-xs rounded text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
                 style={{ backgroundColor: '#1E293B' }}
               >
                 {batchProcessing
                   ? `${batchAction === 'add' ? 'Adding' : 'Removing'}...`
-                  : `${batchAction === 'add' ? 'Add to' : 'Remove from'} ${selectedClassrooms.length} Classroom${selectedClassrooms.length !== 1 ? 's' : ''}`
+                  : batchAction === 'add' ? 'Add' : 'Remove'
                 }
               </button>
             </div>

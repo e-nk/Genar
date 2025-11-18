@@ -645,8 +645,7 @@ class PhotoUploadView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            # Get school subdomain from request
-            from apps.tenants.models import Tenant
+            # Get school subdomain from request (tenant is set by django-tenants middleware)
             tenant = getattr(request, 'tenant', None)
             school_subdomain = tenant.schema_name if tenant else 'default'
 

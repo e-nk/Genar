@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { api } from '@/lib/api';
 import { SchoolBranding, DEFAULT_BRANDING } from '@/types/branding';
+import { validateTenantIsolation } from '@/lib/context';
 
 interface ThemeContextType {
   branding: SchoolBranding;
@@ -26,6 +27,10 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
 
   const fetchBranding = async () => {
     try {
+      // IMPORTANT: Validate tenant isolation first to prevent cross-subdomain branding issues
+      // This clears session if subdomain mismatch is detected
+      validateTenantIsolation();
+
       // Try to get from cache first
       const cached = sessionStorage.getItem('school_branding');
       if (cached) {
@@ -41,16 +46,16 @@ export function ThemeProvider({ children }: ThemeProviderProps) {
       // Fetch fresh data
       const data = await api.get<SchoolBranding>('/api/school/branding');
       setBranding(data);
-      
+
       // Cache the result
       sessionStorage.setItem('school_branding', JSON.stringify({
         branding: data,
         timestamp: Date.now(),
       }));
-      
+
       // Apply CSS variables to document root
       applyCSSVariables(data);
-      
+
     } catch (error) {
       console.error('Failed to fetch branding:', error);
       // Use defaults on error

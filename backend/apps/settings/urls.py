@@ -9,6 +9,7 @@ urlpatterns = [
     path('auth/verify-otp/', views.SchoolVerifyOTPView.as_view(), name='verify-otp'),
     path('auth/logout/', views.SchoolLogoutView.as_view(), name='logout'),
     path('auth/profile/', views.SchoolProfileView.as_view(), name='profile'),
+    path('auth/change-password/', views.ChangePasswordView.as_view(), name='change-password'),
 
 		# Authenticator Setup
     path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),
@@ -29,4 +30,7 @@ urlpatterns = [
 
 		# School Info
     path('settings/school-info/', views.SchoolInfoView.as_view(), name='school-info'),
+
+		# Profile
+		path('profile/my-children/', views.MyChildrenView.as_view(), name='my-children'),
 ]

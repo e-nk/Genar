@@ -23,11 +23,22 @@ import {
   Shield,
   UserCircle,
   UserPlus,
-	Building,
+  Building,
+  Menu,
+  X,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { usePermissions } from '@/lib/permissions';
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+} from "@/components/ui/navigation-menu";
+import { cn } from "@/lib/utils";
 
 interface SchoolBranding {
   school_logo_url: string | null;
@@ -61,11 +72,11 @@ const sidebarMenus: Record<string, MenuSection> = {
     permissions: ['view_academics', 'view_classroom', 'view_assessment'],
     items: [
       { label: 'Curricula', href: '/school/academics/curricula', permissions: ['view_academics'] },
-			{ label: 'Academic Years', href: '/school/academics/academic-years', permissions: ['view_academic_year', 'create_academic_year'] },
-			{ label: 'Streams', href: '/school/academics/streams', permissions: ['view_stream', 'create_stream'] },
+      { label: 'Academic Years', href: '/school/academics/academic-years', permissions: ['view_academic_year', 'create_academic_year'] },
+      { label: 'Streams', href: '/school/academics/streams', permissions: ['view_stream', 'create_stream'] },
       { label: 'Classrooms', href: '/school/academics/classrooms', permissions: ['view_classroom'] },
       { label: 'Attendance', href: '/school/academics/attendance', permissions: ['view_attendance', 'take_attendance'] },
-			{ label: 'Assessments', href: '/school/academics/assessments', permissions: ['view_assessment'] },
+      { label: 'Assessments', href: '/school/academics/assessments', permissions: ['view_assessment'] },
     ],
   },
   people: {
@@ -104,11 +115,11 @@ const sidebarMenus: Record<string, MenuSection> = {
 const getSubItemIcon = (label: string) => {
   switch (label) {
     case 'Curricula':
-			return BookOpenText;
-		case 'Academic Years':
+      return BookOpenText;
+    case 'Academic Years':
       return Calendar;
-		case 'Streams':
-			return Building;
+    case 'Streams':
+      return Building;
     case 'Subjects':
       return BookOpenText;
     case 'Classrooms':
@@ -155,14 +166,15 @@ function hasAnyPermission(userPermissions: string[], requiredPermissions: string
 export default function SchoolTopNav() {
   const pathname = usePathname();
   const router = useRouter();
-  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [branding, setBranding] = useState<SchoolBranding | null>(null);
   const [user, setUser] = useState<any>(null);
   const [branches, setBranches] = useState<any[]>([]);
   const [activeBranch, setActiveBranch] = useState<any>(null);
   const [showBranchMenu, setShowBranchMenu] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const [isMultiBranch, setIsMultiBranch] = useState(false);
-  
+
   // Get user permissions
   const { permissions, isSuperAdmin, loading: permissionsLoading } = usePermissions();
   const [filteredMainNav, setFilteredMainNav] = useState<MenuSection[]>([]);
@@ -240,30 +252,30 @@ export default function SchoolTopNav() {
         sidebarMenus.finance,
         sidebarMenus.settings,
       ];
-      
+
       // Filter menu sections
       const filtered = allNavItems
         .map(section => {
           // Check if user has permission for this section
           const hasSectionPermission = hasAnyPermission(permissions, section.permissions, isSuperAdmin);
-          
+
           if (!hasSectionPermission) return null;
-          
+
           // Filter items within the section
           const filteredItems = section.items.filter(item =>
             hasAnyPermission(permissions, item.permissions, isSuperAdmin)
           );
-          
+
           // Only include section if it has visible items
           if (filteredItems.length === 0 && section.permissions.length > 0) return null;
-          
+
           return {
             ...section,
             items: filteredItems
           };
         })
         .filter((section): section is MenuSection => section !== null);
-      
+
       setFilteredMainNav(filtered);
     }
   }, [permissions, isSuperAdmin, permissionsLoading]);
@@ -301,144 +313,114 @@ export default function SchoolTopNav() {
   const primaryColor = branding?.primary_color || '#0F1932';
 
   return (
-    <>
-      {/* Backdrop */}
-      {(openMenu || showBranchMenu) && (
-        <div
-          className="fixed inset-0 bg-black/20 backdrop-blur-sm z-40"
-          onMouseEnter={() => {
-            setOpenMenu(null);
-            setShowBranchMenu(false);
-          }}
-        />
-      )}
+    <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
+      <div className="px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16">
+          {/* Logo */}
+          <Link href="/school/home" className="flex items-center gap-2 flex-shrink-0">
+            <Image
+              src={logoUrl}
+              alt="School Logo"
+              width={120}
+              height={60}
+              className="object-contain max-h-10"
+            />
+          </Link>
 
-      <nav className="bg-white border-b border-gray-200 sticky top-0 z-50">
-        <div className="px-6 py-3">
-          <div className="flex items-center justify-between">
-            {/* Logo */}
-            <Link href="/school/home" className="flex items-center gap-3">
-              <Image
-                src={logoUrl}
-                alt="School Logo"
-                width={150}
-                height={80}
-                className="object-contain max-h-12"
-              />
-            </Link>
+          {/* Desktop Navigation */}
+          <div className="hidden lg:flex items-center flex-1 justify-center px-8">
+            <NavigationMenu>
+              <NavigationMenuList className="gap-1">
+                {filteredMainNav.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = item.items.some((sub) => pathname.startsWith(sub.href));
 
-            {/* Navigation Menu */}
-            <div className="flex items-center gap-2">
-              {filteredMainNav.map((item) => {
-                const Icon = item.icon;
-                const isActive = item.items.some((sub) => pathname.startsWith(sub.href));
-                const isOpen = openMenu === item.label;
+                  // Dashboard is a direct link
+                  if (item.label === 'Dashboard') {
+                    return (
+                      <NavigationMenuItem key={item.label}>
+                        <Link href="/school/home" legacyBehavior passHref>
+                          <NavigationMenuLink
+                            className={cn(
+                              "inline-flex items-center gap-2 px-4 py-2.5 text-base font-medium rounded-md transition-colors",
+                              pathname === item.items[0].href
+                                ? "text-white hover:text-white"
+                                : "text-gray-700 hover:bg-gray-100"
+                            )}
+                            style={
+                              pathname === item.items[0].href
+                                ? { backgroundColor: primaryColor }
+                                : undefined
+                            }
+                          >
+                            <Icon className="w-0 h-0" />
+                            <span>{item.label}</span>
+                          </NavigationMenuLink>
+                        </Link>
+                      </NavigationMenuItem>
+                    );
+                  }
 
-                // Dashboard is a direct link
-                if (item.label === 'Dashboard') {
+                  // Dropdown menu items
                   return (
-                    <Link
-                      key={item.label}
-                      href="/school/home"
-                      className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-base font-medium transition-all ${
-                        pathname === item.items[0].href
-                          ? 'text-white'
-                          : 'text-gray-700 hover:bg-gray-100'
-                      }`}
-                      style={
-                        pathname === item.items[0].href
-                          ? { backgroundColor: primaryColor }
-                          : undefined
-                      }
-                    >
-                      <Icon className="w-5 h-5" />
-                      {item.label}
-                    </Link>
-                  );
-                }
-
-                // Dropdown menu items
-                return (
-                  <div
-                    key={item.label}
-                    className="relative"
-                    onMouseEnter={() => setOpenMenu(item.label)}
-                    onMouseLeave={() => setOpenMenu(null)}
-                  >
-                    <button
-                      className={`flex items-center gap-2 px-4 py-2.5 rounded-lg text-base font-medium transition-all ${
-                        isActive || isOpen
-                          ? 'text-white'
-                          : 'text-gray-700 hover:bg-gray-100'
-                      }`}
-                      style={
-                        isActive || isOpen
-                          ? { backgroundColor: primaryColor }
-                          : undefined
-                      }
-                    >
-                      <Icon className="w-5 h-5" />
-                      {item.label}
-                      <ChevronDown className="w-4 h-4" />
-                    </button>
-
-                    {/* Dropdown */}
-                    {isOpen && item.items && item.items.length > 0 && (
-                      <>
-                        <div className="absolute top-full left-0 right-0 h-2" />
-
-                        <div className="absolute top-full left-0 mt-2 bg-white rounded-2xl shadow-2xl border border-gray-200 p-6 z-50 min-w-[600px]">
-                          <div className="mb-4 flex items-center gap-3 pb-4 border-b border-gray-200">
+                    <NavigationMenuItem key={item.label}>
+                      <NavigationMenuTrigger
+                        className={cn(
+                          "inline-flex items-center gap-2 px-4 py-2.5 text-base font-medium transition-colors",
+                          isActive && "text-white hover:text-white data-[state=open]:text-white"
+                        )}
+                        style={isActive ? { backgroundColor: primaryColor } : undefined}
+                      >
+                        <Icon className="w-5 h-5" />
+                        <span>{item.label}</span>
+                      </NavigationMenuTrigger>
+                      <NavigationMenuContent>
+                        <div className="w-[500px] p-4 bg-white">
+                          <div className="mb-3 flex items-center gap-3 pb-3 border-b">
                             <div
                               className="p-2 rounded-lg"
                               style={{ backgroundColor: `${primaryColor}20` }}
                             >
-                              <Icon
-                                className="w-6 h-6"
-                                style={{ color: primaryColor }}
-                              />
+                              <Icon className="w-5 h-5" style={{ color: primaryColor }} />
                             </div>
                             <div>
-                              <h3 className="text-xl font-bold text-gray-900">
-                                {item.label}
-                              </h3>
-                              <p className="text-sm text-gray-500">
-                                Navigate {item.label.toLowerCase()} sections
-                              </p>
+                              <h3 className="font-semibold text-gray-900">{item.label}</h3>
+                              <p className="text-xs text-gray-500">Navigate {item.label.toLowerCase()} sections</p>
                             </div>
                           </div>
-
-                          {/* Grid layout for sub-items */}
-                          <div className="grid grid-cols-3 gap-3">
+                          <div className="grid grid-cols-2 gap-2">
                             {item.items.map((subItem) => {
                               const SubIcon = getSubItemIcon(subItem.label);
-                              const isSubItemActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
+                              const isSubActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
 
                               return (
                                 <Link
                                   key={subItem.href}
                                   href={subItem.href}
-                                  className={`flex flex-col items-center gap-2 p-4 rounded-xl transition-all group text-center ${
-                                    isSubItemActive ? 'bg-blue-50' : 'hover:bg-gray-50'
-                                  }`}
+                                  className={cn(
+                                    "flex items-start gap-3 p-3 rounded-lg transition-colors",
+                                    isSubActive ? "bg-blue-50" : "hover:bg-gray-50"
+                                  )}
                                 >
                                   <div
-                                    className="p-3 rounded-lg transition-colors"
+                                    className="p-2 rounded-md flex-shrink-0"
                                     style={{
-                                      backgroundColor: isSubItemActive ? primaryColor : `${primaryColor}20`,
+                                      backgroundColor: isSubActive ? primaryColor : `${primaryColor}15`,
                                     }}
                                   >
                                     <SubIcon
-                                      className={`w-6 h-6 transition-colors ${isSubItemActive ? 'text-white' : ''}`}
-                                      style={isSubItemActive ? undefined : { color: primaryColor }}
+                                      className="w-4 h-4"
+                                      style={{
+                                        color: isSubActive ? 'white' : primaryColor
+                                      }}
                                     />
                                   </div>
                                   <div>
-                                    <h4 className="text-sm font-semibold text-gray-900 mb-1">
+                                    <div className="font-medium text-sm text-gray-900">
                                       {subItem.label}
-                                    </h4>
-                                    <p className="text-xs text-gray-500 leading-snug">
-                                      Go to {subItem.label.toLowerCase()}
+                                    </div>
+                                    <p className="text-xs text-gray-500 mt-0.5">
+                                      Manage {subItem.label.toLowerCase()}
                                     </p>
                                   </div>
                                 </Link>
@@ -446,156 +428,288 @@ export default function SchoolTopNav() {
                             })}
                           </div>
                         </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      </NavigationMenuContent>
+                    </NavigationMenuItem>
+                  );
+                })}
+              </NavigationMenuList>
+            </NavigationMenu>
+          </div>
 
-            {/* Right Side - Branch Selector + Actions */}
-            <div className="flex items-center gap-4">
-              {/* Branch Selector */}
-              {isMultiBranch && activeBranch && (
-                <div className="relative">
-                  <button
-                    onClick={() => setShowBranchMenu(!showBranchMenu)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
-                  >
-                    {activeBranch.logo_url ? (
-                      <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
-                        <Image
-                          src={activeBranch.logo_url}
-                          alt={activeBranch.name}
-                          width={32}
-                          height={32}
-                          className="object-contain"
-                        />
-                      </div>
-                    ) : (
-                      <div
-                        className="p-1.5 rounded-lg flex-shrink-0"
-                        style={{ backgroundColor: '#D0E76A' }}
-                      >
-                        <Building2 className="w-4 h-4 text-gray-800" />
-                      </div>
-                    )}
-                    <div className="text-left">
-                      <p className="text-xs text-gray-500">Branch</p>
-                      <p className="text-sm font-medium text-gray-900">
-                        {activeBranch.name}
-                      </p>
+          {/* Right Side Actions */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Branch Selector - Hidden on mobile */}
+            {isMultiBranch && activeBranch && (
+              <div className="relative hidden md:block">
+                <button
+                  onClick={() => setShowBranchMenu(!showBranchMenu)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition-colors"
+                >
+                  {activeBranch.logo_url ? (
+                    <div className="w-6 h-6 rounded overflow-hidden flex-shrink-0">
+                      <Image
+                        src={activeBranch.logo_url}
+                        alt={activeBranch.name}
+                        width={24}
+                        height={24}
+                        className="object-contain"
+                      />
                     </div>
-                    <ChevronDown className="w-4 h-4 text-gray-500" />
-                  </button>
+                  ) : (
+                    <div
+                      className="p-1 rounded flex-shrink-0"
+                      style={{ backgroundColor: '#D0E76A' }}
+                    >
+                      <Building2 className="w-3 h-3 text-gray-800" />
+                    </div>
+                  )}
+                  <span className="text-xs font-medium text-gray-900 max-w-[100px] truncate">
+                    {activeBranch.name}
+                  </span>
+                  <ChevronDown className="w-3 h-3 text-gray-500" />
+                </button>
 
-                  {showBranchMenu && (
-                    <div className="absolute top-full right-0 mt-2 bg-white rounded-xl shadow-2xl border border-gray-200 p-3 z-50 min-w-[280px]">
-                      <div className="mb-3 px-2">
-                        <p className="text-xs font-semibold text-gray-500 uppercase">
-                          Switch Branch
-                        </p>
+                {showBranchMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setShowBranchMenu(false)}
+                    />
+                    <div className="absolute top-full right-0 mt-2 bg-white rounded-lg shadow-xl border border-gray-200 p-2 z-50 min-w-[240px]">
+                      <div className="mb-2 px-2">
+                        <p className="text-xs font-semibold text-gray-500 uppercase">Switch Branch</p>
                       </div>
                       <div className="space-y-1">
                         {branches.map((branch) => (
                           <button
                             key={branch.id}
                             onClick={() => switchBranch(branch)}
-                            className={`w-full text-left px-3 py-2.5 rounded-lg hover:bg-gray-100 transition-colors ${
-                              activeBranch?.id === branch.id ? 'bg-blue-50' : ''
-                            }`}
+                            className={cn(
+                              "w-full text-left px-2 py-2 rounded-md hover:bg-gray-100 transition-colors",
+                              activeBranch?.id === branch.id && "bg-blue-50"
+                            )}
                           >
-                            <div className="flex items-center gap-3">
+                            <div className="flex items-center gap-2">
                               {branch.logo_url ? (
-                                <div className="w-8 h-8 rounded-lg overflow-hidden flex-shrink-0">
+                                <div className="w-6 h-6 rounded overflow-hidden flex-shrink-0">
                                   <Image
                                     src={branch.logo_url}
                                     alt={branch.name}
-                                    width={32}
-                                    height={32}
+                                    width={24}
+                                    height={24}
                                     className="object-contain"
                                   />
                                 </div>
                               ) : (
                                 <div
-                                  className="p-1.5 rounded-lg flex-shrink-0"
+                                  className="p-1 rounded flex-shrink-0"
                                   style={{ backgroundColor: '#D0E76A' }}
                                 >
-                                  <Building2 className="w-4 h-4 text-gray-800" />
+                                  <Building2 className="w-3 h-3 text-gray-800" />
                                 </div>
                               )}
                               {activeBranch?.id === branch.id && (
-                                <Check className="w-4 h-4 text-blue-600 flex-shrink-0" />
+                                <Check className="w-3 h-3 text-blue-600 flex-shrink-0" />
                               )}
-                              <div className="flex-1">
-                                <p className="text-sm font-medium text-gray-900">
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-gray-900 truncate">
                                   {branch.name}
                                 </p>
-                                <div className="flex items-center gap-2 mt-0.5">
-                                  <p className="text-xs text-gray-500">
-                                    {branch.code}
-                                  </p>
-                                  {branch.is_main && (
-                                    <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
-                                      Main
-                                    </span>
-                                  )}
-                                </div>
+                                {branch.is_main && (
+                                  <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">
+                                    Main
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </button>
                         ))}
                       </div>
                     </div>
-                  )}
-                </div>
-              )}
+                  </>
+                )}
+              </div>
+            )}
 
-              {isMultiBranch && <div className="w-px h-8 bg-gray-200" />}
+            {/* Notifications - Hidden on small mobile */}
+            <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors hidden sm:block">
+              <Bell className="w-5 h-5 text-gray-600" />
+              <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
+            </button>
 
-              {/* Notifications */}
-              <button className="relative p-2 rounded-lg hover:bg-gray-100 transition-colors">
-                <Bell className="w-5 h-5 text-gray-600" />
-                <span className="absolute top-1 right-1 w-2 h-2 bg-red-500 rounded-full" />
-              </button>
-
-              {/* Settings */}
-              <Link
-                href="/school/settings"
-                className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
+            {/* User Avatar with Dropdown */}
+            <div className="relative hidden sm:block">
+              <button
+                onClick={() => setShowUserMenu(!showUserMenu)}
+                className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors"
               >
-                <Settings className="w-5 h-5 text-gray-600" />
-              </Link>
-
-              {/* User Menu */}
-              <div className="flex items-center gap-3 pl-4 border-l border-gray-200">
-                <div className="text-right">
-                  <p className="text-sm font-semibold text-gray-900">
-                    {user?.first_name} {user?.last_name}
-                  </p>
-                  <p className="text-xs text-gray-500 capitalize">
-                    {user?.role}
-                  </p>
-                </div>
                 <div
-                  className="w-10 h-10 rounded-full flex items-center justify-center text-white font-semibold"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-semibold"
                   style={{ backgroundColor: primaryColor }}
                 >
-                  {user?.first_name?.[0]}
-                  {user?.last_name?.[0]}
+                  {user?.first_name?.[0]}{user?.last_name?.[0]}
                 </div>
-                <button
-                  onClick={handleLogout}
-                  className="p-2 rounded-lg hover:bg-gray-100 transition-colors"
-                  title="Logout"
+                <span className="text-sm font-medium text-gray-700">
+                  {user?.first_name} {user?.last_name}
+                </span>
+                <ChevronDown className="w-4 h-4 text-gray-500" />
+              </button>
+
+              {showUserMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowUserMenu(false)}
+                  />
+                  <div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl border border-gray-200 z-50">
+                    <div className="p-1">
+                      <Link
+                        href="/school/profile"
+                        onClick={() => setShowUserMenu(false)}
+                        className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-100 transition-colors text-sm text-gray-700"
+                      >
+                        <UserCircle className="w-4 h-4" />
+                        Profile
+                      </Link>
+                      <button
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          handleLogout();
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-sm text-red-600"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Logout
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Mobile User Avatar - Just initials */}
+            <div className="sm:hidden">
+              <Link href="/school/profile">
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-semibold"
+                  style={{ backgroundColor: primaryColor }}
                 >
-                  <LogOut className="w-5 h-5 text-gray-600" />
-                </button>
+                  {user?.first_name?.[0]}{user?.last_name?.[0]}
+                </div>
+              </Link>
+            </div>
+
+            {/* Mobile Menu Button */}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="lg:hidden p-2 rounded-lg hover:bg-gray-100"
+            >
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5 text-gray-600" />
+              ) : (
+                <Menu className="w-5 h-5 text-gray-600" />
+              )}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Menu - Slide from top */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden border-t border-gray-200 bg-white">
+          <div className="px-4 py-3 space-y-1 max-h-[calc(100vh-4rem)] overflow-y-auto">
+            {filteredMainNav.map((item) => {
+              const Icon = item.icon;
+              const isActive = item.items.some((sub) => pathname.startsWith(sub.href));
+
+              return (
+                <div key={item.label} className="space-y-1">
+                  <div
+                    className={cn(
+                      "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium",
+                      isActive ? "text-white" : "text-gray-700"
+                    )}
+                    style={isActive ? { backgroundColor: primaryColor } : { backgroundColor: '#f3f4f6' }}
+                  >
+                    <Icon className="w-4 h-4" />
+                    {item.label}
+                  </div>
+                  <div className="pl-6 space-y-1">
+                    {item.items.map((subItem) => {
+                      const SubIcon = getSubItemIcon(subItem.label);
+                      const isSubActive = pathname === subItem.href || pathname.startsWith(subItem.href + '/');
+
+                      return (
+                        <Link
+                          key={subItem.href}
+                          href={subItem.href}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className={cn(
+                            "flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors",
+                            isSubActive ? "bg-blue-50 text-blue-700 font-medium" : "text-gray-600 hover:bg-gray-50"
+                          )}
+                        >
+                          <SubIcon className="w-4 h-4" />
+                          {subItem.label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* Mobile Branch Selector */}
+            {isMultiBranch && activeBranch && (
+              <div className="pt-3 mt-3 border-t border-gray-200">
+                <p className="text-xs font-semibold text-gray-500 uppercase px-3 mb-2">Switch Branch</p>
+                <div className="space-y-1">
+                  {branches.map((branch) => (
+                    <button
+                      key={branch.id}
+                      onClick={() => {
+                        switchBranch(branch);
+                        setMobileMenuOpen(false);
+                      }}
+                      className={cn(
+                        "w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors",
+                        activeBranch?.id === branch.id ? "bg-blue-50" : "hover:bg-gray-50"
+                      )}
+                    >
+                      {branch.logo_url ? (
+                        <Image
+                          src={branch.logo_url}
+                          alt={branch.name}
+                          width={20}
+                          height={20}
+                          className="rounded"
+                        />
+                      ) : (
+                        <Building2 className="w-4 h-4" />
+                      )}
+                      <span className="font-medium">{branch.name}</span>
+                      {activeBranch?.id === branch.id && (
+                        <Check className="w-4 h-4 text-blue-600 ml-auto" />
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {/* Mobile Logout */}
+            <div className="pt-3 mt-3 border-t border-gray-200">
+              <button
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                Logout
+              </button>
             </div>
           </div>
         </div>
-      </nav>
-    </>
+      )}
+    </nav>
   );
 }

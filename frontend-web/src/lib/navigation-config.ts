@@ -205,6 +205,12 @@ export const navigationConfig: NavItem[] = [
       },
     ],
   },
+	{
+		name: 'Profile',
+		href: '/school/profile',
+		icon: UserCircle,
+		permissions: [],
+	}
 ];
 
 /**

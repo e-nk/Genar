@@ -189,7 +189,11 @@ export default function SchoolLoginPage() {
         sessionStorage.setItem('auth_token', data.token);
         sessionStorage.setItem('user', JSON.stringify(data.user));
         sessionStorage.setItem('school_context', 'school');
-        
+        // Store subdomain for tenant isolation validation
+        if (subdomain) {
+          sessionStorage.setItem('school_subdomain', subdomain);
+        }
+
         toast.success('Login successful!');
         router.push('/school/home');
       }

@@ -9,6 +9,7 @@ from django.utils.decorators import method_decorator
 from django.core.cache import cache
 from django.utils import timezone
 from django.db import transaction
+from django.db import models
 from datetime import timedelta
 from django_ratelimit.decorators import ratelimit
 from apps.core.authentication import SchoolAuthenticationService
@@ -697,3 +698,107 @@ class SchoolInfoView(APIView):
                 'website': '',
                 'motto': '',
             })
+
+# ===== PROFILE VIEWS =====
+
+class ChangePasswordView(APIView):
+    """Allow users to change their password."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        current_password = request.data.get('current_password')
+        new_password = request.data.get('new_password')
+
+        if not current_password or not new_password:
+            return Response({
+                'error': 'Both current and new password are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Verify current password
+        if not request.user.check_password(current_password):
+            return Response({
+                'error': 'Current password is incorrect'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate new password strength
+        if len(new_password) < 8:
+            return Response({
+                'error': 'New password must be at least 8 characters long'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Set new password
+        request.user.set_password(new_password)
+        request.user.save()
+
+        logger.info(f"Password changed for user {request.user.email}")
+
+        return Response({
+            'message': 'Password changed successfully'
+        }, status=status.HTTP_200_OK)
+
+
+class MyChildrenView(APIView):
+    """Get list of children linked to the current user."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        try:
+            from apps.employees.models import EmployeeStudentLink
+            from apps.students.models import Student
+            
+            user = request.user
+            linked_students = []
+
+            # Check if user is an employee and get their linked students
+            try:
+                employee = Employee.objects.get(user=user)
+                
+                # Get all linked students for this employee across all branches
+                links = EmployeeStudentLink.objects.filter(
+                    employee=employee
+                ).select_related('student', 'student__classroom', 'student__classroom__branch')
+
+                for link in links:
+                    student = link.student
+                    
+                    # Calculate account balance
+                    balance = 0
+                    try:
+                        from apps.finance.models import Invoice, Receipt
+                        total_invoiced = Invoice.objects.filter(
+                            student=student
+                        ).aggregate(total=models.Sum('amount'))['total'] or 0
+                        
+                        total_paid = Receipt.objects.filter(
+                            student=student
+                        ).aggregate(total=models.Sum('amount'))['total'] or 0
+                        
+                        balance = total_paid - total_invoiced
+                    except:
+                        pass
+
+                    linked_students.append({
+                        'id': link.id,
+                        'student_id': student.id,
+                        'student_name': f"{student.first_name} {student.last_name}",
+                        'student_admission_number': student.admission_number,
+                        'student_profile_picture': student.profile_picture.url if student.profile_picture else None,
+                        'student_gender': student.gender,
+                        'account_balance': float(balance),
+                        'relationship': link.relationship,
+                        'branch_name': student.classroom.branch.name if student.classroom and student.classroom.branch else None,
+                    })
+
+            except Employee.DoesNotExist:
+                pass
+
+            return Response({
+                'linked_students': linked_students
+            }, status=status.HTTP_200_OK)
+
+        except Exception as e:
+            logger.error(f"Error fetching linked students: {str(e)}")
+            return Response({
+                'error': 'Failed to fetch linked students',
+                'linked_students': []
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

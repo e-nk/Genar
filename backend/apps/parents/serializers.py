@@ -8,17 +8,18 @@ class ParentSerializer(serializers.ModelSerializer):
     full_name = serializers.CharField(read_only=True)
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     children_count = serializers.SerializerMethodField()
-    
+
     class Meta:
         model = Parent
         fields = [
             'id', 'branch', 'branch_name', 'first_name', 'middle_name', 'last_name',
             'full_name', 'gender', 'email', 'phone_number', 'alternative_phone',
-            'address', 'occupation', 'profile_picture', 'children_count',
+            'address', 'country', 'document_type', 'document_number',
+            'occupation', 'religion', 'status', 'profile_picture', 'children_count',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'full_name', 'children_count', 'created_at', 'updated_at']
-    
+
     def get_children_count(self, obj):
         """Get number of linked children."""
         return obj.parent_students.count()
@@ -29,15 +30,18 @@ class StudentParentSerializer(serializers.ModelSerializer):
     parent_name = serializers.CharField(source='parent.full_name', read_only=True)
     parent_phone = serializers.CharField(source='parent.phone_number', read_only=True)
     parent_email = serializers.CharField(source='parent.email', read_only=True)
+    parent_status = serializers.CharField(source='parent.status', read_only=True)
+    parent_gender = serializers.CharField(source='parent.gender', read_only=True)
     student_name = serializers.CharField(source='student.full_name', read_only=True)
     student_admission = serializers.CharField(source='student.admission_number', read_only=True)
-    
+
     class Meta:
         model = StudentParent
         fields = [
             'id', 'student', 'student_name', 'student_admission',
             'parent', 'parent_name', 'parent_phone', 'parent_email',
-            'relationship', 'created_at'
+            'parent_status', 'parent_gender',
+            'relationship', 'is_emergency_contact', 'is_notifiable', 'created_at'
         ]
         read_only_fields = ['id', 'created_at']
 
@@ -57,7 +61,7 @@ class ParentDetailSerializer(ParentSerializer):
             'student__current_class',
             'student__branch'
         ).all()
-        
+
         return [{
             'id': rel.id,
             'student_id': rel.student.id,
@@ -65,6 +69,8 @@ class ParentDetailSerializer(ParentSerializer):
             'admission_number': rel.student.admission_number,
             'classroom_name': rel.student.current_class.name if rel.student.current_class else None,
             'relationship': rel.relationship,
+            'is_emergency_contact': rel.is_emergency_contact,
+            'is_notifiable': rel.is_notifiable,
             'status': rel.student.status,
             'account_balance': float(rel.student.account_balance),
         } for rel in relationships]

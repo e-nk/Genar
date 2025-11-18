@@ -222,51 +222,57 @@ class ParentDetailView(APIView):
 class LinkParentToStudentView(APIView):
     """Link a parent to a student."""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request, student_id):
         """Link parent to student."""
         if not request.user.is_staff:
             return Response({
                 'error': 'Only school admins can link parents'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         try:
             student = Student.objects.get(
                 id=student_id,
                 branch=request.active_branch
             )
-            
+
             parent_id = request.data.get('parent_id')
             relationship = request.data.get('relationship')
-            
+            is_emergency_contact = request.data.get('is_emergency_contact', False)
+            is_notifiable = request.data.get('is_notifiable', True)
+
             if not parent_id or not relationship:
                 return Response({
                     'error': 'parent_id and relationship are required'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
             parent = Parent.objects.get(
                 id=parent_id,
                 branch=request.active_branch
             )
-            
+
             # Create link
             link, created = StudentParent.objects.get_or_create(
                 student=student,
                 parent=parent,
-                defaults={'relationship': relationship}
+                defaults={
+                    'relationship': relationship,
+                    'is_emergency_contact': is_emergency_contact,
+                    'is_notifiable': is_notifiable
+                }
             )
-            
+
             if not created:
                 return Response({
                     'error': 'This parent is already linked to this student'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            
+
             return Response({
                 'success': True,
                 'message': 'Parent linked successfully',
                 'link': StudentParentSerializer(link).data
             }, status=status.HTTP_201_CREATED)
-            
+
         except Student.DoesNotExist:
             return Response({
                 'error': 'Student not found'
@@ -302,6 +308,115 @@ class UnlinkParentFromStudentView(APIView):
                 'message': 'Parent unlinked successfully'
             })
             
+        except StudentParent.DoesNotExist:
+            return Response({
+                'error': 'Link not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AddAndLinkParentView(APIView):
+    """Add a new parent and link to student in one action."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        """Add parent and link to student."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can add parents'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            student = Student.objects.get(
+                id=student_id,
+                branch=branch
+            )
+
+            # Extract parent data and link data
+            parent_data = request.data.copy()
+            relationship = parent_data.pop('relationship', None)
+            is_emergency_contact = parent_data.pop('is_emergency_contact', False)
+            is_notifiable = parent_data.pop('is_notifiable', True)
+
+            if not relationship:
+                return Response({
+                    'error': 'relationship is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Create parent
+            parent_data['branch'] = branch.id
+            parent_serializer = ParentSerializer(data=parent_data)
+
+            if not parent_serializer.is_valid():
+                return Response(parent_serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+            parent = parent_serializer.save()
+
+            # Link to student
+            link = StudentParent.objects.create(
+                student=student,
+                parent=parent,
+                relationship=relationship,
+                is_emergency_contact=is_emergency_contact,
+                is_notifiable=is_notifiable
+            )
+
+            # Invalidate cache
+            cache.delete(f'parents_list_{branch.id}_')
+
+            return Response({
+                'success': True,
+                'message': 'Parent added and linked successfully',
+                'parent': ParentSerializer(parent).data,
+                'link': StudentParentSerializer(link).data
+            }, status=status.HTTP_201_CREATED)
+
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class UpdateStudentParentLinkView(APIView):
+    """Update student-parent link (emergency contact, notifiable flags)."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, student_id, link_id):
+        """Update link flags."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update links'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            link = StudentParent.objects.get(
+                id=link_id,
+                student_id=student_id,
+                student__branch=request.active_branch
+            )
+
+            # Update fields
+            if 'is_emergency_contact' in request.data:
+                link.is_emergency_contact = request.data['is_emergency_contact']
+            if 'is_notifiable' in request.data:
+                link.is_notifiable = request.data['is_notifiable']
+            if 'relationship' in request.data:
+                link.relationship = request.data['relationship']
+
+            link.save()
+
+            return Response({
+                'success': True,
+                'message': 'Link updated successfully',
+                'link': StudentParentSerializer(link).data
+            })
+
         except StudentParent.DoesNotExist:
             return Response({
                 'error': 'Link not found'

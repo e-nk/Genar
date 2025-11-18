@@ -12,5 +12,8 @@ urlpatterns = [
     path('allocate-classroom/', views.StudentAllocateClassroomView.as_view(), name='student-allocate-classroom'),
     path('batch-update/', views.StudentBatchUpdateView.as_view(), name='student-batch-update'),
     path('<int:student_id>/', views.StudentDetailView.as_view(), name='student-detail'),
+    path('<int:student_id>/subjects/', views.StudentSubjectsListView.as_view(), name='student-subjects-list'),
+    path('<int:student_id>/subjects/add/', views.StudentSubjectsAddView.as_view(), name='student-subjects-add'),
+    path('<int:student_id>/subjects/remove/', views.StudentSubjectsRemoveView.as_view(), name='student-subjects-remove'),
     path('<int:student_id>/unlink-employee/<int:link_id>/', views.StudentUnlinkEmployeeView.as_view(), name='student-unlink-employee'),
 ]

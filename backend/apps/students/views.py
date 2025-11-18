@@ -701,3 +701,155 @@ class PhotoUploadView(APIView):
             return Response({
                 'error': 'Failed to upload photo'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StudentSubjectsListView(APIView):
+    """Get all subjects for a specific student."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, student_id):
+        """Get student's subjects."""
+        try:
+            student = Student.objects.get(
+                id=student_id,
+                branch=request.active_branch
+            )
+
+            # Get all subjects for this student
+            from apps.academics.models import StudentSubject
+
+            student_subjects = StudentSubject.objects.filter(
+                student=student
+            ).select_related('subject', 'classroom')
+
+            subjects_data = []
+            for ss in student_subjects:
+                subjects_data.append({
+                    'id': ss.subject.id,
+                    'name': ss.subject.name,
+                    'code': ss.subject.code,
+                    'abbreviation': ss.subject.abbreviation,
+                    'classroom_id': ss.classroom.id,
+                    'classroom_name': ss.classroom.name,
+                    'is_compulsory': ss.is_compulsory,
+                    'assigned_date': ss.assigned_date.isoformat()
+                })
+
+            return Response({
+                'subjects': subjects_data,
+                'count': len(subjects_data)
+            })
+
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentSubjectsAddView(APIView):
+    """Add subjects to a student."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        """Add subjects to student."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can manage student subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            student = Student.objects.get(
+                id=student_id,
+                branch=request.active_branch
+            )
+
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get student's current classroom
+            if not student.current_class:
+                return Response({
+                    'error': 'Student must be assigned to a classroom before adding subjects'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get subjects
+            from apps.academics.models import Subject, StudentSubject
+
+            subjects = Subject.objects.filter(id__in=subject_ids)
+
+            added_count = 0
+            already_assigned_count = 0
+
+            # Add subjects to student
+            for subject in subjects:
+                _, created = StudentSubject.objects.get_or_create(
+                    student=student,
+                    subject=subject,
+                    classroom=student.current_class,
+                    defaults={'is_compulsory': False}
+                )
+                if created:
+                    added_count += 1
+                else:
+                    already_assigned_count += 1
+
+            logger.info(f"✅ Added {added_count} subjects to student {student.full_name} ({already_assigned_count} already existed)")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully added {added_count} subject(s). {already_assigned_count} already existed.'
+            })
+
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentSubjectsRemoveView(APIView):
+    """Remove subjects from a student."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        """Remove subjects from student."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can manage student subjects'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            student = Student.objects.get(
+                id=student_id,
+                branch=request.active_branch
+            )
+
+            subject_ids = request.data.get('subject_ids', [])
+
+            if not subject_ids:
+                return Response({
+                    'error': 'No subjects selected'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Remove subject assignments
+            from apps.academics.models import StudentSubject
+
+            deleted_count = StudentSubject.objects.filter(
+                student=student,
+                subject_id__in=subject_ids
+            ).delete()[0]
+
+            logger.info(f"✅ Removed {deleted_count} subjects from student {student.full_name}")
+
+            return Response({
+                'success': True,
+                'message': f'Successfully removed {deleted_count} subject(s)'
+            })
+
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)

@@ -185,6 +185,16 @@ class StudentCreateView(APIView):
         if serializer.is_valid():
             student = serializer.save()
 
+            # If student has a classroom, create StudentClassroom record
+            if student.current_class:
+                from apps.academics.models import StudentClassroom
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=student.current_class,
+                    academic_year=student.current_class.academic_year,
+                    defaults={'assignment_type': 'initial'}
+                )
+
             # Simple cache invalidation - clear the main list cache
             cache.delete(f'students_list_{branch.id}_')
 

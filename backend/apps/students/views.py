@@ -878,7 +878,7 @@ class StudentClassroomsListView(APIView):
             )
 
             # Get all classrooms from StudentClassroom records
-            from apps.academics.models import StudentClassroom, Classroom
+            from apps.academics.models import StudentClassroom, Class
 
             student_classrooms = StudentClassroom.objects.filter(
                 student=student
@@ -892,7 +892,8 @@ class StudentClassroomsListView(APIView):
             classrooms_data = []
             for sc in student_classrooms:
                 # Get student count for this classroom
-                student_count = Classroom.objects.get(id=sc['classroom_id']).students.count()
+                classroom = Class.objects.get(id=sc['classroom_id'])
+                student_count = Student.objects.filter(current_class=classroom).count()
 
                 classrooms_data.append({
                     'id': sc['id'],

@@ -879,28 +879,38 @@ class StudentClassroomsListView(APIView):
 
             # Get all classrooms from StudentClassroom records
             from apps.academics.models import StudentClassroom, Class
+            from datetime import datetime
 
             student_classrooms = StudentClassroom.objects.filter(
                 student=student
-            ).select_related('classroom').values(
-                'id',
-                'classroom_id',
-                'classroom__name',
-                'assigned_date'
-            )
+            ).select_related('classroom')
 
             classrooms_data = []
+            classroom_ids_seen = set()
+
+            # Add classrooms from StudentClassroom records
             for sc in student_classrooms:
-                # Get student count for this classroom
-                classroom = Class.objects.get(id=sc['classroom_id'])
-                student_count = Student.objects.filter(current_class=classroom).count()
+                classroom_ids_seen.add(sc.classroom_id)
+                student_count = Student.objects.filter(current_class=sc.classroom).count()
 
                 classrooms_data.append({
-                    'id': sc['id'],
-                    'classroom_id': sc['classroom_id'],
-                    'classroom_name': sc['classroom__name'],
+                    'id': sc.id,
+                    'classroom_id': sc.classroom_id,
+                    'classroom_name': sc.classroom.name,
                     'student_count': student_count,
-                    'assigned_date': sc['assigned_date'].isoformat()
+                    'assigned_date': sc.assigned_date.isoformat()
+                })
+
+            # If student has a current_class that's not in StudentClassroom records, add it
+            if student.current_class and student.current_class.id not in classroom_ids_seen:
+                student_count = Student.objects.filter(current_class=student.current_class).count()
+
+                classrooms_data.append({
+                    'id': 0,  # Temporary ID for current class not in records
+                    'classroom_id': student.current_class.id,
+                    'classroom_name': student.current_class.name,
+                    'student_count': student_count,
+                    'assigned_date': student.admission_date.isoformat() if student.admission_date else datetime.now().isoformat()
                 })
 
             return Response({

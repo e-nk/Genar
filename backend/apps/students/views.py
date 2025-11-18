@@ -676,8 +676,12 @@ class PhotoUploadView(APIView):
                 }
             )
 
-            # Generate public URL
-            photo_url = f"{settings.AWS_S3_CUSTOM_DOMAIN}/{upload_path}"
+            # Generate public URL (ensure https:// protocol)
+            if settings.AWS_S3_CUSTOM_DOMAIN:
+                photo_url = f"https://{settings.AWS_S3_CUSTOM_DOMAIN}/{upload_path}"
+            else:
+                # Fallback to R2 endpoint
+                photo_url = f"{settings.R2_ENDPOINT_URL}/{settings.R2_BUCKET_NAME}/{upload_path}"
 
             logger.info(f"✅ Photo uploaded: {photo_url}")
 

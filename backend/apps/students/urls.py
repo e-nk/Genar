@@ -15,5 +15,6 @@ urlpatterns = [
     path('<int:student_id>/subjects/', views.StudentSubjectsListView.as_view(), name='student-subjects-list'),
     path('<int:student_id>/subjects/add/', views.StudentSubjectsAddView.as_view(), name='student-subjects-add'),
     path('<int:student_id>/subjects/remove/', views.StudentSubjectsRemoveView.as_view(), name='student-subjects-remove'),
+    path('<int:student_id>/classrooms/', views.StudentClassroomsListView.as_view(), name='student-classrooms-list'),
     path('<int:student_id>/unlink-employee/<int:link_id>/', views.StudentUnlinkEmployeeView.as_view(), name='student-unlink-employee'),
 ]

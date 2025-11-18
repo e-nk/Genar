@@ -853,3 +853,50 @@ class StudentSubjectsRemoveView(APIView):
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentClassroomsListView(APIView):
+    """Get all classrooms a student has been assigned to."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, student_id):
+        """Get student's classroom history."""
+        try:
+            student = Student.objects.get(
+                id=student_id,
+                branch=request.active_branch
+            )
+
+            # Get all classrooms from StudentClassroom records
+            from apps.academics.models import StudentClassroom, Classroom
+
+            student_classrooms = StudentClassroom.objects.filter(
+                student=student
+            ).select_related('classroom').values(
+                'id',
+                'classroom_id',
+                'classroom__name',
+                'assigned_date'
+            )
+
+            classrooms_data = []
+            for sc in student_classrooms:
+                # Get student count for this classroom
+                student_count = Classroom.objects.get(id=sc['classroom_id']).students.count()
+
+                classrooms_data.append({
+                    'id': sc['id'],
+                    'classroom_id': sc['classroom_id'],
+                    'classroom_name': sc['classroom__name'],
+                    'student_count': student_count,
+                    'assigned_date': sc['assigned_date'].isoformat()
+                })
+
+            return Response({
+                'classrooms': classrooms_data
+            })
+
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)

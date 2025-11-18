@@ -168,37 +168,72 @@ export const api = {
   async delete<T>(endpoint: string): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
-    
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    
+
     if (token) {
       headers['Authorization'] = `Token ${token}`;
     }
-    
+
     if (tenant) {
       headers['X-Tenant'] = tenant;
     }
-    
+
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
       method: 'DELETE',
       credentials: 'include',
       headers,
     });
-    
+
     if (response.status === 401) {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
       throw new Error(error.error || error.detail || error.message || 'Request failed');
     }
-    
+
     // DELETE might return empty response
     const text = await response.text();
     return text ? JSON.parse(text) : ({} as T);
+  },
+
+  async upload<T>(endpoint: string, formData: FormData): Promise<T> {
+    const token = getAuthToken();
+    const tenant = getTenant();
+
+    const headers: Record<string, string> = {};
+
+    // DO NOT set Content-Type for FormData - browser will set it with boundary
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+
+    if (tenant) {
+      headers['X-Tenant'] = tenant;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+
+    if (response.status === 401) {
+      handleUnauthorized();
+      throw new Error('Unauthorized');
+    }
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(error.error || error.detail || error.message || 'Request failed');
+    }
+
+    return response.json();
   },
 };

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import {
   Users,
   Plus,
@@ -24,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import SearchableSelect from '@/components/SearchableSelect';
+import AddStudentModal from '@/components/school/AddStudentModal';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,6 +60,7 @@ interface Student {
   country?: string;
   religion?: string;
   unique_personal_id?: string;
+  profile_picture?: string | null;
 }
 
 interface Classroom {
@@ -117,19 +120,6 @@ export default function StudentsPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
 
-  // Add Student Form
-  const [formData, setFormData] = useState({
-    first_name: '',
-    last_name: '',
-    middle_name: '',
-    admission_number: '',
-    email: '',
-    phone: '',
-    date_of_birth: '',
-    gender: 'male',
-    mode_of_learning: 'day',
-    current_class: null as number | null,
-  });
 
   // Filter State
   const [filters, setFilters] = useState({
@@ -285,30 +275,6 @@ export default function StudentsPage() {
     }
   };
 
-  const handleAddStudent = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    try {
-      await api.post('/api/school/students', formData);
-      toast.success('Student added successfully');
-      setShowAddModal(false);
-      setFormData({
-        first_name: '',
-        last_name: '',
-        middle_name: '',
-        admission_number: '',
-        email: '',
-        phone: '',
-        date_of_birth: '',
-        gender: 'male',
-        mode_of_learning: 'day',
-        current_class: null,
-      });
-      fetchStudents();
-    } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to add student');
-    }
-  };
 
   const handleExport = async () => {
     try {
@@ -730,10 +696,20 @@ export default function StudentsPage() {
                   {/* Name */}
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-school-primary-navy text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
-                        {student.first_name[0]}
-                        {student.last_name[0]}
-                      </div>
+                      {student.profile_picture ? (
+                        <Image
+                          src={student.profile_picture}
+                          alt={`${student.first_name} ${student.last_name}`}
+                          width={36}
+                          height={36}
+                          className="w-9 h-9 rounded-full object-cover flex-shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-full bg-school-primary-navy text-white flex items-center justify-center text-sm font-semibold flex-shrink-0">
+                          {student.first_name[0]}
+                          {student.last_name[0]}
+                        </div>
+                      )}
                       <p className="text-sm font-semibold text-gray-900 truncate">
                         {student.first_name} {student.middle_name} {student.last_name}
                       </p>
@@ -841,150 +817,12 @@ export default function StudentsPage() {
       )}
 
       {/* Add Student Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowAddModal(false)}
-          ></div>
-
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl overflow-hidden flex flex-col" style={{ maxHeight: '90vh' }}>
-            <div className="px-5 py-4 flex items-center justify-between flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
-              <h2 className="text-lg font-semibold text-gray-900">Add Student</h2>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5 text-gray-800" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-6">
-              <form onSubmit={handleAddStudent} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>First Name *</Label>
-                    <Input
-                      required
-                      value={formData.first_name}
-                      onChange={(e) => setFormData({ ...formData, first_name: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label>Last Name *</Label>
-                    <Input
-                      required
-                      value={formData.last_name}
-                      onChange={(e) => setFormData({ ...formData, last_name: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <Label>Middle Name</Label>
-                  <Input
-                    value={formData.middle_name}
-                    onChange={(e) => setFormData({ ...formData, middle_name: e.target.value })}
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Admission Number *</Label>
-                    <Input
-                      required
-                      value={formData.admission_number}
-                      onChange={(e) => setFormData({ ...formData, admission_number: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label>Date of Birth</Label>
-                    <Input
-                      type="date"
-                      value={formData.date_of_birth}
-                      onChange={(e) => setFormData({ ...formData, date_of_birth: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Email</Label>
-                    <Input
-                      type="email"
-                      value={formData.email}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    />
-                  </div>
-                  <div>
-                    <Label>Phone</Label>
-                    <Input
-                      value={formData.phone}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label>Gender *</Label>
-                    <select
-                      required
-                      value={formData.gender}
-                      onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                    >
-                      <option value="male">Male</option>
-                      <option value="female">Female</option>
-                      <option value="other">Other</option>
-                    </select>
-                  </div>
-                  <div>
-                    <Label>Mode of Learning *</Label>
-                    <select
-                      required
-                      value={formData.mode_of_learning}
-                      onChange={(e) => setFormData({ ...formData, mode_of_learning: e.target.value })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
-                    >
-                      <option value="day">Day</option>
-                      <option value="boarding">Boarding</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <Label>Classroom</Label>
-                  <SearchableSelect
-                    options={classrooms.map(c => ({ value: c.id.toString(), label: c.name }))}
-                    value={formData.current_class?.toString() || ''}
-                    onChange={(value) => setFormData({ ...formData, current_class: value ? parseInt(value.toString()) : null })}
-                    placeholder="Select classroom..."
-                  />
-                </div>
-
-                <div className="flex items-center gap-3 pt-4">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowAddModal(false)}
-                    className="flex-1"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    className="flex-1 bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
-                  >
-                    Add Student
-                  </Button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      )}
+      <AddStudentModal
+        isOpen={showAddModal}
+        onClose={() => setShowAddModal(false)}
+        classrooms={classrooms}
+        onSuccess={() => fetchStudents(true)}
+      />
 
       {/* Filter Modal */}
       {showFilterModal && (

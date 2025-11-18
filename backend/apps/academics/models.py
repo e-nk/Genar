@@ -526,6 +526,32 @@ class Subject(models.Model):
         super().save(*args, **kwargs)
 
 
+class GradeTag(models.Model):
+    """
+    Tags for organizing grades (e.g., "High Performers", "Pass Grades", etc.).
+    """
+    curriculum = models.ForeignKey(
+        Curriculum,
+        on_delete=models.CASCADE,
+        related_name='grade_tags',
+        null=True,
+        blank=True
+    )
+    name = models.CharField(max_length=50, help_text='Tag name')
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'grade_tags'
+        unique_together = ['curriculum', 'name']
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
 class Grade(models.Model):
     """
     Grading scale (e.g., A = 12 points, B+ = 10 points).
@@ -538,7 +564,16 @@ class Grade(models.Model):
         null=True,
     		blank=True
     )
-    
+
+    tag = models.ForeignKey(
+        GradeTag,
+        on_delete=models.SET_NULL,
+        related_name='grades',
+        null=True,
+        blank=True,
+        help_text='Tag for organizing grades (default: untagged)'
+    )
+
     # Grade Info
     name = models.CharField(max_length=10, help_text='Grade name (e.g., A, B+, C)')
     abbreviation = models.CharField(

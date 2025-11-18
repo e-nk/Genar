@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from .models import (
-    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
+    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, AssessmentType, Term, SubjectGrading, Stream
 )
 
@@ -114,7 +114,7 @@ class CurriculumLevelSerializer(serializers.ModelSerializer):
 
 class SubjectSerializer(serializers.ModelSerializer):
     """Serializer for subjects."""
-    
+
     class Meta:
         model = Subject
         fields = [
@@ -124,16 +124,34 @@ class SubjectSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at']
 
 
-class GradeSerializer(serializers.ModelSerializer):
-    """Serializer for grades."""
-    
+class GradeTagSerializer(serializers.ModelSerializer):
+    """Serializer for grade tags."""
+    grade_count = serializers.SerializerMethodField()
+
     class Meta:
-        model = Grade
+        model = GradeTag
         fields = [
-            'id', 'curriculum', 'name', 'abbreviation', 'points',
+            'id', 'curriculum', 'name', 'grade_count',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def get_grade_count(self, obj):
+        """Return count of grades with this tag."""
+        return obj.grades.count()
+
+
+class GradeSerializer(serializers.ModelSerializer):
+    """Serializer for grades."""
+    tag_name = serializers.CharField(source='tag.name', read_only=True, allow_null=True)
+
+    class Meta:
+        model = Grade
+        fields = [
+            'id', 'curriculum', 'tag', 'tag_name', 'name', 'abbreviation', 'points',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'tag_name', 'created_at', 'updated_at']
 
 
 class GradingPresetSubjectSerializer(serializers.ModelSerializer):
@@ -223,16 +241,17 @@ class CurriculumDetailSerializer(serializers.ModelSerializer):
     levels = CurriculumLevelSerializer(many=True, read_only=True)
     subjects = SubjectSerializer(many=True, read_only=True)
     grades = GradeSerializer(many=True, read_only=True)
+    grade_tags = GradeTagSerializer(many=True, read_only=True)
     grading_presets = GradingPresetSerializer(many=True, read_only=True)
     assessment_types = AssessmentTypeSerializer(many=True, read_only=True)
-    
+
     class Meta:
         model = Curriculum
         fields = [
             'id', 'branch', 'branch_name', 'name', 'code',
             'session_name', 'level_name', 'level_starts_from',
             'level_ends_at', 'is_active', 'levels', 'subjects',
-            'grades', 'grading_presets', 'assessment_types',
+            'grades', 'grade_tags', 'grading_presets', 'assessment_types',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']

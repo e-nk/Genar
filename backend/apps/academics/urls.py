@@ -35,7 +35,12 @@ urlpatterns = [
     path('curricula/<int:curriculum_id>/grades/', views.GradeListView.as_view(), name='grade-list'),
     path('curricula/<int:curriculum_id>/grades/create/', views.GradeCreateView.as_view(), name='grade-create'),
     path('curricula/<int:curriculum_id>/grades/<int:grade_id>/', views.GradeDetailView.as_view(), name='grade-detail'),
-    
+
+    # ===== GRADE TAGS =====
+    path('curricula/<int:curriculum_id>/grade-tags/', views.GradeTagListView.as_view(), name='grade-tag-list'),
+    path('curricula/<int:curriculum_id>/grade-tags/create/', views.GradeTagCreateView.as_view(), name='grade-tag-create'),
+    path('curricula/<int:curriculum_id>/grade-tags/<int:tag_id>/', views.GradeTagDetailView.as_view(), name='grade-tag-detail'),
+
     # ===== GRADING PRESETS =====
     path('curricula/<int:curriculum_id>/grading-presets/', views.GradingPresetListView.as_view(), name='grading-preset-list'),
     path('curricula/<int:curriculum_id>/grading-presets/create/', views.GradingPresetCreateView.as_view(), name='grading-preset-create'),

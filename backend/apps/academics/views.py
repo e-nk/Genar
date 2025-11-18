@@ -7,14 +7,14 @@ from django.db.models import Q
 from django.core.cache import cache
 
 from .models import (
-    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade,
+    AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, AssessmentType,
     SubjectGrading, Term, Stream
 )
 from apps.students.models import Student
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
-    CurriculumLevelSerializer, SubjectSerializer, GradeSerializer,
+    CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer
 )
@@ -583,7 +583,141 @@ class GradeDetailView(APIView):
             return Response({
                 'error': 'Grade not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
+
+# ===== GRADE TAGS =====
+
+class GradeTagListView(APIView):
+    """List all grade tags for a curriculum."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, curriculum_id):
+        """Get all grade tags for curriculum."""
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+
+            tags = GradeTag.objects.filter(
+                curriculum=curriculum
+            ).order_by('name')
+
+            serializer = GradeTagSerializer(tags, many=True)
+            return Response({
+                'tags': serializer.data
+            })
+
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradeTagCreateView(APIView):
+    """Create grade tag for curriculum."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, curriculum_id):
+        """Create new grade tag."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create grade tags'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            curriculum = Curriculum.objects.get(
+                id=curriculum_id,
+                branch=request.active_branch
+            )
+
+            data = request.data.copy()
+            data['curriculum'] = curriculum.id
+
+            serializer = GradeTagSerializer(data=data)
+
+            if serializer.is_valid():
+                tag = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grade tag created successfully',
+                    'tag': GradeTagSerializer(tag).data
+                }, status=status.HTTP_201_CREATED)
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except Curriculum.DoesNotExist:
+            return Response({
+                'error': 'Curriculum not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradeTagDetailView(APIView):
+    """Update or delete a grade tag."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, curriculum_id, tag_id):
+        """Update grade tag."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update grade tags'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            tag = GradeTag.objects.get(
+                id=tag_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+
+            serializer = GradeTagSerializer(
+                tag,
+                data=request.data,
+                partial=True
+            )
+
+            if serializer.is_valid():
+                tag = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grade tag updated successfully',
+                    'tag': GradeTagSerializer(tag).data
+                })
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except GradeTag.DoesNotExist:
+            return Response({
+                'error': 'Grade tag not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, curriculum_id, tag_id):
+        """Delete grade tag."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete grade tags'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            tag = GradeTag.objects.get(
+                id=tag_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+
+            tag.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Grade tag deleted successfully'
+            })
+
+        except GradeTag.DoesNotExist:
+            return Response({
+                'error': 'Grade tag not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 # ===== GRADING PRESETS =====
 
 class GradingPresetListView(APIView):

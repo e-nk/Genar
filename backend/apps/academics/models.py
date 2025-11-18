@@ -575,9 +575,9 @@ class Grade(models.Model):
     )
 
     # Grade Info
-    name = models.CharField(max_length=10, help_text='Grade name (e.g., A, B+, C)')
+    name = models.CharField(max_length=20, help_text='Grade name (e.g., A, B+, C)')
     abbreviation = models.CharField(
-        max_length=10,
+        max_length=20,
         blank=True,
         default=''
     )

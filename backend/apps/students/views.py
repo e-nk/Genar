@@ -2,12 +2,18 @@ from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.parsers import MultiPartParser, FormParser
 from django.db.models import Q
 from django.core.cache import cache
+from django.conf import settings
 import logging
+import uuid
+import boto3
+from botocore.exceptions import ClientError
 
 from .models import Student
 from .serializers import StudentSerializer, StudentDetailSerializer
+from .utils import generate_admission_number, get_upload_path
 
 logger = logging.getLogger(__name__)
 
@@ -150,38 +156,44 @@ class StudentListView(APIView):
 class StudentCreateView(APIView):
     """Create new student."""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request):
-        """Create new student."""
+        """Create new student with auto-generated admission number."""
         if not request.user.is_staff:
             return Response({
                 'error': 'Only school admins can add students'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         branch = getattr(request, 'active_branch', None)
-        
+
         if not branch:
             return Response({
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         data = request.data.copy()
         data['branch'] = branch.id
-        
+
+        # Auto-generate admission number if not provided
+        # This uses database-level locking to prevent conflicts
+        if not data.get('admission_number'):
+            data['admission_number'] = generate_admission_number(branch)
+            logger.info(f"✅ Auto-generated admission number: {data['admission_number']}")
+
         serializer = StudentSerializer(data=data)
-        
+
         if serializer.is_valid():
             student = serializer.save()
-            
+
             # Simple cache invalidation - clear the main list cache
             cache.delete(f'students_list_{branch.id}_')
-            
+
             return Response({
                 'success': True,
                 'message': 'Student added successfully',
                 'student': StudentSerializer(student).data
             }, status=status.HTTP_201_CREATED)
-        
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
@@ -586,4 +598,103 @@ class StudentBatchUpdateView(APIView):
             logger.error(f"Error batch updating students: {e}")
             return Response({
                 'error': 'Failed to update students'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class PhotoUploadView(APIView):
+    """
+    Upload photo to Cloudflare R2 with branch-specific structure.
+    Can be used for students, parents, or employees.
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def post(self, request):
+        """Upload photo to R2 storage."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        photo = request.FILES.get('photo')
+        entity_type = request.data.get('entity_type', 'students')  # students, parents, or employees
+
+        if not photo:
+            return Response({
+                'error': 'No photo provided'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate file type
+        allowed_extensions = ['.jpg', '.jpeg', '.png', '.webp']
+        file_ext = photo.name.lower()[photo.name.rfind('.'):]
+        if file_ext not in allowed_extensions:
+            return Response({
+                'error': f'Invalid file type. Allowed: {", ".join(allowed_extensions)}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate file size (max 5MB)
+        if photo.size > 5 * 1024 * 1024:
+            return Response({
+                'error': 'File too large. Maximum size is 5MB'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get school subdomain from request
+            from apps.tenants.models import Tenant
+            tenant = getattr(request, 'tenant', None)
+            school_subdomain = tenant.schema_name if tenant else 'default'
+
+            # Generate upload path
+            upload_path = get_upload_path(
+                school_subdomain,
+                branch.id,
+                entity_type,
+                photo.name
+            )
+
+            # Upload to R2
+            s3_client = boto3.client(
+                's3',
+                endpoint_url=settings.R2_ENDPOINT_URL,
+                aws_access_key_id=settings.R2_ACCESS_KEY_ID,
+                aws_secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+                region_name='auto'
+            )
+
+            # Upload file
+            s3_client.upload_fileobj(
+                photo,
+                settings.R2_BUCKET_NAME,
+                upload_path,
+                ExtraArgs={
+                    'ContentType': photo.content_type,
+                }
+            )
+
+            # Generate public URL
+            photo_url = f"{settings.AWS_S3_CUSTOM_DOMAIN}/{upload_path}"
+
+            logger.info(f"✅ Photo uploaded: {photo_url}")
+
+            return Response({
+                'success': True,
+                'photo_url': photo_url,
+                'message': 'Photo uploaded successfully'
+            })
+
+        except ClientError as e:
+            logger.error(f"R2 upload error: {e}")
+            return Response({
+                'error': 'Failed to upload photo to storage'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+        except Exception as e:
+            logger.error(f"Photo upload error: {e}")
+            return Response({
+                'error': 'Failed to upload photo'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

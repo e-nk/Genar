@@ -7,6 +7,7 @@ app_name = 'students'
 urlpatterns = [
     path('', views.StudentListView.as_view(), name='student-list'),
     path('create/', views.StudentCreateView.as_view(), name='student-create'),
+    path('upload-photo/', views.PhotoUploadView.as_view(), name='upload-photo'),
     path('cross-branch-assign/', views.StudentCrossBranchAssignView.as_view(), name='student-cross-branch-assign'),
     path('allocate-classroom/', views.StudentAllocateClassroomView.as_view(), name='student-allocate-classroom'),
     path('batch-update/', views.StudentBatchUpdateView.as_view(), name='student-batch-update'),

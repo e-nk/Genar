@@ -66,6 +66,8 @@ class ParentDetailSerializer(ParentSerializer):
             'id': rel.id,
             'student_id': rel.student.id,
             'student_name': rel.student.full_name,
+            'student_photo': rel.student.profile_picture,
+            'student_gender': rel.student.gender,
             'admission_number': rel.student.admission_number,
             'classroom_name': rel.student.current_class.name if rel.student.current_class else None,
             'relationship': rel.relationship,

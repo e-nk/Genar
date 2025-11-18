@@ -178,8 +178,16 @@ class EmployeeStudent(models.Model):
     )
     is_primary_contact = models.BooleanField(default=False)
     can_pickup = models.BooleanField(default=True)
+    is_emergency_contact = models.BooleanField(
+        default=False,
+        help_text='Is this an emergency contact?'
+    )
+    is_notifiable = models.BooleanField(
+        default=True,
+        help_text='Should this employee receive notifications?'
+    )
     notes = models.TextField(blank=True)
-    
+
     linked_at = models.DateTimeField(auto_now_add=True)
     linked_by = models.ForeignKey(
         User,

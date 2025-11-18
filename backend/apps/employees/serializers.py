@@ -208,17 +208,22 @@ class EmployeeStudentSerializer(serializers.ModelSerializer):
     student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
     student_class = serializers.SerializerMethodField()
     student_photo = serializers.SerializerMethodField()
-    
+    student_gender = serializers.CharField(source='student.gender', read_only=True)
+    account_balance = serializers.DecimalField(source='student.account_balance', max_digits=10, decimal_places=2, read_only=True)
+    status = serializers.CharField(source='student.status', read_only=True)
+
     class Meta:
         model = EmployeeStudent
         fields = [
-            'id', 'employee', 'student', 'student_name', 
+            'id', 'employee', 'student', 'student_name',
             'student_admission_number', 'student_class', 'student_photo',
-            'relationship', 'is_primary_contact', 'can_pickup', 
+            'student_gender', 'account_balance', 'status',
+            'relationship', 'is_primary_contact', 'can_pickup',
+            'is_emergency_contact', 'is_notifiable',
             'notes', 'linked_at'
         ]
         read_only_fields = ['id', 'linked_at']
-    
+
     def get_student_class(self, obj):
         if obj.student.current_class:
             return {
@@ -227,11 +232,13 @@ class EmployeeStudentSerializer(serializers.ModelSerializer):
                 'code': obj.student.current_class.code
             }
         return None
-    
+
     def get_student_photo(self, obj):
-        # Check if student model has photo field
-        if hasattr(obj.student, 'photo') and obj.student.photo:
-            return obj.student.photo.url
+        # Check if student model has photo/profile_picture field
+        if hasattr(obj.student, 'profile_picture') and obj.student.profile_picture:
+            return obj.student.profile_picture
+        elif hasattr(obj.student, 'photo') and obj.student.photo:
+            return obj.student.photo
         # Return None if no photo field or no photo
         return None
 
@@ -245,4 +252,6 @@ class LinkStudentToEmployeeSerializer(serializers.Serializer):
     )
     is_primary_contact = serializers.BooleanField(default=False)
     can_pickup = serializers.BooleanField(default=True)
+    is_emergency_contact = serializers.BooleanField(default=False)
+    is_notifiable = serializers.BooleanField(default=True)
     notes = serializers.CharField(required=False, allow_blank=True)

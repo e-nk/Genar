@@ -775,6 +775,8 @@ class LinkStudentToEmployeeView(APIView):
                 relationship=serializer.validated_data['relationship'],
                 is_primary_contact=serializer.validated_data.get('is_primary_contact', False),
                 can_pickup=serializer.validated_data.get('can_pickup', True),
+                is_emergency_contact=serializer.validated_data.get('is_emergency_contact', False),
+                is_notifiable=serializer.validated_data.get('is_notifiable', True),
                 notes=serializer.validated_data.get('notes', ''),
                 linked_by=request.user
             )
@@ -855,9 +857,13 @@ class UpdateEmployeeStudentLinkView(APIView):
                 link.is_primary_contact = request.data['is_primary_contact']
             if 'can_pickup' in request.data:
                 link.can_pickup = request.data['can_pickup']
+            if 'is_emergency_contact' in request.data:
+                link.is_emergency_contact = request.data['is_emergency_contact']
+            if 'is_notifiable' in request.data:
+                link.is_notifiable = request.data['is_notifiable']
             if 'notes' in request.data:
                 link.notes = request.data['notes']
-            
+
             link.save()
             
             return Response({

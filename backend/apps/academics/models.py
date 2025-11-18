@@ -392,12 +392,12 @@ class Curriculum(models.Model):
         help_text='What to call each level (Grade, Standard, Form, etc.)'
     )
     level_starts_from = models.IntegerField(
-        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        validators=[MinValueValidator(1), MaxValueValidator(15)],
         default=1,
         help_text='Starting level number (e.g., 1 for Grade 1)'
     )
     level_ends_at = models.IntegerField(
-        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        validators=[MinValueValidator(1), MaxValueValidator(15)],
         default=8,
         help_text='Ending level number (e.g., 8 for Grade 8)'
     )

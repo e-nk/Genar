@@ -65,6 +65,7 @@ urlpatterns = [
 		# Subject Grading (add at the end)
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/', views.SubjectGradingListView.as_view(), name='subject-grading-list'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/create/', views.SubjectGradingCreateView.as_view(), name='subject-grading-create'),
+		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/copy/', views.SubjectGradingCopyView.as_view(), name='subject-grading-copy'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/<int:grading_id>/', views.SubjectGradingDetailView.as_view(), name='subject-grading-detail'),
 
 

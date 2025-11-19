@@ -1581,7 +1581,76 @@ class SubjectGradingDetailView(APIView):
             preset.status = 'incomplete'
         
         preset.save()
-        
+
+
+class SubjectGradingCopyView(APIView):
+    """Copy grading ranges from one subject to another."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, curriculum_id, preset_id, subject_id):
+        """Copy grading ranges to target subject."""
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+
+        target_subject_id = request.data.get('target_subject_id')
+        if not target_subject_id:
+            return Response({'error': 'target_subject_id is required'}, status=400)
+
+        try:
+            # Verify source subject exists in this preset
+            source_preset_subject = GradingPresetSubject.objects.get(
+                grading_preset_id=preset_id,
+                subject_id=subject_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            # Verify target subject exists in this preset
+            target_preset_subject = GradingPresetSubject.objects.get(
+                grading_preset_id=preset_id,
+                subject_id=target_subject_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            # Get all grading ranges from source subject
+            source_gradings = SubjectGrading.objects.filter(
+                grading_preset_id=preset_id,
+                subject_id=subject_id
+            )
+
+            if not source_gradings.exists():
+                return Response({'error': 'No grading ranges to copy'}, status=400)
+
+            # Delete existing grading ranges for target subject
+            SubjectGrading.objects.filter(
+                grading_preset_id=preset_id,
+                subject_id=target_subject_id
+            ).delete()
+
+            # Copy grading ranges to target subject
+            copied_count = 0
+            for source_grading in source_gradings:
+                SubjectGrading.objects.create(
+                    grading_preset_id=preset_id,
+                    subject_id=target_subject_id,
+                    min_score=source_grading.min_score,
+                    max_score=source_grading.max_score,
+                    grade=source_grading.grade,
+                    remarks=source_grading.remarks
+                )
+                copied_count += 1
+
+            return Response({
+                'success': True,
+                'message': f'Copied {copied_count} grading ranges successfully',
+                'copied_count': copied_count
+            })
+
+        except GradingPresetSubject.DoesNotExist:
+            return Response({'error': 'Subject not found in preset'}, status=404)
+
+
 # ===== CLASSROOMS =====
 
 class ClassroomListView(APIView):

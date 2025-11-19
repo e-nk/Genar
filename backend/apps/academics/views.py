@@ -9,14 +9,15 @@ from django.core.cache import cache
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, SubjectGrading, Term, Stream
+    AssessmentType, SubjectGrading, Term, Stream, Assessment
 )
 from apps.students.models import Student
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
-    AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer
+    AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer,
+    AssessmentSerializer
 )
 
 import logging
@@ -2946,3 +2947,162 @@ class ClassroomBatchRemoveSubjectsView(APIView):
             return Response({
                 'error': 'Failed to remove subjects from classrooms'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+# ===== ASSESSMENT VIEWS =====
+
+class AssessmentListView(APIView):
+    """List all assessments for current branch with optional filters."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get all assessments filtered by active branch and optional filters."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get all assessments for the branch's curricula
+        assessments = Assessment.objects.filter(
+            grading_preset__curriculum__branch=branch
+        ).select_related(
+            'academic_year', 'term', 'curriculum_level',
+            'assessment_type', 'grading_preset'
+        )
+
+        # Apply filters
+        assessment_type_id = request.query_params.get('assessment_type')
+        status_filter = request.query_params.get('status')
+
+        if assessment_type_id and assessment_type_id != 'all':
+            assessments = assessments.filter(assessment_type_id=assessment_type_id)
+
+        if status_filter and status_filter != 'all':
+            if status_filter == 'open':
+                assessments = assessments.filter(is_closed=False)
+            elif status_filter == 'closed':
+                assessments = assessments.filter(is_closed=True)
+
+        serializer = AssessmentSerializer(assessments, many=True)
+        return Response(serializer.data)
+
+
+class AssessmentCreateView(APIView):
+    """Create a new assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Create a new assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Verify grading preset belongs to branch
+        grading_preset_id = request.data.get('grading_preset')
+        if grading_preset_id:
+            try:
+                grading_preset = GradingPreset.objects.get(
+                    id=grading_preset_id,
+                    curriculum__branch=branch
+                )
+            except GradingPreset.DoesNotExist:
+                return Response({
+                    'error': 'Grading preset not found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+        serializer = AssessmentSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AssessmentDetailView(APIView):
+    """Retrieve, update, or delete an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get a single assessment."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.select_related(
+                'academic_year', 'term', 'curriculum_level',
+                'assessment_type', 'grading_preset'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+            serializer = AssessmentSerializer(assessment)
+            return Response(serializer.data)
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, assessment_id):
+        """Update an assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+            serializer = AssessmentSerializer(assessment, data=request.data, partial=True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, assessment_id):
+        """Delete an assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+            assessment.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)

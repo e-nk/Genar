@@ -91,5 +91,10 @@ urlpatterns = [
 
 		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
     path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),
+
+	# ===== ASSESSMENTS =====
+	path('assessments/', views.AssessmentListView.as_view(), name='assessment-list'),
+	path('assessments/create/', views.AssessmentCreateView.as_view(), name='assessment-create'),
+	path('assessments/<int:assessment_id>/', views.AssessmentDetailView.as_view(), name='assessment-detail'),
 ]
 

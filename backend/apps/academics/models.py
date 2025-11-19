@@ -944,3 +944,103 @@ class StudentSubject(models.Model):
 
     def __str__(self):
         return f"{self.student.full_name} - {self.subject.name} ({self.classroom.name})"
+
+
+class Assessment(models.Model):
+    """
+    Main Assessment model for tracking student assessments/exams.
+    """
+    GRADING_OPTION_CHOICES = [
+        ('mean_scores', 'Use Mean Scores'),
+        ('mean_points', 'Use Mean Points'),
+    ]
+
+    CATEGORY_CHOICES = [
+        ('submission', 'Submission'),
+        ('combined', 'Combined'),
+    ]
+
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('complete', 'Complete'),
+    ]
+
+    # Basic Info
+    academic_year = models.ForeignKey(
+        AcademicYear,
+        on_delete=models.CASCADE,
+        related_name='assessments'
+    )
+    term = models.ForeignKey(
+        Term,
+        on_delete=models.CASCADE,
+        related_name='assessments'
+    )
+    curriculum_level = models.ForeignKey(
+        CurriculumLevel,
+        on_delete=models.CASCADE,
+        related_name='assessments'
+    )
+    assessment_type = models.ForeignKey(
+        AssessmentType,
+        on_delete=models.CASCADE,
+        related_name='assessments'
+    )
+    grading_preset = models.ForeignKey(
+        GradingPreset,
+        on_delete=models.CASCADE,
+        related_name='assessments'
+    )
+
+    # Grading Configuration
+    grading_option = models.CharField(
+        max_length=20,
+        choices=GRADING_OPTION_CHOICES,
+        default='mean_scores'
+    )
+    decimal_points = models.IntegerField(
+        default=2,
+        validators=[MinValueValidator(0), MaxValueValidator(4)],
+        help_text='Number of decimal points (0-4)'
+    )
+
+    # Assessment Period
+    start_date = models.DateField()
+    end_date = models.DateField()
+
+    # Options
+    show_ranking = models.BooleanField(default=False)
+    is_combined = models.BooleanField(
+        default=False,
+        help_text='Is this a combined assessment?'
+    )
+
+    # Status
+    category = models.CharField(
+        max_length=20,
+        choices=CATEGORY_CHOICES,
+        default='submission'
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    is_closed = models.BooleanField(default=False)
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'assessments'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.assessment_type.name} - {self.term.name} {self.academic_year.name}"
+
+    @property
+    def mean_grade(self):
+        """Calculate mean grade for the assessment."""
+        # TODO: Implement mean grade calculation
+        return "N/A"

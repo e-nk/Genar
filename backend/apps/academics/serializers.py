@@ -2,7 +2,7 @@ from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, Term, SubjectGrading, Stream
+    AssessmentType, Assessment, Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -338,7 +338,7 @@ class SubjectGradingSerializer(serializers.ModelSerializer):
 
 class AssessmentTypeSerializer(serializers.ModelSerializer):
     """Serializer for assessment types."""
-    
+
     class Meta:
         model = AssessmentType
         fields = [
@@ -346,6 +346,27 @@ class AssessmentTypeSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class AssessmentSerializer(serializers.ModelSerializer):
+    """Serializer for assessments."""
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+    term_name = serializers.CharField(source='term.name', read_only=True)
+    level_name = serializers.CharField(source='curriculum_level.abbreviation', read_only=True)
+    assessment_type_name = serializers.CharField(source='assessment_type.name', read_only=True)
+    grading_preset_name = serializers.CharField(source='grading_preset.name', read_only=True)
+    mean_grade = serializers.ReadOnlyField()
+
+    class Meta:
+        model = Assessment
+        fields = [
+            'id', 'academic_year', 'academic_year_name', 'term', 'term_name',
+            'curriculum_level', 'level_name', 'assessment_type', 'assessment_type_name',
+            'grading_preset', 'grading_preset_name', 'grading_option', 'decimal_points',
+            'start_date', 'end_date', 'show_ranking', 'is_combined', 'category',
+            'status', 'is_closed', 'mean_grade', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'mean_grade', 'created_at', 'updated_at']
 
 
 class CurriculumSerializer(serializers.ModelSerializer):

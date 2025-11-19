@@ -2528,6 +2528,13 @@ class ClassroomAllocateStudentsView(APIView):
             if set_as_current:
                 students.update(current_class=classroom)
 
+                # Clear student subjects when assigned to new current classroom
+                # Subjects will be reassigned later
+                from .models import StudentSubject
+                for student in students:
+                    StudentSubject.objects.filter(student=student).delete()
+                    logger.info(f"🧹 Cleared subjects for {student.full_name} - will be reassigned in new classroom")
+
                 if already_assigned:
                     message = f'Moved {count - len(already_assigned)} student(s) to {classroom.name}. Already assigned: {", ".join(already_assigned)}'
                 else:

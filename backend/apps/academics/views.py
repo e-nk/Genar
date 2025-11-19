@@ -2528,12 +2528,21 @@ class ClassroomAllocateStudentsView(APIView):
             if set_as_current:
                 students.update(current_class=classroom)
 
-                # Clear student subjects when assigned to new current classroom
-                # Subjects will be reassigned later
+                # Clear student subjects ONLY when moving to a different academic level
+                # If staying in same level (e.g., Form 2 A to Form 2 B), keep subjects
                 from .models import StudentSubject
                 for student in students:
-                    StudentSubject.objects.filter(student=student).delete()
-                    logger.info(f"🧹 Cleared subjects for {student.full_name} - will be reassigned in new classroom")
+                    old_level = student.current_class.curriculum_level if student.current_class else None
+                    new_level = classroom.curriculum_level
+
+                    if old_level and old_level != new_level:
+                        # Moving to different academic level - clear subjects
+                        StudentSubject.objects.filter(student=student).delete()
+                        logger.info(f"🧹 Cleared subjects for {student.full_name} - moved from {old_level.name} to {new_level.name}")
+                    else:
+                        # Same level - keep subjects
+                        # TODO: Send notification to admin asking if they want to change student's subjects
+                        logger.info(f"ℹ️  Kept subjects for {student.full_name} - staying in {new_level.name}")
 
                 if already_assigned:
                     message = f'Moved {count - len(already_assigned)} student(s) to {classroom.name}. Already assigned: {", ".join(already_assigned)}'
@@ -3661,3 +3670,155 @@ class AssessmentClassroomsView(APIView):
             return Response({
                 'error': 'Assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentClassroomStatsView(APIView):
+    """Get classroom statistics for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get statistics for each classroom enrolled in the assessment."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'curriculum_level',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all enrolled students grouped by classroom
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('classroom', 'student')
+
+            # Group by classroom and calculate statistics
+            from django.db.models import Avg, Count
+            classroom_stats = {}
+
+            for enrollment in enrolled_students:
+                if not enrollment.classroom:
+                    continue
+
+                classroom_id = enrollment.classroom.id
+
+                if classroom_id not in classroom_stats:
+                    classroom_stats[classroom_id] = {
+                        'id': classroom_id,
+                        'name': enrollment.classroom.name,
+                        'full_name': f"{enrollment.classroom.academic_year.name} {enrollment.classroom.curriculum_level.name} {enrollment.classroom.name}",
+                        'students': [],
+                        'mean_scores': [],
+                        'total_enrolled': 0,
+                        'completed': 0,
+                        'pending': 0,
+                    }
+
+                classroom_stats[classroom_id]['students'].append(enrollment)
+                classroom_stats[classroom_id]['total_enrolled'] += 1
+
+                if enrollment.status == 'complete':
+                    classroom_stats[classroom_id]['completed'] += 1
+                    if enrollment.mean_score:
+                        classroom_stats[classroom_id]['mean_scores'].append(float(enrollment.mean_score))
+                else:
+                    classroom_stats[classroom_id]['pending'] += 1
+
+            # Calculate final statistics for each classroom
+            classrooms_data = []
+            overall_mean_scores = []
+            overall_total = 0
+            overall_completed = 0
+            overall_pending = 0
+
+            for classroom_id, stats in classroom_stats.items():
+                mean_scores = stats['mean_scores']
+
+                # Calculate classroom mean
+                classroom_mean_score = sum(mean_scores) / len(mean_scores) if mean_scores else 0
+
+                # Determine mean grade (placeholder - should use grading preset)
+                classroom_mean_grade = self._get_grade_from_score(classroom_mean_score)
+
+                # Calculate status
+                if stats['completed'] == stats['total_enrolled']:
+                    classroom_status = 'complete'
+                elif stats['completed'] > 0:
+                    classroom_status = 'partial'
+                else:
+                    classroom_status = 'pending'
+
+                classrooms_data.append({
+                    'id': stats['id'],
+                    'name': stats['name'],
+                    'full_name': stats['full_name'],
+                    'mean_grade': classroom_mean_grade,
+                    'mean_score': round(classroom_mean_score, 2),
+                    'average_total': round(classroom_mean_score, 2),  # Same as mean score for now
+                    'status': classroom_status,
+                    'total_enrolled': stats['total_enrolled'],
+                    'completed': stats['completed'],
+                    'pending': stats['pending'],
+                })
+
+                # Add to overall statistics
+                if mean_scores:
+                    overall_mean_scores.extend(mean_scores)
+                overall_total += stats['total_enrolled']
+                overall_completed += stats['completed']
+                overall_pending += stats['pending']
+
+            # Calculate overall statistics
+            overall_mean_score = sum(overall_mean_scores) / len(overall_mean_scores) if overall_mean_scores else 0
+            overall_mean_grade = self._get_grade_from_score(overall_mean_score)
+
+            if overall_completed == overall_total:
+                overall_status = 'complete'
+            elif overall_completed > 0:
+                overall_status = 'partial'
+            else:
+                overall_status = 'pending'
+
+            overall_stats = {
+                'mean_grade': overall_mean_grade,
+                'mean_score': round(overall_mean_score, 2),
+                'average_total': round(overall_mean_score, 2),
+                'status': overall_status,
+                'total_enrolled': overall_total,
+                'completed': overall_completed,
+                'pending': overall_pending,
+            }
+
+            return Response({
+                'classrooms': classrooms_data,
+                'overall': overall_stats
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def _get_grade_from_score(self, score):
+        """Get grade from score - placeholder logic."""
+        # TODO: Use actual grading preset configuration
+        if score >= 80:
+            return 'A'
+        elif score >= 70:
+            return 'B'
+        elif score >= 60:
+            return 'C'
+        elif score >= 50:
+            return 'D'
+        elif score > 0:
+            return 'E'
+        return '-'

@@ -2986,7 +2986,26 @@ class AssessmentListView(APIView):
                 assessments = assessments.filter(is_closed=True)
 
         serializer = AssessmentSerializer(assessments, many=True)
-        return Response(serializer.data)
+        # Pagination
+        page = int(request.query_params.get('page', 1))
+        page_size = int(request.query_params.get('page_size', 20))
+
+        # Calculate total count
+        total_count = assessments.count()
+
+        # Apply pagination
+        start = (page - 1) * page_size
+        end = start + page_size
+        assessments = assessments[start:end]
+
+        serializer = AssessmentSerializer(assessments, many=True)
+        return Response({
+            'assessments': serializer.data,
+            'total': total_count,
+            'page': page,
+            'page_size': page_size,
+            'has_more': end < total_count
+        })
 
 
 class AssessmentCreateView(APIView):
@@ -3114,7 +3133,7 @@ class AssessmentPaperListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
-        """Get all papers for an assessment."""
+        """Get all papers for an assessment with subject grading status."""
         branch = getattr(request, 'active_branch', None)
 
         if not branch:
@@ -3136,9 +3155,25 @@ class AssessmentPaperListView(APIView):
                 assessment=assessment
             ).select_related('subject').order_by('subject', 'paper_number')
 
-            serializer = AssessmentPaperSerializer(papers, many=True)
+            # Get subject grading statuses for this grading preset
+            subject_grading_map = {}
+            subject_gradings = SubjectGrading.objects.filter(
+                grading_preset=assessment.grading_preset
+            ).values('subject_id', 'is_complete')
+            
+            for sg in subject_gradings:
+                subject_grading_map[sg['subject_id']] = sg['is_complete']
+
+            # Build response with subject grading status
+            papers_data = []
+            for paper in papers:
+                paper_data = AssessmentPaperSerializer(paper).data
+                # Add subject grading status
+                paper_data['subject_is_complete'] = subject_grading_map.get(paper.subject_id, False)
+                papers_data.append(paper_data)
+
             return Response({
-                'papers': serializer.data
+                'papers': papers_data
             })
         except Assessment.DoesNotExist:
             return Response({
@@ -3284,7 +3319,7 @@ class AssessmentSubjectsView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
-        """Get subjects based on assessment's curriculum."""
+        """Get subjects based on assessment's curriculum with grading status."""
         branch = getattr(request, 'active_branch', None)
 
         if not branch:
@@ -3301,14 +3336,35 @@ class AssessmentSubjectsView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Get subjects for this curriculum
+            # Get subjects for this curriculum with their grading status
             subjects = Subject.objects.filter(
                 curriculum=assessment.grading_preset.curriculum
             ).order_by('name')
 
-            serializer = SubjectSerializer(subjects, many=True)
+            # Build response with grading status
+            subjects_data = []
+            for subject in subjects:
+                # Get subject grading status from the grading preset
+                try:
+                    subject_grading = SubjectGrading.objects.filter(
+                        grading_preset=assessment.grading_preset,
+                        subject=subject
+                    ).first()
+                    
+                    is_complete = subject_grading.is_complete if subject_grading else False
+                except SubjectGrading.DoesNotExist:
+                    is_complete = False
+
+                subjects_data.append({
+                    'id': subject.id,
+                    'name': subject.name,
+                    'code': subject.code,
+                    'abbreviation': subject.abbreviation,
+                    'is_complete': is_complete
+                })
+
             return Response({
-                'subjects': serializer.data
+                'subjects': subjects_data
             })
         except Assessment.DoesNotExist:
             return Response({

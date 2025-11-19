@@ -171,7 +171,7 @@ class GradingPresetSubjectSerializer(serializers.ModelSerializer):
 
     def get_has_grading(self, obj):
         """Check if subject has complete grading (all curriculum grades defined)."""
-        from apps.academics.models import SubjectGrading, Grade
+        from apps.academics.models import AssessmentStudent, SubjectGrading, Grade
 
         # Get all grades for this curriculum
         curriculum_grades = Grade.objects.filter(curriculum=obj.grading_preset.curriculum)
@@ -213,7 +213,7 @@ class GradingPresetSerializer(serializers.ModelSerializer):
 
     def get_subjects_with_grading(self, obj):
         """Return count of subjects that have grading ranges defined."""
-        from apps.academics.models import SubjectGrading
+        from apps.academics.models import AssessmentStudent, SubjectGrading
         count = 0
         for ps in obj.preset_subjects.all():
             has_grading = SubjectGrading.objects.filter(

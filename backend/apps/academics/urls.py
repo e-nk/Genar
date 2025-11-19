@@ -78,6 +78,7 @@ urlpatterns = [
 		path('classrooms/', views.ClassroomListView.as_view(), name='classroom-list'),
 		path('classrooms/create/', views.ClassroomCreateView.as_view(), name='classroom-create'),
 		path('classrooms/<int:classroom_id>/', views.ClassroomDetailView.as_view(), name='classroom-detail'),
+		path('classrooms/<int:classroom_id>/students/', views.ClassroomStudentsView.as_view(), name='classroom-students'),
 
 		# Classroom Batch Actions
 		path('classrooms/<int:classroom_id>/remove-students/', views.ClassroomRemoveStudentsView.as_view(), name='classroom-remove-students'),
@@ -102,5 +103,11 @@ urlpatterns = [
 	path('assessments/<int:assessment_id>/papers/create/', views.AssessmentPaperCreateView.as_view(), name='assessment-paper-create'),
 	path('assessments/<int:assessment_id>/papers/<int:paper_id>/', views.AssessmentPaperDetailView.as_view(), name='assessment-paper-detail'),
 	path('assessments/<int:assessment_id>/subjects/', views.AssessmentSubjectsView.as_view(), name='assessment-subjects'),
+
+	# ===== ASSESSMENT STUDENT ENROLLMENT =====
+	path('assessments/<int:assessment_id>/students/', views.AssessmentStudentListView.as_view(), name='assessment-student-list'),
+	path('assessments/<int:assessment_id>/students/enroll/', views.AssessmentStudentEnrollView.as_view(), name='assessment-student-enroll'),
+	path('assessments/<int:assessment_id>/students/<int:student_id>/remove/', views.AssessmentStudentRemoveView.as_view(), name='assessment-student-remove'),
+	path('assessments/<int:assessment_id>/classrooms/', views.AssessmentClassroomsView.as_view(), name='assessment-classrooms'),
 ]
 

@@ -1118,3 +1118,74 @@ class AssessmentPaper(models.Model):
         if not self.code:
             self.code = f"{self.subject.code}P{self.paper_number}"
         super().save(*args, **kwargs)
+
+
+class AssessmentStudent(models.Model):
+    """
+    Enrollment of students in assessments.
+    Tracks which students are enrolled in which assessments.
+    """
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('complete', 'Complete'),
+    ]
+
+    assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name='enrolled_students'
+    )
+    student = models.ForeignKey(
+        'students.Student',
+        on_delete=models.CASCADE,
+        related_name='assessment_enrollments'
+    )
+    classroom = models.ForeignKey(
+        'Class',
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='assessment_enrollments',
+        help_text='Classroom student was in when enrolled'
+    )
+    
+    # Results tracking
+    mean_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Calculated mean score'
+    )
+    mean_grade = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+        help_text='Calculated mean grade'
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending',
+        help_text='Complete when all subjects graded'
+    )
+    
+    # Metadata
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        db_table = 'assessment_students'
+        ordering = ['student__first_name', 'student__last_name']
+        unique_together = ['assessment', 'student']
+    
+    def __str__(self):
+        return f"{self.student} - {self.assessment}"
+    
+    @property
+    def subject_count(self):
+        """Get count of subjects student is enrolled in."""
+        # Get subjects from classroom subjects or assessment papers
+        from apps.academics.models import ClassSubject
+        if self.classroom:
+            return ClassSubject.objects.filter(classroom=self.classroom).count()
+        return 0

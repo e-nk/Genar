@@ -3365,3 +3365,291 @@ class AssessmentSubjectsView(APIView):
             return Response({
                 'error': 'Assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+# ===== ASSESSMENT STUDENT ENROLLMENT =====
+
+class AssessmentStudentListView(APIView):
+    """List all enrolled students for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get all enrolled students with their details."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Verify assessment belongs to branch
+            assessment = Assessment.objects.select_related(
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all enrolled students
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom').order_by('student__first_name', 'student__last_name')
+
+            serializer = AssessmentStudentSerializer(enrolled_students, many=True)
+            return Response({
+                'students': serializer.data,
+                'total': enrolled_students.count()
+            })
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentStudentEnrollView(APIView):
+    """Add or remove students from assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Add or remove students from an assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Verify assessment belongs to branch
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            action = request.data.get('action')  # 'add' or 'remove'
+            classroom_id = request.data.get('classroom')
+            all_students = request.data.get('all_students', False)
+            student_ids = request.data.get('student_ids', [])
+
+            if action not in ['add', 'remove']:
+                return Response({
+                    'error': 'Invalid action. Must be "add" or "remove"'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            if not classroom_id:
+                return Response({
+                    'error': 'Classroom is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get classroom
+            from apps.academics.models import Class
+            from apps.students.models import Student
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Determine which students to process
+            if all_students:
+                # Get all students in the classroom
+                from apps.academics.models import StudentClassroom
+                student_classroom_records = StudentClassroom.objects.filter(
+                    classroom=classroom,
+                    academic_year=assessment.academic_year
+                )
+                students_to_process = [sc.student for sc in student_classroom_records]
+            else:
+                # Get specific students
+                if not student_ids:
+                    return Response({
+                        'error': 'No students selected'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                students_to_process = Student.objects.filter(id__in=student_ids, branch=branch)
+
+            # Perform action
+            if action == 'add':
+                enrolled_count = 0
+                for student in students_to_process:
+                    # Check if already enrolled
+                    if not AssessmentStudent.objects.filter(
+                        assessment=assessment,
+                        student=student
+                    ).exists():
+                        AssessmentStudent.objects.create(
+                            assessment=assessment,
+                            student=student,
+                            classroom=classroom
+                        )
+                        enrolled_count += 1
+                
+                return Response({
+                    'message': f'Successfully enrolled {enrolled_count} student(s)',
+                    'enrolled_count': enrolled_count
+                })
+            
+            elif action == 'remove':
+                removed_count = AssessmentStudent.objects.filter(
+                    assessment=assessment,
+                    student__in=students_to_process
+                ).delete()[0]
+                
+                return Response({
+                    'message': f'Successfully removed {removed_count} student(s)',
+                    'removed_count': removed_count
+                })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class AssessmentStudentRemoveView(APIView):
+    """Remove a specific student from assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, assessment_id, student_id):
+        """Remove a student from an assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get enrollment record
+            enrollment = AssessmentStudent.objects.select_related(
+                'assessment__grading_preset__curriculum'
+            ).get(
+                assessment_id=assessment_id,
+                student_id=student_id,
+                assessment__grading_preset__curriculum__branch=branch
+            )
+
+            enrollment.delete()
+
+            return Response({
+                'message': 'Student removed successfully'
+            })
+        except AssessmentStudent.DoesNotExist:
+            return Response({
+                'error': 'Student enrollment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomStudentsView(APIView):
+    """Get students in a specific classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, classroom_id):
+        """Get all students in a classroom."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            from apps.academics.models import Class, StudentClassroom
+            from apps.students.models import Student
+            
+            # Get classroom
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Get students in this classroom
+            student_classroom_records = StudentClassroom.objects.filter(
+                classroom=classroom
+            ).select_related('student')
+
+            students_data = []
+            for sc in student_classroom_records:
+                students_data.append({
+                    'id': sc.student.id,
+                    'first_name': sc.student.first_name,
+                    'last_name': sc.student.last_name,
+                    'admission_number': sc.student.admission_number,
+                    'full_name': f"{sc.student.first_name} {sc.student.last_name}"
+                })
+
+            return Response({
+                'students': students_data
+            })
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentClassroomsView(APIView):
+    """Get classrooms for a specific assessment based on its academic year and level."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get all classrooms matching assessment's academic year and curriculum level."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment with its details
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'curriculum_level',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classrooms matching the assessment's academic year and curriculum level
+            from apps.academics.models import Class
+            classrooms = Class.objects.filter(
+                academic_year=assessment.academic_year,
+                curriculum_level=assessment.curriculum_level,
+                branch=branch
+            ).select_related('academic_year', 'curriculum_level', 'stream').order_by('name')
+
+            classrooms_data = []
+            for classroom in classrooms:
+                stream_name = classroom.stream.name if classroom.stream else ''
+                full_name = f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                if stream_name:
+                    full_name += f" ({stream_name})"
+                
+                classrooms_data.append({
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'academic_year_name': classroom.academic_year.name,
+                    'curriculum_level_name': classroom.curriculum_level.name,
+                    'stream_name': stream_name,
+                    'full_name': full_name
+                })
+
+            return Response({
+                'classrooms': classrooms_data
+            })
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)

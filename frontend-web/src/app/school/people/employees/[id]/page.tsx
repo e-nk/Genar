@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { 
-  ArrowLeft, Edit, Mail, Phone, MapPin, Calendar, 
-  Briefcase, Shield, Plus, X, User, UserCheck, BookOpen, Users, DollarSign, Trash2
+import Image from 'next/image';
+import {
+  Upload, X, Users, FileText, BookOpen, Shield,
+  SquarePen, Loader2, User
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
+import A4Container from '@/components/A4Container';
 
 interface Employee {
   id: number;
@@ -38,6 +40,8 @@ interface Employee {
   notes: string;
   has_system_access: boolean;
   is_active: boolean;
+  created_at: string;
+  updated_at: string;
   roles: {
     id: number;
     role_id: number;
@@ -45,40 +49,28 @@ interface Employee {
     branch_id: number | null;
     branch_name: string | null;
   }[];
-  classrooms: {
+  linked_students: LinkedStudent[];
+}
+
+interface LinkedStudent {
+  id: number;
+  student: number;
+  student_name: string;
+  student_photo: string | null;
+  student_gender: string;
+  student_admission_number: string;
+  student_class: {
     id: number;
     name: string;
     code: string;
-    curriculum: string;
-    level: string;
-    capacity: number;
-    student_count: number;
-  }[];
-  linked_students: {
-    id: number;
-    student: number;
-    student_name: string;
-    student_admission_number: string;
-    student_class: {
-      id: number;
-      name: string;
-      code: string;
-    } | null;
-    relationship: string;
-    is_primary_contact: boolean;
-    can_pickup: boolean;
-  }[];
-}
-
-interface Role {
-  id: number;
-  name: string;
-  permission_count: number;
-}
-
-interface Branch {
-  id: number;
-  name: string;
+  } | null;
+  relationship: string;
+  is_primary_contact: boolean;
+  can_pickup: boolean;
+  is_emergency_contact: boolean;
+  is_notifiable: boolean;
+  account_balance: number;
+  status: string;
 }
 
 interface Student {
@@ -91,16 +83,9 @@ interface Student {
   } | null;
 }
 
-interface Classroom {
-  id: number;
-  name: string;
-  code: string;
-  curriculum: string;
-  level: string;
-  current_teacher: {
-    id: number;
-    name: string;
-  } | null;
+interface FinanceSettings {
+  currency_code: string;
+  currency_symbol: string;
 }
 
 export default function EmployeeDetailPage() {
@@ -110,40 +95,29 @@ export default function EmployeeDetailPage() {
 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showRoleModal, setShowRoleModal] = useState(false);
-  const [showCreateAccountModal, setShowCreateAccountModal] = useState(false);
+  const [financeSettings, setFinanceSettings] = useState<FinanceSettings | null>(null);
+
+  // Photo upload state
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  // Link student modal state
   const [showLinkStudentModal, setShowLinkStudentModal] = useState(false);
-  const [showAssignClassroomsModal, setShowAssignClassroomsModal] = useState(false);
-  
   const [students, setStudents] = useState<Student[]>([]);
   const [selectedStudent, setSelectedStudent] = useState('');
   const [relationship, setRelationship] = useState('guardian');
   const [isPrimaryContact, setIsPrimaryContact] = useState(false);
   const [canPickup, setCanPickup] = useState(true);
+  const [isEmergencyContact, setIsEmergencyContact] = useState(false);
+  const [isNotifiable, setIsNotifiable] = useState(true);
   const [linkingStudent, setLinkingStudent] = useState(false);
-	const [studentSearch, setStudentSearch] = useState('');
-  
-  const [availableClassrooms, setAvailableClassrooms] = useState<Classroom[]>([]);
-  const [assignedClassrooms, setAssignedClassrooms] = useState<Classroom[]>([]);
-  const [selectedClassrooms, setSelectedClassrooms] = useState<number[]>([]);
-  const [assigningClassrooms, setAssigningClassrooms] = useState(false);
-  
-  const [financialSummary, setFinancialSummary] = useState<any[]>([]);
-  
-  const [availableRoles, setAvailableRoles] = useState<Role[]>([]);
-  const [branches, setBranches] = useState<Branch[]>([]);
-  const [selectedRole, setSelectedRole] = useState('');
-  const [selectedBranch, setSelectedBranch] = useState('');
-  const [assigningRole, setAssigningRole] = useState(false);
-  const [creatingAccount, setCreatingAccount] = useState(false);
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-
-  const [activeTab, setActiveTab] = useState<'overview' | 'classrooms' | 'students' | 'roles'>('overview');
+  const [studentSearch, setStudentSearch] = useState('');
 
   useEffect(() => {
     fetchEmployee();
-    fetchLinkedStudents();
+    fetchFinanceSettings();
   }, [employeeId]);
 
   const fetchEmployee = async () => {
@@ -152,129 +126,75 @@ export default function EmployeeDetailPage() {
       setEmployee(data);
     } catch (error) {
       toast.error('Failed to load employee');
-      router.push('/school/people/employees');
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchLinkedStudents = async () => {
+  const fetchFinanceSettings = async () => {
     try {
-      const data = await api.get<any>(`/api/school/employees/${employeeId}/students`);
-      setFinancialSummary(data.financial_summary || []);
+      const data = await api.get<FinanceSettings>('/api/school/finance/settings');
+      setFinanceSettings(data);
     } catch (error) {
-      console.error('Failed to fetch linked students:', error);
+      console.error('Failed to load finance settings');
     }
   };
 
- const fetchAvailableStudents = async () => {
-		try {
-			const data = await api.get<any>('/api/school/students');
-			setStudents(data.students || []);
-		} catch (error) {
-			toast.error('Failed to load students');
-		}
-	};
-	// Filter students based on search
-	const filteredStudentsForLink = students.filter(student => {
-		if (!studentSearch) return true;
-		const searchLower = studentSearch.toLowerCase();
-		return (
-			(student.full_name?.toLowerCase() || '').includes(searchLower) ||
-			(student.admission_number?.toLowerCase() || '').includes(searchLower)
-		);
-	});
-
-  const fetchAvailableClassrooms = async () => {
-    try {
-      const data = await api.get<any>(`/api/school/employees/${employeeId}/available-classrooms`);
-      setAvailableClassrooms(data.available || []);
-      setAssignedClassrooms(data.assigned || []);
-      // Pre-select already assigned classrooms
-      setSelectedClassrooms(data.assigned.map((c: Classroom) => c.id));
-    } catch (error) {
-      toast.error('Failed to load classrooms');
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setSelectedPhoto(file);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setPhotoPreview(reader.result as string);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  const fetchRolesAndBranches = async () => {
-    try {
-      const [rolesData, branchesData] = await Promise.all([
-        api.get<{ roles: Role[] }>('/api/school/roles'),
-        api.get<{ branches: Branch[] }>('/api/school/branches')
-      ]);
-      setAvailableRoles(rolesData.roles);
-      setBranches(branchesData.branches);
-    } catch (error) {
-      toast.error('Failed to load roles and branches');
-    }
-  };
-
-  const handleAssignRole = async () => {
-    if (!selectedRole) {
-      toast.error('Please select a role');
+  const handlePhotoUpload = async () => {
+    if (!selectedPhoto) {
+      toast.error('Please select a photo');
       return;
     }
 
-    setAssigningRole(true);
-    try {
-      const payload: any = { role_id: parseInt(selectedRole) };
-      if (selectedBranch) {
-        payload.branch_id = parseInt(selectedBranch);
-      }
+    setUploadingPhoto(true);
 
-      await api.post(`/api/school/employees/${employeeId}/assign-role`, payload);
-      toast.success('Role assigned successfully');
-      setShowRoleModal(false);
-      setSelectedRole('');
-      setSelectedBranch('');
+    try {
+      const formData = new FormData();
+      formData.append('photo', selectedPhoto);
+
+      await api.patch(`/api/school/employees/${employeeId}`, formData);
+
+      toast.success('Photo uploaded successfully');
+      setShowPhotoModal(false);
+      setSelectedPhoto(null);
+      setPhotoPreview(null);
       fetchEmployee();
     } catch (error: any) {
-      toast.error(error.message || 'Failed to assign role');
+      toast.error(error.message || 'Failed to upload photo');
     } finally {
-      setAssigningRole(false);
+      setUploadingPhoto(false);
     }
   };
 
-  const handleRemoveRole = async (staffRoleId: number, roleName: string) => {
-    if (!confirm(`Remove role "${roleName}"?`)) return;
-
+  const fetchAvailableStudents = async () => {
     try {
-      await api.delete(`/api/school/employees/${employeeId}/remove-role/${staffRoleId}`);
-      toast.success('Role removed successfully');
-      fetchEmployee();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to remove role');
+      const data = await api.get<any>('/api/school/students');
+      setStudents(data.students || []);
+    } catch (error) {
+      toast.error('Failed to load students');
     }
   };
 
-  const handleCreateAccount = async () => {
-    if (!password || password.length < 8) {
-      toast.error('Password must be at least 8 characters');
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
-      return;
-    }
-
-    setCreatingAccount(true);
-    try {
-      await api.post(`/api/school/employees/${employeeId}/create-user`, {
-        password
-      });
-      toast.success('User account created successfully');
-      setShowCreateAccountModal(false);
-      setPassword('');
-      setConfirmPassword('');
-      fetchEmployee();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to create account');
-    } finally {
-      setCreatingAccount(false);
-    }
-  };
+  const filteredStudentsForLink = students.filter(student => {
+    if (!studentSearch) return true;
+    const searchLower = studentSearch.toLowerCase();
+    return (
+      (student.full_name?.toLowerCase() || '').includes(searchLower) ||
+      (student.admission_number?.toLowerCase() || '').includes(searchLower)
+    );
+  });
 
   const handleLinkStudent = async () => {
     if (!selectedStudent) {
@@ -288,7 +208,9 @@ export default function EmployeeDetailPage() {
         student_id: parseInt(selectedStudent),
         relationship,
         is_primary_contact: isPrimaryContact,
-        can_pickup: canPickup
+        can_pickup: canPickup,
+        is_emergency_contact: isEmergencyContact,
+        is_notifiable: isNotifiable
       });
       toast.success('Student linked successfully');
       setShowLinkStudentModal(false);
@@ -296,8 +218,10 @@ export default function EmployeeDetailPage() {
       setRelationship('guardian');
       setIsPrimaryContact(false);
       setCanPickup(true);
+      setIsEmergencyContact(false);
+      setIsNotifiable(true);
+      setStudentSearch('');
       fetchEmployee();
-      fetchLinkedStudents();
     } catch (error: any) {
       toast.error(error.message || 'Failed to link student');
     } finally {
@@ -306,728 +230,527 @@ export default function EmployeeDetailPage() {
   };
 
   const handleUnlinkStudent = async (linkId: number, studentName: string) => {
-    if (!confirm(`Unlink ${studentName}?`)) return;
+    if (!confirm(`Are you sure you want to unlink ${studentName}?`)) {
+      return;
+    }
 
     try {
       await api.delete(`/api/school/employees/${employeeId}/students/${linkId}`);
       toast.success('Student unlinked successfully');
       fetchEmployee();
-      fetchLinkedStudents();
     } catch (error: any) {
       toast.error(error.message || 'Failed to unlink student');
     }
   };
 
-  const handleAssignClassrooms = async () => {
-    setAssigningClassrooms(true);
-    try {
-      await api.post(`/api/school/employees/${employeeId}/assign-classrooms`, {
-        classroom_ids: selectedClassrooms
-      });
-      toast.success('Classrooms assigned successfully');
-      setShowAssignClassroomsModal(false);
-      fetchEmployee();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to assign classrooms');
-    } finally {
-      setAssigningClassrooms(false);
+  const handleDelete = async () => {
+    if (!confirm('Are you sure you want to delete this employee? This action cannot be undone.')) {
+      return;
     }
-  };
-
-  const handleUnassignClassroom = async (classroomId: number, classroomName: string) => {
-    if (!confirm(`Unassign ${classroomName}?`)) return;
-
-    try {
-      await api.delete(`/api/school/employees/${employeeId}/classrooms/${classroomId}`);
-      toast.success('Classroom unassigned successfully');
-      fetchEmployee();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to unassign classroom');
-    }
-  };
-
-  const handleDeactivate = async () => {
-    if (!confirm('Are you sure you want to deactivate this employee?')) return;
 
     try {
       await api.delete(`/api/school/employees/${employeeId}`);
-      toast.success('Employee deactivated successfully');
+      toast.success('Employee deleted successfully');
       router.push('/school/people/employees');
     } catch (error: any) {
-      if (error.message) {
-        toast.error(error.message);
-      } else {
-        toast.error('Failed to deactivate employee');
-      }
+      toast.error(error.message || 'Failed to delete employee');
     }
   };
 
-  const handleReactivate = async () => {
+  const handleSendLoginMail = async () => {
+    if (!employee?.has_system_access) {
+      toast.error('Employee does not have system access');
+      return;
+    }
+
     try {
-      await api.post(`/api/school/employees/${employeeId}/reactivate`);
-      toast.success('Employee reactivated successfully');
-      fetchEmployee();
-    } catch (error) {
-      toast.error('Failed to reactivate employee');
+      await api.post(`/api/school/employees/${employeeId}/send-credentials`);
+      toast.success('Login credentials sent successfully');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to send login mail');
     }
-  };
-
-  const toggleClassroomSelection = (classroomId: number) => {
-    setSelectedClassrooms(prev => 
-      prev.includes(classroomId)
-        ? prev.filter(id => id !== classroomId)
-        : [...prev, classroomId]
-    );
-  };
-
-  const getFinancialStatus = (studentId: number) => {
-    return financialSummary.find(s => s.student_id === studentId);
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-violet border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600">Loading employee...</p>
+      <A4Container>
+        <div className="flex items-center justify-center py-12">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading employee...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   if (!employee) {
     return (
-      <div className="text-center py-12">
-        <p className="text-gray-600">Employee not found</p>
-        <Button onClick={() => router.back()} className="mt-4">Go Back</Button>
-      </div>
+      <A4Container>
+        <div className="text-center py-12">
+          <p className="text-gray-600">Employee not found</p>
+          <Button onClick={() => router.push('/school/people/employees')} className="mt-4">
+            Go to Employees
+          </Button>
+        </div>
+      </A4Container>
     );
   }
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active': return 'bg-green-100 text-green-700';
-      case 'on_leave': return 'bg-yellow-100 text-yellow-700';
-      case 'suspended': return 'bg-red-100 text-red-700';
-      case 'terminated': return 'bg-gray-100 text-gray-700';
-      default: return 'bg-gray-100 text-gray-700';
-    }
-  };
-
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => router.push('/school/people/employees')}
-          className="mb-4"
-        >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Employees
-        </Button>
-
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-6">
-            {employee.photo ? (
-              <img
-                src={employee.photo}
-                alt={employee.full_name}
-                className="w-24 h-24 rounded-full object-cover border-4 border-white shadow-lg"
-              />
-            ) : (
-              <div className="w-24 h-24 bg-gray-200 rounded-full flex items-center justify-center border-4 border-white shadow-lg">
-                <User className="w-12 h-12 text-gray-400" />
-              </div>
-            )}
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-2">{employee.full_name}</h1>
-              <div className="flex gap-2 mb-2">
-                <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-medium">
-                  {employee.employee_id}
-                </span>
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(employee.employment_status)}`}>
-                  {employee.employment_status.replace('_', ' ')}
-                </span>
-                {employee.has_system_access && (
-                  <span className="px-3 py-1 bg-purple-100 text-purple-700 rounded-full text-sm font-medium flex items-center gap-1">
-                    <UserCheck className="w-4 h-4" />
-                    System Access
-                  </span>
-                )}
-              </div>
-              <p className="text-gray-600">{employee.job_title}</p>
-              {employee.department && (
-                <p className="text-gray-500 text-sm">{employee.department}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {!employee.is_active ? (
-              <Button
-                onClick={handleReactivate}
-                className="bg-green-600 hover:bg-green-700"
-              >
-                Reactivate
-              </Button>
-            ) : (
-              <>
-                <Button
-                  onClick={() => router.push(`/school/people/employees/${employee.id}/edit`)}
-                  className="bg-school-primary-blue hover:bg-school-primary-violet"
+    <A4Container>
+      <div className="space-y-6">
+        {/* Header Section */}
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="bg-[#D0E76A] px-6 py-4">
+            <div className="flex items-start gap-6">
+              {/* Profile Photo */}
+              <div className="flex-shrink-0">
+                <div
+                  onClick={() => setShowPhotoModal(true)}
+                  className="relative cursor-pointer group"
+                  title={employee.photo ? 'Change photo' : 'Set photo'}
                 >
-                  <Edit className="w-4 h-4 mr-2" />
-                  Edit
-                </Button>
-                <Button
-                  onClick={handleDeactivate}
-                  variant="outline"
-                  className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Deactivate
-                </Button>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Status Warning */}
-      {!employee.is_active && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-4">
-          <p className="text-red-700 font-medium">⚠️ This employee is deactivated</p>
-        </div>
-      )}
-
-      {/* Tabs */}
-      <div className="border-b border-gray-200">
-        <div className="flex gap-6">
-          {[
-            { key: 'overview', label: 'Overview' },
-            { key: 'classrooms', label: `Classrooms (${employee.classrooms?.length || 0})` },
-            { key: 'students', label: `Children (${employee.linked_students?.length || 0})` },
-            { key: 'roles', label: `Roles (${employee.roles?.length || 0})` }
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => setActiveTab(tab.key as any)}
-              className={`pb-3 px-1 font-medium ${
-                activeTab === tab.key
-                  ? 'border-b-2 border-school-primary-blue text-school-primary-blue'
-                  : 'text-gray-500 hover:text-gray-700'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Tab Content */}
-      {activeTab === 'overview' && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Left Column */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Contact Information */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Contact Information</h2>
-              <div className="space-y-3">
-                <div className="flex items-center gap-3">
-                  <Mail className="w-5 h-5 text-gray-400" />
-                  <div>
-                    <p className="text-sm text-gray-500">Email</p>
-                    <p className="text-gray-900">{employee.email}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Phone className="w-5 h-5 text-gray-400" />
-                  <div>
-                    <p className="text-sm text-gray-500">Phone</p>
-                    <p className="text-gray-900">{employee.phone}</p>
-                  </div>
-                </div>
-                {employee.alternative_phone && (
-                  <div className="flex items-center gap-3">
-                    <Phone className="w-5 h-5 text-gray-400" />
-                    <div>
-                      <p className="text-sm text-gray-500">Alternative Phone</p>
-                      <p className="text-gray-900">{employee.alternative_phone}</p>
-                    </div>
-                  </div>
-                )}
-                {employee.address && (
-                  <div className="flex items-center gap-3">
-                    <MapPin className="w-5 h-5 text-gray-400" />
-                    <div>
-                      <p className="text-sm text-gray-500">Address</p>
-                      <p className="text-gray-900">{employee.address}</p>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Personal Information */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Personal Information</h2>
-              <div className="grid grid-cols-2 gap-4">
-                {employee.date_of_birth && (
-                  <div>
-                    <p className="text-sm text-gray-500">Date of Birth</p>
-                    <p className="text-gray-900">{new Date(employee.date_of_birth).toLocaleDateString()}</p>
-                  </div>
-                )}
-                <div>
-                  <p className="text-sm text-gray-500">Gender</p>
-                  <p className="text-gray-900 capitalize">{employee.gender}</p>
-                </div>
-                {employee.national_id && (
-                  <div>
-                    <p className="text-sm text-gray-500">National ID</p>
-                    <p className="text-gray-900">{employee.national_id}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Employment Details */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Employment Details</h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-sm text-gray-500">Branch</p>
-                  <p className="text-gray-900">{employee.branch_name}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Employment Type</p>
-                  <p className="text-gray-900 capitalize">{employee.employment_type.replace('_', ' ')}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Date of Joining</p>
-                  <p className="text-gray-900">{new Date(employee.date_of_joining).toLocaleDateString()}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-gray-500">Status</p>
-                  <p className="text-gray-900 capitalize">{employee.employment_status.replace('_', ' ')}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Emergency Contact */}
-            {employee.emergency_contact_name && (
-              <div className="bg-white rounded-xl p-6 border border-gray-200">
-                <h2 className="text-xl font-bold text-gray-900 mb-4">Emergency Contact</h2>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <p className="text-sm text-gray-500">Contact Name</p>
-                    <p className="text-gray-900">{employee.emergency_contact_name}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Contact Phone</p>
-                    <p className="text-gray-900">{employee.emergency_contact_phone}</p>
-                  </div>
-                  {employee.emergency_contact_relationship && (
-                    <div>
-                      <p className="text-sm text-gray-500">Relationship</p>
-                      <p className="text-gray-900">{employee.emergency_contact_relationship}</p>
+                  {employee.photo ? (
+                    <Image
+                      src={employee.photo}
+                      alt={employee.full_name}
+                      width={120}
+                      height={120}
+                      className="w-30 h-30 rounded-full object-cover border-4 border-white shadow-lg"
+                    />
+                  ) : (
+                    <div className="w-30 h-30 rounded-full bg-school-primary-navy flex items-center justify-center text-white font-bold text-3xl shadow-lg">
+                      {employee.first_name[0]}{employee.last_name[0]}
                     </div>
                   )}
+                  {/* Overlay on hover */}
+                  <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/50 transition-all flex items-center justify-center pointer-events-none">
+                    <Upload className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
                 </div>
               </div>
-            )}
 
-            {/* Notes */}
-            {employee.notes && (
-              <div className="bg-white rounded-xl p-6 border border-gray-200">
-                <h2 className="text-xl font-bold text-gray-900 mb-4">Notes</h2>
-                <p className="text-gray-700 whitespace-pre-wrap">{employee.notes}</p>
-              </div>
-            )}
-          </div>
-
-          {/* Right Column */}
-          <div className="space-y-6">
-            {/* System Access */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">System Access</h2>
-              {employee.has_system_access ? (
-                <div className="flex items-center gap-3 p-4 bg-green-50 rounded-lg">
-                  <UserCheck className="w-6 h-6 text-green-600" />
-                  <div>
-                    <p className="font-medium text-green-900">Active Account</p>
-                    <p className="text-sm text-green-600">Employee can login to system</p>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg mb-4">
-                    <User className="w-6 h-6 text-gray-400" />
-                    <div>
-                      <p className="font-medium text-gray-900">No System Access</p>
-                      <p className="text-sm text-gray-600">Create account to grant access</p>
-                    </div>
-                  </div>
-                  <Button
-                    onClick={() => {
-                      setShowCreateAccountModal(true);
-                    }}
-                    className="w-full bg-school-primary-blue hover:bg-school-primary-violet"
-                  >
-                    <Plus className="w-4 h-4 mr-2" />
-                    Create User Account
-                  </Button>
-                </div>
-              )}
-            </div>
-
-            {/* Quick Stats */}
-            <div className="bg-white rounded-xl p-6 border border-gray-200">
-              <h2 className="text-xl font-bold text-gray-900 mb-4">Quick Stats</h2>
-              <div className="space-y-3">
-                <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <BookOpen className="w-5 h-5 text-blue-600" />
-                    <span className="text-gray-700">Classrooms</span>
-                  </div>
-                  <span className="font-bold text-blue-600">{employee.classrooms?.length || 0}</span>
-                </div>
-                <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Users className="w-5 h-5 text-green-600" />
-                    <span className="text-gray-700">Children</span>
-                  </div>
-                  <span className="font-bold text-green-600">{employee.linked_students?.length || 0}</span>
-                </div>
-                <div className="flex items-center justify-between p-3 bg-purple-50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <Shield className="w-5 h-5 text-purple-600" />
-                    <span className="text-gray-700">Roles</span>
-                  </div>
-                  <span className="font-bold text-purple-600">{employee.roles?.length || 0}</span>
+              {/* Employee Info */}
+              <div className="flex-1">
+                <h1 className="text-2xl font-bold text-gray-900 mb-1">{employee.full_name}</h1>
+                <p className="text-lg font-semibold text-gray-700 mb-2">
+                  {employee.job_title}
+                </p>
+                <div className="flex items-center gap-4 text-sm text-gray-600">
+                  <span>{employee.employee_id}</span>
+                  <span>•</span>
+                  <span className={`px-2 py-1 rounded text-xs font-medium ${
+                    employee.has_system_access
+                      ? 'bg-green-100 text-green-700'
+                      : 'bg-gray-100 text-gray-700'
+                  }`}>
+                    {employee.has_system_access ? 'System Access' : 'No System Access'}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
         </div>
-      )}
 
-      {activeTab === 'classrooms' && (
-        <div className="bg-white rounded-xl border border-gray-200">
-          <div className="p-6 border-b flex items-center justify-between">
-            <h2 className="text-xl font-bold text-gray-900">Assigned Classrooms</h2>
-            <Button
-              onClick={() => {
-                fetchAvailableClassrooms();
-                setShowAssignClassroomsModal(true);
-              }}
-              className="bg-school-primary-blue hover:bg-school-primary-violet"
-            >
-              <BookOpen className="w-4 h-4 mr-2" />
-              Manage Classrooms
-            </Button>
-          </div>
-
-          {!employee.classrooms || employee.classrooms.length === 0 ? (
-            <div className="p-12 text-center text-gray-500">
-              <BookOpen className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-              <p>No classrooms assigned yet</p>
-            </div>
-          ) : (
-            <div className="divide-y">
-              {employee.classrooms.map((classroom) => (
-                <div key={classroom.id} className="p-4 hover:bg-gray-50 flex items-center justify-between">
+        {/* Main Content Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Left Column - 2/3 width */}
+          <div className="lg:col-span-2 space-y-6">
+            {/* Staff Details Card */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-[#D0E76A] px-4 py-3">
+                <h3 className="text-sm font-semibold text-gray-900">Staff Details</h3>
+              </div>
+              <div className="p-5">
+                <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
-                    <h3 className="font-medium text-gray-900">{classroom.name}</h3>
-                    <p className="text-sm text-gray-600">
-                      {classroom.curriculum} • {classroom.level} • Code: {classroom.code}
-                    </p>
-                    <p className="text-sm text-gray-500 mt-1">
-                      Students: {classroom.student_count || 0}/{classroom.capacity}
+                    <p className="text-gray-600">Role</p>
+                    <p className="font-medium text-gray-900">
+                      {employee.roles?.map(r => r.role_name).join(', ') || 'No role assigned'}
                     </p>
                   </div>
-                  <button
-                    onClick={() => handleUnassignClassroom(classroom.id, classroom.name)}
-                    className="text-red-600 hover:text-red-700"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
+                  <div>
+                    <p className="text-gray-600">Gender</p>
+                    <p className="font-medium text-gray-900 capitalize">{employee.gender}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Email</p>
+                    <p className="font-medium text-gray-900">{employee.email || 'N/A'}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Phone</p>
+                    <p className="font-medium text-gray-900">{employee.phone}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Alternative Phone</p>
+                    <p className="font-medium text-gray-900">{employee.alternative_phone || 'N/A'}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">National ID</p>
+                    <p className="font-medium text-gray-900">{employee.national_id || 'N/A'}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Date of Birth</p>
+                    <p className="font-medium text-gray-900">
+                      {employee.date_of_birth ? new Date(employee.date_of_birth).toLocaleDateString() : 'N/A'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Branch</p>
+                    <p className="font-medium text-gray-900">{employee.branch_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Employment Type</p>
+                    <p className="font-medium text-gray-900 capitalize">{employee.employment_type?.replace('_', ' ')}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Status</p>
+                    <p className="font-medium text-gray-900 capitalize">{employee.employment_status?.replace('_', ' ')}</p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Date of Joining</p>
+                    <p className="font-medium text-gray-900">
+                      {new Date(employee.date_of_joining).toLocaleDateString()}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Department</p>
+                    <p className="font-medium text-gray-900">{employee.department || 'N/A'}</p>
+                  </div>
+                  <div className="col-span-2">
+                    <p className="text-gray-600">Address</p>
+                    <p className="font-medium text-gray-900">{employee.address || 'N/A'}</p>
+                  </div>
                 </div>
-              ))}
+              </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {activeTab === 'students' && (
-        <div className="bg-white rounded-xl border border-gray-200">
-          <div className="p-6 border-b flex items-center justify-between">
-            <h2 className="text-xl font-bold text-gray-900">Linked Students (Children)</h2>
-            <Button
-              onClick={() => {
-                fetchAvailableStudents();
-                setShowLinkStudentModal(true);
-              }}
-              className="bg-school-primary-blue hover:bg-school-primary-violet"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Link Student
-            </Button>
-          </div>
-
-          {!employee.linked_students || employee.linked_students.length === 0 ? (
-            <div className="p-12 text-center text-gray-500">
-              <Users className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-							<p>No students linked yet</p>
-            </div>
-          ) : (
-            <div className="divide-y">
-              {employee.linked_students.map((link) => {
-                const financial = getFinancialStatus(link.student);
-                return (
-                  <div key={link.id} className="p-4 hover:bg-gray-50">
-                    <div className="flex items-center justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <div>
-                            <h3 className="font-medium text-gray-900">{link.student_name}</h3>
-                            <p className="text-sm text-gray-600">
-                              {link.student_admission_number} • {link.student_class?.name || 'No Class'}
+            {/* Students Card */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-[#D0E76A] px-4 py-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-gray-900">Students / Children</h3>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="bg-white"
+                  onClick={() => {
+                    fetchAvailableStudents();
+                    setShowLinkStudentModal(true);
+                  }}
+                >
+                  <Users className="w-4 h-4 mr-1" />
+                  Link Student
+                </Button>
+              </div>
+              <div className="overflow-x-auto">
+                {!employee.linked_students || employee.linked_students.length === 0 ? (
+                  <p className="text-center py-4 text-gray-500 text-sm">No children linked</p>
+                ) : (
+                  <table className="w-full">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50">
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Photo</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Student</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Balance</th>
+                        <th className="px-4 py-3 text-left text-xs font-semibold text-gray-700">Status</th>
+                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-700">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {employee.linked_students.map((link) => (
+                        <tr key={link.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                          <td className="px-4 py-3">
+                            {link.student_photo ? (
+                              <Image
+                                src={link.student_photo}
+                                alt={link.student_name}
+                                width={40}
+                                height={40}
+                                className="w-10 h-10 rounded-full object-cover"
+                              />
+                            ) : (
+                              <div className="w-10 h-10 rounded-full bg-school-primary-purple flex items-center justify-center text-white font-semibold text-sm">
+                                {link.student_name.split(' ').map(n => n[0]).join('')}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div
+                              onClick={() => router.push(`/school/students/${link.student}`)}
+                              className="cursor-pointer"
+                            >
+                              <p className="font-medium text-gray-900 text-sm hover:text-school-primary-purple">
+                                {link.student_name}
+                              </p>
+                              <p className="text-xs text-gray-600 capitalize">{link.relationship}</p>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="text-xs text-gray-600">Balance</p>
+                            <p className="font-medium text-gray-900 text-sm">
+                              {financeSettings?.currency_symbol || ''}{(link.account_balance || 0).toLocaleString()}
                             </p>
-                          </div>
-                          <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs font-medium">
-                            {link.relationship}
-                          </span>
-                          {link.is_primary_contact && (
-                            <span className="px-2 py-1 bg-green-100 text-green-800 rounded text-xs font-medium">
-                              Primary
-                            </span>
-                          )}
-                          {link.can_pickup && (
-                            <span className="px-2 py-1 bg-purple-100 text-purple-800 rounded text-xs font-medium">
-                              Can Pickup
-                            </span>
-                          )}
-                        </div>
-
-                        {financial && (
-                          <div className="flex items-center gap-2 mt-2">
-                            <DollarSign className="w-4 h-4 text-gray-400" />
-                            <div className="text-sm">
-                              <span className="text-gray-600">Fee Balance: </span>
-                              <span className={`font-medium ${
-                                financial.status === 'overdue' ? 'text-red-600' :
-                                financial.status === 'clear' ? 'text-green-600' :
-                                'text-gray-600'
-                              }`}>
-                                KES {financial.total_balance.toLocaleString()}
-                              </span>
-                              {financial.status === 'overdue' && (
-                                <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-700 rounded text-xs">
-                                  Overdue
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-col gap-1">
+                              {link.is_emergency_contact && (
+                                <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded w-fit">
+                                  Emergency
+                                </span>
+                              )}
+                              {link.is_notifiable && (
+                                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded w-fit">
+                                  Notifiable
                                 </span>
                               )}
                             </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        onClick={() => handleUnlinkStudent(link.id, link.student_name)}
-                        className="text-red-600 hover:text-red-700"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                          </td>
+                          <td className="px-4 py-3 text-center">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleUnlinkStudent(link.id, link.student_name);
+                              }}
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                            >
+                              <X className="w-4 h-4" />
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
             </div>
-          )}
-        </div>
-      )}
 
-      {activeTab === 'roles' && (
-        <div className="bg-white rounded-xl border border-gray-200">
-          <div className="p-6 border-b flex items-center justify-between">
-            <h2 className="text-xl font-bold text-gray-900">Assigned Roles & Permissions</h2>
-            {employee.has_system_access && (
-              <Button
-                onClick={() => {
-                  fetchRolesAndBranches();
-                  setShowRoleModal(true);
-                }}
-                className="bg-school-primary-blue hover:bg-school-primary-violet"
-              >
-                <Plus className="w-4 h-4 mr-2" />
-                Assign Role
-              </Button>
-            )}
+            {/* Documents Card */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-[#D0E76A] px-4 py-3 flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-gray-900">Documents</h3>
+                <Button variant="outline" size="sm" className="bg-white">
+                  <Upload className="w-4 h-4 mr-1" />
+                  Upload Document
+                </Button>
+              </div>
+              <div className="p-3">
+                <p className="text-center py-2 text-gray-500 text-sm">No record</p>
+              </div>
+            </div>
           </div>
 
-          {!employee.has_system_access ? (
-            <div className="p-12 text-center text-gray-500">
-              <Shield className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-              <p className="mb-4">Employee needs system access before assigning roles</p>
+          {/* Right Column - 1/3 width */}
+          <div className="space-y-6">
+            {/* Update and Actions Buttons */}
+            <div className="grid grid-cols-2 gap-3">
               <Button
-                onClick={() => setShowCreateAccountModal(true)}
-                className="bg-school-primary-blue hover:bg-school-primary-violet"
+                variant="outline"
+                onClick={() => router.push(`/school/people/employees/${employee.id}/edit`)}
               >
-                Create User Account
+                <SquarePen className="w-4 h-4 mr-2" />
+                Update
               </Button>
-            </div>
-          ) : employee.roles.length === 0 ? (
-            <div className="p-12 text-center text-gray-500">
-              <Shield className="w-12 h-12 mx-auto mb-4 text-gray-400" />
-              <p>No roles assigned yet</p>
-            </div>
-          ) : (
-            <div className="divide-y">
-              {employee.roles.map((role) => (
-                <div key={role.id} className="p-4 hover:bg-gray-50 flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <Shield className="w-5 h-5 text-purple-600" />
-                    <div>
-                      <h3 className="font-medium text-gray-900">{role.role_name}</h3>
-                      <p className="text-sm text-gray-600">
-                        {role.branch_name || 'All Branches'}
-                      </p>
-                    </div>
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    const dropdown = document.getElementById('actions-dropdown');
+                    if (dropdown) dropdown.classList.toggle('hidden');
+                  }}
+                >
+                  Actions
+                </Button>
+                <div
+                  id="actions-dropdown"
+                  className="hidden absolute top-full mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-10"
+                >
+                  <div className="p-2">
+                    <button
+                      onClick={() => {
+                        setShowPhotoModal(true);
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                      <Upload className="w-4 h-4" />
+                      <span className="text-sm font-medium">Change Photo</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                        fetchAvailableStudents();
+                        setShowLinkStudentModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span className="text-sm font-medium">Link Student</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                        handleSendLoginMail();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                      <FileText className="w-4 h-4" />
+                      <span className="text-sm font-medium">Send Login Mail</span>
+                    </button>
+                    <button
+                      onClick={() => router.push('/school/people/employees')}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span className="text-sm font-medium">All Staff</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                        handleDelete();
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                      <span className="text-sm font-medium">Delete</span>
+                    </button>
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Staff Menu */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-[#D0E76A] px-4 py-3">
+                <h3 className="text-sm font-semibold text-gray-900">Staff Menu</h3>
+              </div>
+              <div className="p-3">
+                <div className="space-y-1">
                   <button
-                    onClick={() => handleRemoveRole(role.id, role.role_name)}
-                    className="text-red-600 hover:text-red-700"
+                    onClick={() => router.push(`/school/people/employees/${employeeId}/subjects`)}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
                   >
-                    <X className="w-5 h-5" />
+                    <BookOpen className="w-4 h-4" />
+                    <span className="text-sm font-medium">Staff Subjects</span>
+                  </button>
+                  <button className="w-full flex items-center gap-3 px-4 py-3 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors">
+                    <User className="w-4 h-4" />
+                    <span className="text-sm font-medium">Staff Profile</span>
                   </button>
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Assign Role Modal */}
-      {showRoleModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full">
-            <h3 className="text-xl font-bold text-gray-900 mb-4">Assign Role</h3>
-            
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="role">Select Role *</Label>
-                <select
-                  id="role"
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">Choose a role</option>
-                  {availableRoles.map(role => (
-                    <option key={role.id} value={role.id}>
-                      {role.name} ({role.permission_count} permissions)
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="branch">Branch (Optional)</Label>
-                <select
-                  id="branch"
-                  value={selectedBranch}
-                  onChange={(e) => setSelectedBranch(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">All Branches</option>
-                  {branches.map(branch => (
-                    <option key={branch.id} value={branch.id}>{branch.name}</option>
-                  ))}
-                </select>
-                <p className="text-sm text-gray-500 mt-1">
-                  Leave blank for school-wide role access
-                </p>
               </div>
             </div>
 
-            <div className="flex gap-3 mt-6">
-              <Button
-                onClick={() => {
-                  setShowRoleModal(false);
-                  setSelectedRole('');
-                  setSelectedBranch('');
-                }}
-                variant="outline"
-                className="flex-1"
-                disabled={assigningRole}
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={handleAssignRole}
-                disabled={assigningRole || !selectedRole}
-                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
-              >
-                {assigningRole ? 'Assigning...' : 'Assign Role'}
-              </Button>
+            {/* Activity Card */}
+            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-[#D0E76A] px-4 py-3">
+                <h3 className="text-sm font-semibold text-gray-900">Activity</h3>
+              </div>
+              <div className="p-4">
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <p className="text-gray-600">Created</p>
+                    <p className="font-medium text-gray-900">
+                      {new Date(employee.created_at).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-gray-600">Last Updated</p>
+                    <p className="font-medium text-gray-900">
+                      {new Date(employee.updated_at).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'long',
+                        day: 'numeric',
+                      })}
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-      )}
+      </div>
 
-      {/* Create Account Modal */}
-      {showCreateAccountModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full">
-            <h3 className="text-xl font-bold text-gray-900 mb-4">Create User Account</h3>
-            
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="new-password">Password *</Label>
-                <input
-                  id="new-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  minLength={8}
-                  placeholder="Minimum 8 characters"
-                />
-              </div>
+      {/* Upload Photo Modal */}
+      {showPhotoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !uploadingPhoto && setShowPhotoModal(false)}
+          ></div>
 
-              <div>
-                <Label htmlFor="confirm-new-password">Confirm Password *</Label>
-                <input
-                  id="confirm-new-password"
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  placeholder="Re-enter password"
-                />
-              </div>
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Upload Profile Photo</h2>
+              <button
+                type="button"
+                onClick={() => setShowPhotoModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+                disabled={uploadingPhoto}
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
             </div>
 
-            <div className="flex gap-3 mt-6">
-              <Button
-                onClick={() => {
-                  setShowCreateAccountModal(false);
-                  setPassword('');
-                  setConfirmPassword('');
-                }}
-                variant="outline"
-                className="flex-1"
-                disabled={creatingAccount}
-              >
+            <div className="p-6">
+              <div className="mb-4">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelect}
+                  className="hidden"
+                  id="photo-input"
+                />
+                <label
+                  htmlFor="photo-input"
+                  className="block w-full px-4 py-3 border-2 border-dashed border-gray-300 rounded-lg text-center cursor-pointer hover:border-school-primary-purple transition-colors"
+                >
+                  <Upload className="w-8 h-8 mx-auto mb-2 text-gray-400" />
+                  <p className="text-sm text-gray-600">
+                    {selectedPhoto ? selectedPhoto.name : 'Click to select photo'}
+                  </p>
+                </label>
+              </div>
+
+              {photoPreview && (
+                <div className="mt-4">
+                  <p className="text-sm text-gray-600 mb-2">Preview:</p>
+                  <div className="relative w-32 h-32 mx-auto">
+                    <Image
+                      src={photoPreview}
+                      alt="Preview"
+                      fill
+                      className="rounded-full object-cover"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <Button variant="outline" onClick={() => setShowPhotoModal(false)} disabled={uploadingPhoto}>
                 Cancel
               </Button>
               <Button
-                onClick={handleCreateAccount}
-                disabled={creatingAccount}
-                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
+                onClick={handlePhotoUpload}
+                disabled={uploadingPhoto || !selectedPhoto}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
               >
-                {creatingAccount ? 'Creating...' : 'Create Account'}
+                {uploadingPhoto ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Uploading...
+                  </>
+                ) : (
+                  'Upload'
+                )}
               </Button>
             </div>
           </div>
@@ -1035,243 +758,163 @@ export default function EmployeeDetailPage() {
       )}
 
       {/* Link Student Modal */}
-{showLinkStudentModal && (
-  <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-    <div className="bg-white rounded-xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-      <h3 className="text-xl font-bold text-gray-900 mb-4">Link Student</h3>
-      
-      <div className="space-y-4">
-        {/* Search Students */}
-        <div>
-          <Label htmlFor="student-search">Search Student</Label>
-          <div className="relative">
-            <input
-              id="student-search"
-              type="text"
-              value={studentSearch}
-              onChange={(e) => setStudentSearch(e.target.value)}
-              placeholder="Search by name or admission number..."
-              className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            {studentSearch && (
+      {showLinkStudentModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !linkingStudent && setShowLinkStudentModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Link Student</h2>
               <button
-                onClick={() => setStudentSearch('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                type="button"
+                onClick={() => setShowLinkStudentModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+                disabled={linkingStudent}
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5 text-gray-800" />
               </button>
-            )}
-          </div>
-        </div>
-
-        {/* Student Selection */}
-        	<div>
-							<Label>Select Student *</Label>
-							<div className="mt-2 max-h-48 overflow-y-auto border border-gray-300 rounded-lg">
-								{filteredStudentsForLink.length === 0 ? (
-									<div className="p-4 text-center text-gray-500">
-										No students found
-									</div>
-								) : (
-									<div className="divide-y">
-										{filteredStudentsForLink.map(student => (
-											<label
-												key={student.id}
-												className={`flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer ${
-													selectedStudent === student.id.toString() ? 'bg-blue-50' : ''
-												}`}
-											>
-												<input
-													type="radio"
-													name="student"
-													value={student.id}
-													checked={selectedStudent === student.id.toString()}
-													onChange={(e) => setSelectedStudent(e.target.value)}
-													className="text-blue-600"
-												/>
-												<div className="flex-1">
-													<p className="font-medium text-gray-900">{student.full_name}</p>
-													<p className="text-sm text-gray-600">
-														{student.admission_number}
-														{student.current_class && ` • ${student.current_class.name}`}
-													</p>
-												</div>
-											</label>
-										))}
-									</div>
-								)}
-							</div>
-						</div>
-
-						<div>
-							<Label htmlFor="relationship">Relationship *</Label>
-							<select
-								id="relationship"
-								value={relationship}
-								onChange={(e) => setRelationship(e.target.value)}
-								className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-							>
-								<option value="father">Father</option>
-								<option value="mother">Mother</option>
-								<option value="guardian">Guardian</option>
-								<option value="sibling">Sibling</option>
-								<option value="other">Other</option>
-							</select>
-						</div>
-
-						<div className="space-y-2">
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={isPrimaryContact}
-									onChange={(e) => setIsPrimaryContact(e.target.checked)}
-									className="rounded border-gray-300"
-								/>
-								<span className="text-sm text-gray-700">Primary Contact</span>
-							</label>
-
-							<label className="flex items-center gap-2">
-								<input
-									type="checkbox"
-									checked={canPickup}
-									onChange={(e) => setCanPickup(e.target.checked)}
-									className="rounded border-gray-300"
-								/>
-								<span className="text-sm text-gray-700">Can Pick Up Student</span>
-							</label>
-						</div>
-					</div>
-
-					<div className="flex gap-3 mt-6">
-						<Button
-							onClick={() => {
-								setShowLinkStudentModal(false);
-								setSelectedStudent('');
-								setStudentSearch('');
-								setRelationship('guardian');
-								setIsPrimaryContact(false);
-								setCanPickup(true);
-							}}
-							variant="outline"
-							className="flex-1"
-							disabled={linkingStudent}
-						>
-							Cancel
-						</Button>
-						<Button
-							onClick={handleLinkStudent}
-							disabled={linkingStudent || !selectedStudent}
-							className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
-						>
-							{linkingStudent ? 'Linking...' : 'Link Student'}
-						</Button>
-					</div>
-				</div>
-			</div>
-		)}
-
-      {/* Assign Classrooms Modal */}
-      {showAssignClassroomsModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl p-6 max-w-2xl w-full max-h-[80vh] overflow-y-auto">
-            <h3 className="text-xl font-bold text-gray-900 mb-4">Manage Classrooms</h3>
-            
-            <div className="space-y-4">
-              {/* Currently Assigned */}
-              {assignedClassrooms.length > 0 && (
-                <div>
-                  <h4 className="font-medium text-gray-900 mb-2">Currently Assigned ({assignedClassrooms.length})</h4>
-                  <div className="space-y-2">
-                    {assignedClassrooms.map((classroom) => (
-                      <label
-                        key={classroom.id}
-                        className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedClassrooms.includes(classroom.id)}
-                          onChange={() => toggleClassroomSelection(classroom.id)}
-                          className="rounded border-gray-300"
-                        />
-                        <div className="flex-1">
-                          <p className="font-medium text-gray-900">{classroom.name}</p>
-                          <p className="text-sm text-gray-600">
-                            {classroom.curriculum} • {classroom.level} • {classroom.code}
-                          </p>
-                        </div>
-                        <span className="px-2 py-1 bg-green-100 text-green-700 rounded text-xs">
-                          Assigned
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Available Classrooms */}
-              {availableClassrooms.length > 0 && (
-                <div>
-                  <h4 className="font-medium text-gray-900 mb-2">Available Classrooms ({availableClassrooms.length})</h4>
-                  <div className="space-y-2">
-                    {availableClassrooms.map((classroom) => (
-                      <label
-                        key={classroom.id}
-                        className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedClassrooms.includes(classroom.id)}
-                          onChange={() => toggleClassroomSelection(classroom.id)}
-                          className="rounded border-gray-300"
-                        />
-                        <div className="flex-1">
-                          <p className="font-medium text-gray-900">{classroom.name}</p>
-                          <p className="text-sm text-gray-600">
-                            {classroom.curriculum} • {classroom.level} • {classroom.code}
-                          </p>
-                          {classroom.current_teacher && (
-                            <p className="text-xs text-orange-600 mt-1">
-                              Currently: {classroom.current_teacher.name}
-                            </p>
-                          )}
-                        </div>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {assignedClassrooms.length === 0 && availableClassrooms.length === 0 && (
-                <div className="text-center py-8 text-gray-500">
-                  <BookOpen className="w-12 h-12 mx-auto mb-2 text-gray-400" />
-                  <p>No classrooms available in this branch</p>
-                </div>
-              )}
             </div>
 
-            <div className="flex gap-3 mt-6 pt-6 border-t">
+            <div className="p-6 space-y-4 max-h-[60vh] overflow-y-auto">
+              {/* Search Students */}
+              <div>
+                <Label htmlFor="student-search">Search Student</Label>
+                <div className="relative mt-1">
+                  <input
+                    id="student-search"
+                    type="text"
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="Search by name or admission number..."
+                    className="w-full px-3 py-2 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  {studentSearch && (
+                    <button
+                      onClick={() => setStudentSearch('')}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Student Selection */}
+              <div>
+                <Label>Select Student *</Label>
+                <div className="mt-2 max-h-48 overflow-y-auto border border-gray-300 rounded-lg">
+                  {filteredStudentsForLink.length === 0 ? (
+                    <div className="p-4 text-center text-gray-500">
+                      No students found
+                    </div>
+                  ) : (
+                    <div className="divide-y">
+                      {filteredStudentsForLink.map(student => (
+                        <label
+                          key={student.id}
+                          className={`flex items-center gap-3 p-3 hover:bg-gray-50 cursor-pointer ${
+                            selectedStudent === student.id.toString() ? 'bg-blue-50' : ''
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="student"
+                            value={student.id}
+                            checked={selectedStudent === student.id.toString()}
+                            onChange={(e) => setSelectedStudent(e.target.value)}
+                            className="text-blue-600"
+                          />
+                          <div className="flex-1">
+                            <p className="font-medium text-gray-900">{student.full_name}</p>
+                            <p className="text-sm text-gray-600">
+                              {student.admission_number}
+                              {student.current_class && ` • ${student.current_class.name}`}
+                            </p>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="relationship">Relationship *</Label>
+                <select
+                  id="relationship"
+                  value={relationship}
+                  onChange={(e) => setRelationship(e.target.value)}
+                  className="w-full mt-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="father">Father</option>
+                  <option value="mother">Mother</option>
+                  <option value="guardian">Guardian</option>
+                  <option value="sibling">Sibling</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isEmergencyContact}
+                    onChange={(e) => setIsEmergencyContact(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Emergency Contact</span>
+                </label>
+
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isNotifiable}
+                    onChange={(e) => setIsNotifiable(e.target.checked)}
+                    className="rounded border-gray-300"
+                  />
+                  <span className="text-sm text-gray-700">Notifiable</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
               <Button
-                onClick={() => {
-                  setShowAssignClassroomsModal(false);
-                  setSelectedClassrooms([]);
-                }}
                 variant="outline"
-                className="flex-1"
-                disabled={assigningClassrooms}
+                onClick={() => {
+                  setShowLinkStudentModal(false);
+                  setSelectedStudent('');
+                  setStudentSearch('');
+                  setRelationship('guardian');
+                  setIsPrimaryContact(false);
+                  setCanPickup(true);
+                  setIsEmergencyContact(false);
+                  setIsNotifiable(true);
+                }}
+                disabled={linkingStudent}
               >
                 Cancel
               </Button>
               <Button
-                onClick={handleAssignClassrooms}
-                disabled={assigningClassrooms}
-                className="flex-1 bg-school-primary-blue hover:bg-school-primary-violet"
+                onClick={handleLinkStudent}
+                disabled={linkingStudent || !selectedStudent}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
               >
-                {assigningClassrooms ? 'Saving...' : `Assign ${selectedClassrooms.length} Classroom(s)`}
+                {linkingStudent ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Linking...
+                  </>
+                ) : (
+                  'Link Student'
+                )}
               </Button>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </A4Container>
   );
 }

@@ -6,7 +6,7 @@ import Image from 'next/image';
 import {
   ArrowLeft, Wallet, FileText, NotebookPen, User, Plus, Link as LinkIcon,
   Upload, X, ExternalLink, UserCircle, CalendarDays, BookOpen, Shield,
-  File, Trash2, Eye, SquarePen, Receipt, Bookmark
+  File, Trash2, Eye, SquarePen, Receipt, Bookmark, GitBranch, Loader2
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -15,6 +15,9 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
+import UpdateStudentModal from '@/components/school/UpdateStudentModal';
+import AddParentModal from '@/components/school/AddParentModal';
+import LinkParentModal from '@/components/school/LinkParentModal';
 import {
   Select,
   SelectContent,
@@ -48,18 +51,18 @@ interface Student {
   branch_name: string;
 }
 
-interface EmployeeParent {
+interface StudentParent {
   id: number;
-  employee_id: number;
-  employee_number: string;
-  full_name: string;
-  email: string;
-  phone: string;
-  photo: string | null;
+  parent: number;
+  parent_name: string;
+  parent_phone: string;
+  parent_email: string;
+  parent_status: string;
+  parent_gender: string;
   relationship: string;
-  is_primary_contact: boolean;
-  can_pickup: boolean;
-  type: 'employee';
+  is_emergency_contact: boolean;
+  is_notifiable: boolean;
+  created_at: string;
 }
 
 interface FinanceSettings {
@@ -84,9 +87,13 @@ export default function StudentDetailPage() {
   const studentId = params.id as string;
 
   const [student, setStudent] = useState<Student | null>(null);
-  const [employeeParents, setEmployeeParents] = useState<EmployeeParent[]>([]);
+  const [studentParents, setStudentParents] = useState<StudentParent[]>([]);
   const [loading, setLoading] = useState(true);
   const [financeSettings, setFinanceSettings] = useState<FinanceSettings | null>(null);
+
+  // Parent modals
+  const [showAddParentModal, setShowAddParentModal] = useState(false);
+  const [showLinkParentModal, setShowLinkParentModal] = useState(false);
 
   // Subjects state
   const [studentSubjects, setStudentSubjects] = useState<Subject[]>([]);
@@ -96,24 +103,60 @@ export default function StudentDetailPage() {
   const [selectedSubjects, setSelectedSubjects] = useState<number[]>([]);
   const [processingSubjects, setProcessingSubjects] = useState(false);
 
+  // Photo upload state
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+
+  // Update modal state
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [classrooms, setClassrooms] = useState<{ id: number; name: string }[]>([]);
+
+  // Cross-branch assign state
+  const [showCrossBranchModal, setShowCrossBranchModal] = useState(false);
+  const [branches, setBranches] = useState<{ id: number; name: string }[]>([]);
+  const [targetBranch, setTargetBranch] = useState<number | null>(null);
+  const [assigningBranch, setAssigningBranch] = useState(false);
+
   useEffect(() => {
     fetchStudent();
     fetchFinanceSettings();
     fetchStudentSubjects();
+    fetchStudentParents();
   }, [studentId]);
 
   const fetchStudent = async () => {
     try {
-      const data = await api.get<{
-        student: Student;
-        employee_parents: EmployeeParent[];
-      }>(`/api/school/students/${studentId}`);
+      const data = await api.get<{ student: Student }>(`/api/school/students/${studentId}`);
       setStudent(data.student);
-      setEmployeeParents(data.employee_parents || []);
     } catch (error) {
       toast.error('Failed to load student');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchStudentParents = async () => {
+    try {
+      const data = await api.get<{ parents: StudentParent[] }>(
+        `/api/school/parents/students/${studentId}/parents/`
+      );
+      setStudentParents(data.parents || []);
+    } catch (error) {
+      console.error('Failed to load parents');
+    }
+  };
+
+  const handleUnlinkParent = async (linkId: number, parentName: string) => {
+    if (!confirm(`Are you sure you want to unlink ${parentName}?`)) {
+      return;
+    }
+
+    try {
+      await api.delete(`/api/school/parents/students/${studentId}/parents/${linkId}/unlink/`);
+      toast.success('Parent unlinked successfully');
+      fetchStudentParents();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to unlink parent');
     }
   };
 
@@ -196,6 +239,91 @@ export default function StudentDetailPage() {
     }
   };
 
+  const handlePhotoUpload = async (file: File) => {
+    setUploadingPhoto(true);
+
+    try {
+      // Upload photo to R2
+      const formData = new FormData();
+      formData.append('photo', file);
+      formData.append('entity_type', 'students');
+
+      const photoResponse = await api.upload<{ photo_url: string }>(
+        '/api/school/students/upload-photo',
+        formData
+      );
+
+      // Update student with new photo URL
+      await api.patch(`/api/school/students/${studentId}`, {
+        profile_picture: photoResponse.photo_url
+      });
+
+      toast.success('Photo updated successfully');
+      setShowPhotoModal(false);
+
+      // Refresh student data
+      fetchStudent();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to upload photo');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const fetchBranches = async () => {
+    try {
+      const data = await api.get<{ branches: { id: number; name: string }[] }>('/api/school/branches');
+      setBranches(data.branches || []);
+    } catch (error) {
+      console.error('Failed to load branches');
+    }
+  };
+
+  const fetchClassrooms = async () => {
+    try {
+      const data = await api.get<{ classes: { id: number; name: string }[] }>('/api/school/academics/classrooms');
+      setClassrooms(data.classes || []);
+    } catch (error) {
+      console.error('Failed to load classrooms');
+    }
+  };
+
+  const handleUpdateClick = async () => {
+    await fetchClassrooms();
+    setShowUpdateModal(true);
+  };
+
+  const handleCrossBranchAssignClick = async () => {
+    await fetchBranches();
+    setShowCrossBranchModal(true);
+  };
+
+  const handleCrossBranchAssign = async () => {
+    if (!targetBranch) {
+      toast.error('Please select a target branch');
+      return;
+    }
+
+    setAssigningBranch(true);
+    try {
+      await api.post('/api/school/students/cross-branch-assign', {
+        student_ids: [Number(studentId)],
+        target_branch: targetBranch,
+      });
+
+      toast.success('Student assigned to new branch successfully');
+      setShowCrossBranchModal(false);
+      setTargetBranch(null);
+
+      // Refresh student data
+      fetchStudent();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to assign student to new branch');
+    } finally {
+      setAssigningBranch(false);
+    }
+  };
+
   const getStatusColor = (status: string) => {
     const colors: { [key: string]: string } = {
       active: 'bg-green-100 text-green-700',
@@ -246,19 +374,29 @@ export default function StudentDetailPage() {
             <div className="flex items-start gap-6">
               {/* Profile Photo */}
               <div className="flex-shrink-0">
-                {student.profile_picture ? (
-                  <Image
-                    src={student.profile_picture}
-                    alt={student.full_name}
-                    width={120}
-                    height={120}
-                    className="w-30 h-30 rounded-full object-cover border-4 border-white shadow-lg"
-                  />
-                ) : (
-                  <div className="w-30 h-30 rounded-full bg-school-primary-navy flex items-center justify-center text-white font-bold text-3xl shadow-lg">
-                    {student.first_name[0]}{student.last_name[0]}
+                <div
+                  onClick={() => setShowPhotoModal(true)}
+                  className="relative cursor-pointer group"
+                  title={student.profile_picture ? 'Change photo' : 'Set photo'}
+                >
+                  {student.profile_picture ? (
+                    <Image
+                      src={student.profile_picture}
+                      alt={student.full_name}
+                      width={120}
+                      height={120}
+                      className="w-30 h-30 rounded-full object-cover border-4 border-white shadow-lg"
+                    />
+                  ) : (
+                    <div className="w-30 h-30 rounded-full bg-school-primary-navy flex items-center justify-center text-white font-bold text-3xl shadow-lg">
+                      {student.first_name[0]}{student.last_name[0]}
+                    </div>
+                  )}
+                  {/* Overlay on hover */}
+                  <div className="absolute inset-0 rounded-full bg-black/0 group-hover:bg-black/50 transition-all flex items-center justify-center pointer-events-none">
+                    <Upload className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
                   </div>
-                )}
+                </div>
               </div>
 
               {/* Name, Admission, Status, Discipline */}
@@ -402,43 +540,75 @@ export default function StudentDetailPage() {
               <div className="bg-[#D0E76A] px-4 py-3 flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-gray-900">Parents / Guardians</h3>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="bg-white">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="bg-white"
+                    onClick={() => setShowAddParentModal(true)}
+                  >
                     <Plus className="w-4 h-4 mr-1" />
                     Add Parent
                   </Button>
-                  <Button variant="outline" size="sm" className="bg-white">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="bg-white"
+                    onClick={() => setShowLinkParentModal(true)}
+                  >
                     <LinkIcon className="w-4 h-4 mr-1" />
                     Link Parent
                   </Button>
                 </div>
               </div>
-              <div className={employeeParents.length === 0 ? "p-3" : "p-5"}>
-                {employeeParents.length === 0 ? (
+              <div className={studentParents.length === 0 ? "p-3" : "p-5"}>
+                {studentParents.length === 0 ? (
                   <p className="text-center py-2 text-gray-500 text-sm">No record</p>
                 ) : (
                   <div className="space-y-3">
-                    {employeeParents.map((parent) => (
+                    {studentParents.map((link) => (
                       <div
-                        key={parent.id}
-                        className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200"
+                        key={link.id}
+                        className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200 hover:bg-gray-100 transition-colors group"
                       >
-                        {parent.photo ? (
-                          <Image
-                            src={parent.photo}
-                            alt={parent.full_name}
-                            width={40}
-                            height={40}
-                            className="w-10 h-10 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="w-10 h-10 rounded-full bg-purple-500 flex items-center justify-center text-white font-semibold text-sm">
-                            {parent.full_name.split(' ').map(n => n[0]).join('')}
+                        <div
+                          onClick={() => router.push(`/school/parents/${link.parent}`)}
+                          className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer"
+                        >
+                          <div className="w-10 h-10 rounded-full bg-purple-500 flex items-center justify-center text-white font-semibold text-sm flex-shrink-0">
+                            {link.parent_name.split(' ').map(n => n[0]).join('')}
                           </div>
-                        )}
-                        <div className="flex-1">
-                          <p className="font-medium text-gray-900 text-sm">{parent.full_name}</p>
-                          <p className="text-xs text-gray-600 capitalize">{parent.relationship} • {parent.phone}</p>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="font-medium text-gray-900 text-sm group-hover:text-school-primary-purple">
+                                {link.parent_name}
+                              </p>
+                              {link.is_emergency_contact && (
+                                <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded">
+                                  Emergency
+                                </span>
+                              )}
+                              {link.is_notifiable && (
+                                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded">
+                                  Notifiable
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-gray-600 capitalize">
+                              {link.relationship} • {link.parent_phone}
+                            </p>
+                          </div>
                         </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleUnlinkParent(link.id, link.parent_name);
+                          }}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 flex-shrink-0"
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
                       </div>
                     ))}
                   </div>
@@ -463,6 +633,97 @@ export default function StudentDetailPage() {
 
           {/* Right Column - 1/3 width */}
           <div className="space-y-6">
+            {/* Update and Actions Buttons */}
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                onClick={handleUpdateClick}
+                variant="outline"
+              >
+                <SquarePen className="w-4 h-4 mr-2" />
+                Update
+              </Button>
+              <div className="relative">
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={() => {
+                    const dropdown = document.getElementById('actions-dropdown');
+                    if (dropdown) {
+                      dropdown.classList.toggle('hidden');
+                    }
+                  }}
+                >
+                  Actions
+                </Button>
+                <div
+                  id="actions-dropdown"
+                  className="hidden absolute top-full mt-2 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-10"
+                >
+                  <div className="p-2">
+                    <button
+                      onClick={() => {
+                        setShowPhotoModal(true);
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <Upload className="w-4 h-4" />
+                      Change Photo
+                    </button>
+                    <button
+                      onClick={() => router.push(`/school/students/${studentId}`)}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add Parent
+                    </button>
+                    <button
+                      onClick={() => router.push(`/school/students/${studentId}`)}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <LinkIcon className="w-4 h-4" />
+                      Link Parent
+                    </button>
+                    <button
+                      onClick={() => router.push(`/school/students/${studentId}`)}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <Receipt className="w-4 h-4" />
+                      Manage Optional Fee Items
+                    </button>
+                    <button
+                      onClick={() => {
+                        handleCrossBranchAssignClick();
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <GitBranch className="w-4 h-4" />
+                      Assign Across Branch
+                    </button>
+                    <button
+                      onClick={() => router.push(`/school/students`)}
+                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                    >
+                      <User className="w-4 h-4" />
+                      All Students
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (confirm('Are you sure you want to delete this student?')) {
+                          // Handle delete
+                        }
+                      }}
+                      className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Delete Student
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Student Menu Card */}
             <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
               <div className="bg-[#D0E76A] px-4 py-3">
@@ -699,6 +960,166 @@ export default function StudentDetailPage() {
               >
                 {processingSubjects ? 'Processing...' : `${subjectAction === 'add' ? 'Add' : 'Remove'} Subjects`}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cross-Branch Assign Modal */}
+      {showCrossBranchModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !assigningBranch && setShowCrossBranchModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-lg font-semibold text-gray-900">Assign Across Branch</h2>
+              <button
+                type="button"
+                onClick={() => setShowCrossBranchModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+                disabled={assigningBranch}
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            <div className="p-6">
+              <div>
+                <Label className="mb-2">
+                  Target Branch <span className="text-red-500">*</span>
+                </Label>
+                <Select
+                  value={targetBranch?.toString() || ''}
+                  onValueChange={(value) => setTargetBranch(value ? parseInt(value) : null)}
+                >
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select target branch..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {branches.map((branch) => (
+                      <SelectItem key={branch.id} value={branch.id.toString()}>
+                        {branch.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 bg-gray-50 flex items-center justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setShowCrossBranchModal(false)}
+                disabled={assigningBranch}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleCrossBranchAssign}
+                disabled={assigningBranch || !targetBranch}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+              >
+                {assigningBranch ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Processing...
+                  </>
+                ) : (
+                  'Submit'
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Update Student Modal */}
+      {student && (
+        <UpdateStudentModal
+          isOpen={showUpdateModal}
+          onClose={() => setShowUpdateModal(false)}
+          student={student}
+          classrooms={classrooms}
+          onSuccess={fetchStudent}
+        />
+      )}
+
+      {/* Add Parent Modal */}
+      <AddParentModal
+        isOpen={showAddParentModal}
+        onClose={() => setShowAddParentModal(false)}
+        studentId={Number(studentId)}
+        onSuccess={fetchStudentParents}
+      />
+
+      {/* Link Parent Modal */}
+      <LinkParentModal
+        isOpen={showLinkParentModal}
+        onClose={() => setShowLinkParentModal(false)}
+        studentId={Number(studentId)}
+        onSuccess={fetchStudentParents}
+      />
+
+      {/* Upload Photo Modal */}
+      {showPhotoModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !uploadingPhoto && setShowPhotoModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            {/* Header */}
+            <div
+              className="px-5 py-4 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-lg font-semibold text-gray-900">
+                {student.profile_picture ? 'Change Photo' : 'Set Photo'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowPhotoModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+                disabled={uploadingPhoto}
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6">
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Select a photo
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      handlePhotoUpload(file);
+                    }
+                  }}
+                  className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-school-primary-navy file:text-white hover:file:bg-opacity-90"
+                  disabled={uploadingPhoto}
+                />
+                <p className="text-xs text-gray-500 mt-2">
+                  Supported formats: JPG, PNG, WEBP (max 5MB)
+                </p>
+              </div>
+
+              {uploadingPhoto && (
+                <div className="text-center py-4">
+                  <div className="w-8 h-8 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                  <p className="text-sm text-gray-600">Uploading photo...</p>
+                </div>
+              )}
             </div>
           </div>
         </div>

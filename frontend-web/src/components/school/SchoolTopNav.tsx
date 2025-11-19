@@ -339,23 +339,22 @@ export default function SchoolTopNav() {
                   if (item.label === 'Dashboard') {
                     return (
                       <NavigationMenuItem key={item.label}>
-                        <Link href="/school/home" legacyBehavior passHref>
-                          <NavigationMenuLink
-                            className={cn(
-                              "inline-flex items-center gap-2 px-4 py-2.5 text-base font-medium rounded-md transition-colors",
-                              pathname === item.items[0].href
-                                ? "text-white hover:text-white"
-                                : "text-gray-700 hover:bg-gray-100"
-                            )}
-                            style={
-                              pathname === item.items[0].href
-                                ? { backgroundColor: primaryColor }
-                                : undefined
-                            }
-                          >
-                            <Icon className="w-0 h-0" />
-                            <span>{item.label}</span>
-                          </NavigationMenuLink>
+                        <Link
+                          href="/school/home"
+                          className={cn(
+                            "inline-flex items-center gap-2 px-4 py-2.5 text-base font-medium rounded-md transition-colors",
+                            pathname === item.items[0].href
+                              ? "text-white hover:text-white"
+                              : "text-gray-700 hover:bg-gray-100"
+                          )}
+                          style={
+                            pathname === item.items[0].href
+                              ? { backgroundColor: primaryColor }
+                              : undefined
+                          }
+                        >
+                          <Icon className="w-0 h-0" />
+                          <span>{item.label}</span>
                         </Link>
                       </NavigationMenuItem>
                     );

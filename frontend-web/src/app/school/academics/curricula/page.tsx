@@ -41,6 +41,16 @@ export default function CurriculaPage() {
   const [selectedCurriculum, setSelectedCurriculum] = useState<Curriculum | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showActionsMenu, setShowActionsMenu] = useState<number | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [formData, setFormData] = useState({
+    name: '',
+    code: '',
+    session_name: 'term',
+    level_name: 'grade',
+    level_starts_from: 1,
+    level_ends_at: 8,
+  });
 
   useEffect(() => {
     fetchCurricula();
@@ -80,6 +90,38 @@ export default function CurriculaPage() {
     }
   };
 
+  const handleCreateCurriculum = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    // Validation
+    if (formData.level_starts_from >= formData.level_ends_at) {
+      toast.error('Starting level must be less than ending level');
+      return;
+    }
+
+    setCreating(true);
+    try {
+      const response = await api.post<{ curriculum: Curriculum }>('/api/school/academics/curricula/create', formData);
+      toast.success('Curriculum created successfully');
+      setShowAddModal(false);
+      // Reset form
+      setFormData({
+        name: '',
+        code: '',
+        session_name: 'term',
+        level_name: 'grade',
+        level_starts_from: 1,
+        level_ends_at: 8,
+      });
+      // Navigate to curriculum detail page
+      router.push(`/school/academics/curricula/${response.curriculum.id}`);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to create curriculum');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   if (loading) {
     return (
       <A4Container>
@@ -106,7 +148,7 @@ export default function CurriculaPage() {
               </p>
             </div>
             <button
-              onClick={() => router.push('/school/academics/curricula/create')}
+              onClick={() => setShowAddModal(true)}
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
               style={{ backgroundColor: '#1E293B' }}
             >
@@ -129,7 +171,7 @@ export default function CurriculaPage() {
                 Get started by creating your first curriculum. Define subjects, grades, and assessment types.
               </p>
               <button
-                onClick={() => router.push('/school/academics/curricula/create')}
+                onClick={() => setShowAddModal(true)}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: '#1E293B' }}
               >
@@ -250,6 +292,171 @@ export default function CurriculaPage() {
           )}
         </div>
       </A4Container>
+
+      {/* Add Curriculum Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !creating && setShowAddModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Modal Header */}
+            <div className="px-6 py-4" style={{ backgroundColor: '#D0E76A' }}>
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-bold text-gray-900">Add Curriculum</h2>
+                <button
+                  type="button"
+                  onClick={() => !creating && setShowAddModal(false)}
+                  disabled={creating}
+                  className="p-1 hover:bg-black/10 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  <X className="w-5 h-5 text-gray-800" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Body */}
+            <form onSubmit={handleCreateCurriculum} className="flex-1 overflow-y-auto">
+              <div className="p-6 space-y-4">
+                {/* Name */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    placeholder="e.g., 8-4-4 Primary, CBC, IGCSE"
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  />
+                </div>
+
+                {/* Code */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Code <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.code}
+                    onChange={(e) => setFormData({ ...formData, code: e.target.value })}
+                    placeholder="e.g., 844-PRI, CBC-001"
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  />
+                </div>
+
+                {/* Session Name */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Session Name <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.session_name}
+                    onChange={(e) => setFormData({ ...formData, session_name: e.target.value })}
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  >
+                    <option value="term">Term</option>
+                    <option value="trimester">Trimester</option>
+                    <option value="semester">Semester</option>
+                  </select>
+                </div>
+
+                {/* Level Name */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Level Name <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.level_name}
+                    onChange={(e) => setFormData({ ...formData, level_name: e.target.value })}
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  >
+                    <option value="form">Form</option>
+                    <option value="grade">Grade</option>
+                    <option value="level">Level</option>
+                    <option value="standard">Standard</option>
+                    <option value="year">Year</option>
+                  </select>
+                </div>
+
+                {/* Level Starts From */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Level Starts From <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.level_starts_from}
+                    onChange={(e) => setFormData({ ...formData, level_starts_from: parseInt(e.target.value) })}
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+                      <option key={num} value={num}>{num}</option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Level Ends At */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    Level Ends At <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.level_ends_at}
+                    onChange={(e) => setFormData({ ...formData, level_ends_at: parseInt(e.target.value) })}
+                    required
+                    disabled={creating}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#D0E76A] focus:border-transparent disabled:opacity-50"
+                  >
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((num) => (
+                      <option key={num} value={num}>{num}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Modal Footer */}
+              <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  disabled={creating}
+                  className="px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creating}
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  style={{ backgroundColor: '#1E293B' }}
+                >
+                  {creating ? (
+                    <>
+                      <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                      Creating...
+                    </>
+                  ) : (
+                    'Submit'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (

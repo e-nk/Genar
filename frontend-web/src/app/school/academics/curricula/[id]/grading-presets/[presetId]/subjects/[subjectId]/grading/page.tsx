@@ -1,37 +1,43 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { 
-  ArrowLeft, 
-  Plus, 
-  Edit, 
-  Trash2,
-  Award,
-  AlertTriangle,
-  Save,
+import Link from 'next/link';
+import {
   X,
+  Trash2,
+  Plus,
+  ChevronDown,
+  Copy,
+  ArrowLeft,
+  Menu
 } from 'lucide-react';
 import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import A4Container from '@/components/A4Container';
 
 interface Grading {
   id: number;
+  grade: string;
   min_score: number;
   max_score: number;
-  grade: string;
   remarks: string;
+}
+
+interface Grade {
+  id: number;
+  name: string;
+  abbreviation: string;
+  points: number;
+}
+
+interface PresetSubject {
+  id: number;
+  subject: number;
+  subject_name: string;
+  subject_code: string;
+  subject_abbreviation: string;
+  has_grading: boolean;
 }
 
 export default function SubjectGradingPage() {
@@ -42,26 +48,42 @@ export default function SubjectGradingPage() {
   const subjectId = params.subjectId as string;
 
   const [gradings, setGradings] = useState<Grading[]>([]);
-  const [subjectName, setSubjectName] = useState('');
+  const [grades, setGrades] = useState<Grade[]>([]);
+  const [presetSubjects, setPresetSubjects] = useState<PresetSubject[]>([]);
+  const [currentSubject, setCurrentSubject] = useState<PresetSubject | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingGrading, setEditingGrading] = useState<Grading | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [gradingToDelete, setGradingToDelete] = useState<Grading | null>(null);
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [selectedGrading, setSelectedGrading] = useState<Grading | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [saving, setSaving] = useState(false);
-  
+  const [copying, setCopying] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
   const [formData, setFormData] = useState({
+    grade: '',
     min_score: '',
     max_score: '',
-    grade: '',
-    remarks: '',
+    remarks: ''
   });
 
   useEffect(() => {
     fetchGradings();
-    fetchSubjectInfo();
+    fetchGrades();
+    fetchPresetSubjects();
   }, [subjectId]);
+
+  // Close actions menu when clicking outside
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setShowActionsMenu(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const fetchGradings = async () => {
     try {
@@ -70,392 +92,612 @@ export default function SubjectGradingPage() {
       );
       setGradings(data.gradings);
     } catch (error) {
-      toast.error('Failed to load gradings');
+      console.error('Failed to load gradings');
     } finally {
       setLoading(false);
     }
   };
 
-  const fetchSubjectInfo = async () => {
+  const fetchGrades = async () => {
     try {
-      const data = await api.get<{ subjects: any[] }>(
-        `/api/school/academics/curricula/${curriculumId}/subjects`
+      const data = await api.get<{ grades: Grade[] }>(
+        `/api/school/academics/curricula/${curriculumId}/grades`
       );
-      const subject = data.subjects.find((s: any) => s.id === parseInt(subjectId));
-      if (subject) {
-        setSubjectName(subject.name);
-      }
+      setGrades(data.grades);
     } catch (error) {
-      console.error('Failed to load subject info');
+      console.error('Failed to load grades');
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-
+  const fetchPresetSubjects = async () => {
     try {
-      if (editingGrading) {
-        await api.patch(
-          `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/${editingGrading.id}`,
-          {
-            min_score: parseFloat(formData.min_score),
-            max_score: parseFloat(formData.max_score),
-            grade: formData.grade,
-            remarks: formData.remarks,
-          }
-        );
-        toast.success('Grading updated successfully');
-      } else {
-        await api.post(
-          `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/create`,
-          {
-            min_score: parseFloat(formData.min_score),
-            max_score: parseFloat(formData.max_score),
-            grade: formData.grade,
-            remarks: formData.remarks,
-          }
-        );
-        toast.success('Grading added successfully');
+      const data = await api.get<any>(
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}`
+      );
+      setPresetSubjects(data.preset_subjects || []);
+      const current = data.preset_subjects?.find((s: PresetSubject) => s.subject === parseInt(subjectId));
+      setCurrentSubject(current || null);
+    } catch (error) {
+      console.error('Failed to load preset subjects');
+    }
+  };
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!formData.grade || !formData.min_score || !formData.max_score || !formData.remarks) {
+      toast.error('All fields are required');
+      return;
+    }
+    setAdding(true);
+    try {
+      // Find the selected grade to get its abbreviation
+      const selectedGrade = grades.find(g => g.id === parseInt(formData.grade));
+      if (!selectedGrade) {
+        toast.error('Invalid grade selected');
+        setAdding(false);
+        return;
       }
 
-      setFormData({ min_score: '', max_score: '', grade: '', remarks: '' });
-      setShowForm(false);
-      setEditingGrading(null);
+      await api.post(
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/create`,
+        {
+          grade: selectedGrade.abbreviation,
+          min_score: parseFloat(formData.min_score),
+          max_score: parseFloat(formData.max_score),
+          remarks: formData.remarks
+        }
+      );
+      toast.success('Grade range added successfully');
+      setShowAddModal(false);
+      setFormData({ grade: '', min_score: '', max_score: '', remarks: '' });
       fetchGradings();
     } catch (error: any) {
-      toast.error(error.message || 'Failed to save grading');
+      toast.error(error.message || 'Failed to add grade range');
     } finally {
-      setSaving(false);
+      setAdding(false);
     }
   };
 
-  const handleEdit = (grading: Grading) => {
-    setEditingGrading(grading);
-    setFormData({
-      min_score: grading.min_score.toString(),
-      max_score: grading.max_score.toString(),
-      grade: grading.grade,
-      remarks: grading.remarks,
-    });
-    setShowForm(true);
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedGrading || !formData.grade || !formData.min_score || !formData.max_score || !formData.remarks) {
+      toast.error('All fields are required');
+      return;
+    }
+    setUpdating(true);
+    try {
+      // Find the selected grade to get its abbreviation
+      const selectedGrade = grades.find(g => g.id === parseInt(formData.grade));
+      if (!selectedGrade) {
+        toast.error('Invalid grade selected');
+        setUpdating(false);
+        return;
+      }
+
+      await api.patch(
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/${selectedGrading.id}`,
+        {
+          grade: selectedGrade.abbreviation,
+          min_score: parseFloat(formData.min_score),
+          max_score: parseFloat(formData.max_score),
+          remarks: formData.remarks
+        }
+      );
+      toast.success('Grade range updated successfully');
+      setShowUpdateModal(false);
+      setSelectedGrading(null);
+      setFormData({ grade: '', min_score: '', max_score: '', remarks: '' });
+      fetchGradings();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update grade range');
+    } finally {
+      setUpdating(false);
+    }
   };
 
-  const handleDeleteClick = (grading: Grading) => {
-    setGradingToDelete(grading);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleDeleteConfirm = async () => {
-    if (!gradingToDelete) return;
-
+  const handleDelete = async () => {
+    if (!selectedGrading) return;
     setDeleting(true);
     try {
       await api.delete(
-        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/${gradingToDelete.id}`
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/${selectedGrading.id}`
       );
-      toast.success('Grading deleted successfully');
-      setDeleteDialogOpen(false);
-      setGradingToDelete(null);
+      toast.success('Grade range deleted successfully');
+      setShowUpdateModal(false);
+      setSelectedGrading(null);
       fetchGradings();
     } catch (error) {
-      toast.error('Failed to delete grading');
+      toast.error('Failed to delete grade range');
     } finally {
       setDeleting(false);
     }
   };
 
-  const cancelForm = () => {
-    setShowForm(false);
-    setEditingGrading(null);
-    setFormData({ min_score: '', max_score: '', grade: '', remarks: '' });
+  const handleCopyGrading = async (targetSubjectId: number) => {
+    setCopying(true);
+    try {
+      await api.post(
+        `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subjectId}/gradings/copy`,
+        { target_subject_id: targetSubjectId }
+      );
+      toast.success('Grading copied successfully');
+      setShowActionsMenu(false);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to copy grading');
+    } finally {
+      setCopying(false);
+    }
+  };
+
+  const openUpdateModal = (grading: Grading) => {
+    setSelectedGrading(grading);
+    // Find the grade by abbreviation to get its ID
+    const matchedGrade = grades.find(g => g.abbreviation === grading.grade);
+    setFormData({
+      grade: matchedGrade ? matchedGrade.id.toString() : grading.grade.toString(),
+      min_score: grading.min_score.toString(),
+      max_score: grading.max_score.toString(),
+      remarks: grading.remarks
+    });
+    setShowUpdateModal(true);
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[50vh]">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-school-primary-purple border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-600 text-sm">Loading grading configuration...</p>
+      <A4Container>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <div className="text-center">
+            <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-gray-600">Loading grading configuration...</p>
+          </div>
         </div>
-      </div>
+      </A4Container>
     );
   }
 
   return (
     <>
-      <div className="max-w-[1400px]">
-        {/* Compact Header */}
-        <div className="flex items-center justify-between mb-4">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => router.back()}
-              className="text-gray-700 hover:text-gray-900 px-2"
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
-            <div 
-              className="p-2 rounded-lg"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
-              <Award className="w-5 h-5 text-gray-800" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-gray-900">Grading Configuration</h1>
-              <p className="text-sm text-gray-600">{subjectName}</p>
-            </div>
-          </div>
-          {!showForm && (
-            <Button
-              onClick={() => setShowForm(true)}
-              size="sm"
-              className="bg-school-primary-purple hover:bg-school-primary-purple/90"
-            >
-              <Plus className="w-4 h-4 mr-2" />
-              Add Grade Range
-            </Button>
-          )}
-        </div>
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header */}
+          <div className="bg-[#D0E76A] rounded-lg border border-gray-200 py-3 px-6">
+            <div className="flex items-center justify-between">
+              <h1 className="text-xl font-bold text-gray-900">Subject Grading</h1>
 
-        {/* 2-Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          {/* Left Column - Form (1/3) */}
-          <div className="lg:col-span-1">
-            <div className="bg-white rounded-lg border border-gray-200 p-4 sticky top-4">
-              <h3 className="text-base font-semibold text-gray-900 mb-4">
-                {showForm ? (editingGrading ? 'Edit Grade Range' : 'Add Grade Range') : 'Quick Add'}
-              </h3>
-              
-              {!showForm ? (
-                <div className="text-center py-8">
-                  <Award className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                  <p className="text-sm text-gray-600 mb-4">
-                    Click "Add Grade Range" to create a new grading range
-                  </p>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-3">
-                  <div>
-                    <Label className="text-xs font-medium mb-1.5 block">
-                      Min Score <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={formData.min_score}
-                      onChange={(e) => setFormData({ ...formData, min_score: e.target.value })}
-                      placeholder="e.g., 80"
-                      required
-                      className="h-9 text-sm focus:ring-school-primary-purple"
-                    />
-                  </div>
+              <div className="flex items-center gap-3">
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity text-sm"
+                >
+                  <Plus className="w-4 h-4" />
+                  Add Grade
+                </button>
 
-                  <div>
-                    <Label className="text-xs font-medium mb-1.5 block">
-                      Max Score <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      type="number"
-                      step="0.01"
-                      value={formData.max_score}
-                      onChange={(e) => setFormData({ ...formData, max_score: e.target.value })}
-                      placeholder="e.g., 100"
-                      required
-                      className="h-9 text-sm focus:ring-school-primary-purple"
-                    />
-                  </div>
-
-                  <div>
-                    <Label className="text-xs font-medium mb-1.5 block">
-                      Grade <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      value={formData.grade}
-                      onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
-                      placeholder="e.g., A"
-                      required
-                      className="h-9 text-sm focus:ring-school-primary-purple"
-                    />
-                  </div>
-
-                  <div>
-                    <Label className="text-xs font-medium mb-1.5 block">
-                      Remarks <span className="text-red-500">*</span>
-                    </Label>
-                    <Input
-                      value={formData.remarks}
-                      onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
-                      placeholder="e.g., Excellent"
-                      required
-                      className="h-9 text-sm focus:ring-school-primary-purple"
-                    />
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <Button 
-                      type="button" 
-                      variant="outline" 
-                      onClick={cancelForm} 
-                      size="sm"
-                      className="flex-1"
-                    >
-                      <X className="w-3 h-3 mr-1" />
-                      Cancel
-                    </Button>
-                    <Button 
-                      type="submit" 
-                      disabled={saving} 
-                      size="sm"
-                      className="flex-1 bg-school-primary-purple hover:bg-school-primary-purple/90"
-                    >
-                      <Save className="w-3 h-3 mr-1" />
-                      {saving ? 'Saving...' : editingGrading ? 'Update' : 'Add'}
-                    </Button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
-
-          {/* Right Column - Table (2/3) */}
-          <div className="lg:col-span-2">
-            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-              <div 
-                className="px-4 py-3 border-b flex items-center justify-between"
-                style={{ backgroundColor: '#D0E76A', borderColor: '#bcd654' }}
-              >
-                <h2 className="text-base font-semibold text-gray-900">Grade Ranges</h2>
-                <span className="text-xs font-medium text-gray-700 bg-white px-2 py-1 rounded">
-                  {gradings.length} {gradings.length === 1 ? 'Range' : 'Ranges'}
-                </span>
-              </div>
-
-              {gradings.length === 0 ? (
-                <div className="text-center py-12 px-4">
-                  <div className="w-16 h-16 bg-orange-50 rounded-full flex items-center justify-center mx-auto mb-3">
-                    <Award className="w-8 h-8 text-orange-600" />
-                  </div>
-                  <p className="text-sm text-gray-600 mb-4">No grade ranges configured yet</p>
-                  <Button
-                    onClick={() => setShowForm(true)}
-                    size="sm"
-                    className="bg-school-primary-purple hover:bg-school-primary-purple/90"
+                {/* Actions Dropdown */}
+                <div className="relative" ref={actionsMenuRef}>
+                  <button
+                    onClick={() => setShowActionsMenu(!showActionsMenu)}
+                    className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors text-sm bg-white"
                   >
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add First Grade Range
-                  </Button>
+                    Actions
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+
+                  {showActionsMenu && (
+                    <div className="absolute right-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-gray-200 py-2 z-50">
+                      {/* Copy Grading */}
+                      <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">
+                        Copy Grading To
+                      </div>
+                      {presetSubjects
+                        .filter(s => s.subject !== parseInt(subjectId))
+                        .map(subject => (
+                          <button
+                            key={subject.subject}
+                            onClick={() => handleCopyGrading(subject.subject)}
+                            disabled={copying}
+                            className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors disabled:opacity-50"
+                          >
+                            <Copy className="w-4 h-4" />
+                            {subject.subject_name}
+                          </button>
+                        ))}
+
+                      <hr className="my-2 border-gray-200" />
+
+                      {/* Navigate to other subjects */}
+                      <div className="px-3 py-2 text-xs font-semibold text-gray-500 uppercase">
+                        Other Subjects
+                      </div>
+                      {presetSubjects
+                        .filter(s => s.subject !== parseInt(subjectId))
+                        .map(subject => (
+                          <button
+                            key={subject.subject}
+                            onClick={() => {
+                              router.push(`/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subject.subject}/grading`);
+                              setShowActionsMenu(false);
+                            }}
+                            className="w-full flex items-center justify-between px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+                          >
+                            <span>{subject.subject_name}</span>
+                            {subject.has_grading && (
+                              <span className="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded">
+                                Complete
+                              </span>
+                            )}
+                          </button>
+                        ))}
+
+                      <hr className="my-2 border-gray-200" />
+
+                      <button
+                        onClick={() => {
+                          router.back();
+                          setShowActionsMenu(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                        Go Back
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          router.push(`/school/academics/curricula/${curriculumId}/grading-presets`);
+                          setShowActionsMenu(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+                      >
+                        <Menu className="w-4 h-4" />
+                        All Grading Presets
+                      </button>
+                    </div>
+                  )}
                 </div>
-              ) : (
+              </div>
+            </div>
+          </div>
+
+          {/* Subject Info */}
+          {currentSubject && (
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-bold text-gray-900">{currentSubject.subject_name}</h2>
+              <p className="text-sm text-gray-600">{currentSubject.subject_code}</p>
+              <span className={`text-xs px-2 py-0.5 rounded font-medium ${
+                currentSubject.has_grading
+                  ? 'bg-green-100 text-green-700'
+                  : 'bg-yellow-100 text-yellow-700'
+              }`}>
+                {currentSubject.has_grading ? 'Complete' : 'Pending'}
+              </span>
+            </div>
+          )}
+
+          {/* Grade Ranges Section */}
+          <div className="space-y-3">
+
+            {gradings.length === 0 ? (
+              <div className="text-center py-8 text-gray-500 text-sm border border-gray-200 rounded-lg">
+                No grade ranges configured yet. Click "Add Grade" to create one.
+              </div>
+            ) : (
+              <>
                 <div className="overflow-x-auto">
-                  <table className="w-full">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                      <tr>
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-gray-700 uppercase">
-                          Grade
-                        </th>
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-gray-700 uppercase">
-                          Score Range
-                        </th>
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-gray-700 uppercase">
-                          Remarks
-                        </th>
-                        <th className="text-right px-4 py-2 text-xs font-semibold text-gray-700 uppercase">
-                          Actions
-                        </th>
+                  <table className="w-full border-collapse border border-gray-200">
+                    <thead>
+                      <tr className="border-b border-gray-200 bg-gray-50">
+                        <th className="text-left py-1.5 px-2 text-xs font-bold text-gray-500 border border-gray-200">Minimum</th>
+                        <th className="text-left py-1.5 px-2 text-xs font-bold text-gray-500 border border-gray-200">Maximum</th>
+                        <th className="text-left py-1.5 px-2 text-xs font-bold text-gray-500 border border-gray-200">Grade</th>
+                        <th className="text-left py-1.5 px-2 text-xs font-bold text-gray-500 border border-gray-200">Remarks</th>
+                        <th className="text-right py-1.5 px-2 text-xs font-bold text-gray-500 border border-gray-200">Action</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-gray-200">
+                    <tbody>
                       {gradings.map((grading) => (
-                        <tr key={grading.id} className="hover:bg-gray-50 transition-colors">
-                          <td className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <div className="p-1.5 bg-orange-100 rounded">
-                                <Award className="w-3.5 h-3.5 text-orange-700" />
-                              </div>
-                              <span className="text-base font-bold text-gray-900">
-                                {grading.grade}
-                              </span>
-                            </div>
+                        <tr key={grading.id} className="border-b border-gray-100 hover:bg-gray-50">
+                          <td className="py-2 px-2 border border-gray-200">
+                            <p className="text-sm text-gray-700">{grading.min_score}</p>
                           </td>
-                          <td className="px-4 py-3">
-                            <span className="text-sm font-medium text-gray-900">
-                              {grading.min_score} - {grading.max_score}
-                            </span>
+                          <td className="py-2 px-2 border border-gray-200">
+                            <p className="text-sm text-gray-700">{grading.max_score}</p>
                           </td>
-                          <td className="px-4 py-3">
-                            <span className="text-sm text-gray-600">{grading.remarks}</span>
+                          <td className="py-2 px-2 border border-gray-200">
+                            <p className="text-sm font-medium text-gray-900">
+                              {grading.grade}
+                            </p>
                           </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => handleEdit(grading)}
-                                className="p-1.5 text-gray-600 hover:bg-gray-100 rounded transition-colors"
-                                title="Edit"
-                              >
-                                <Edit className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteClick(grading)}
-                                className="p-1.5 text-red-600 hover:bg-red-50 rounded transition-colors"
-                                title="Delete"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            </div>
+                          <td className="py-2 px-2 border border-gray-200">
+                            <p className="text-sm text-gray-700">{grading.remarks}</p>
+                          </td>
+                          <td className="py-2 px-2 text-right border border-gray-200">
+                            <button
+                              onClick={() => openUpdateModal(grading)}
+                              className="text-xs text-school-primary-navy hover:underline font-medium"
+                            >
+                              Update
+                            </button>
+                            <span className="mx-1.5 text-gray-300">|</span>
+                            <button
+                              onClick={() => openUpdateModal(grading)}
+                              className="text-xs text-school-primary-navy hover:underline font-medium"
+                            >
+                              Delete
+                            </button>
                           </td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+                <div className="text-xs text-gray-600">
+                  Showing 1 - {gradings.length} of {gradings.length}
+                </div>
+              </>
+            )}
           </div>
         </div>
-      </div>
+      </A4Container>
 
-      {/* Delete Dialog */}
-      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <div className="p-2 bg-red-100 rounded-lg">
-                <AlertTriangle className="w-5 h-5 text-red-600" />
+      {/* Add Grade Range Modal */}
+      {showAddModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !adding && setShowAddModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-[#D0E76A] border-b border-gray-200">
+              <h2 className="text-base font-semibold text-gray-900">Add Grade Range</h2>
+              <button
+                type="button"
+                onClick={() => !adding && setShowAddModal(false)}
+                disabled={adding}
+                className="p-1 hover:bg-[#C0D75A] rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleAdd}>
+              <div className="p-4 space-y-3">
+                {/* Grade */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Grade <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.grade}
+                    onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy text-sm"
+                    required
+                  >
+                    <option value="">Select grade</option>
+                    {grades.map((grade) => (
+                      <option key={grade.id} value={grade.id}>
+                        {grade.name} ({grade.abbreviation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Min and Max Score - Side by Side */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Min Score <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.min_score}
+                      onChange={(e) => setFormData({ ...formData, min_score: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy text-sm"
+                      placeholder="79.50"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Max Score <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.max_score}
+                      onChange={(e) => setFormData({ ...formData, max_score: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy text-sm"
+                      placeholder="100.00"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Remarks */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Remarks <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.remarks}
+                    onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy text-sm"
+                    placeholder="e.g., Excellent"
+                    required
+                  />
+                </div>
               </div>
-              Delete Grade Range?
-            </DialogTitle>
-            <DialogDescription>
-              Are you sure you want to delete grade <strong>{gradingToDelete?.grade}</strong> 
-              ({gradingToDelete?.min_score} - {gradingToDelete?.max_score})? 
-              This action cannot be undone.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeleteDialogOpen(false)} disabled={deleting}>
-              Cancel
-            </Button>
-            <Button 
-              onClick={handleDeleteConfirm} 
-              disabled={deleting}
-              className="bg-red-600 hover:bg-red-700"
-            >
-              {deleting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
-                  Deleting...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Delete
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
+              {/* Footer */}
+              <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  disabled={adding}
+                  className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={adding}
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-school-primary-navy text-sm"
+                >
+                  {adding ? (
+                    <>
+                      <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                      Adding...
+                    </>
+                  ) : (
+                    'Submit'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Update Grade Range Modal - Right Side */}
+      {showUpdateModal && selectedGrading && (
+        <div className="fixed inset-0 z-50">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => !updating && !deleting && setShowUpdateModal(false)}
+          ></div>
+
+          <div className="absolute right-0 top-0 bottom-0 w-full max-w-md bg-white shadow-xl overflow-y-auto">
+            {/* Header */}
+            <div className="px-4 py-3 flex items-center justify-between bg-[#D0E76A] border-b border-gray-200 sticky top-0">
+              <h2 className="text-base font-semibold text-gray-900">Update Grade Range</h2>
+              <button
+                type="button"
+                onClick={() => !updating && !deleting && setShowUpdateModal(false)}
+                disabled={updating || deleting}
+                className="p-1 hover:bg-[#C0D75A] rounded-lg transition-colors disabled:opacity-50"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleUpdate}>
+              <div className="p-4 space-y-4">
+                {/* Grade */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Grade <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={formData.grade}
+                    onChange={(e) => setFormData({ ...formData, grade: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    required
+                  >
+                    <option value="">Select grade</option>
+                    {grades.map((grade) => (
+                      <option key={grade.id} value={grade.id}>
+                        {grade.name} ({grade.abbreviation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Min and Max Score */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Min Score <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.min_score}
+                      onChange={(e) => setFormData({ ...formData, min_score: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Max Score <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={formData.max_score}
+                      onChange={(e) => setFormData({ ...formData, max_score: e.target.value })}
+                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Remarks */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Remarks <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.remarks}
+                    onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Separator */}
+              <hr className="border-gray-200" />
+
+              {/* Delete Section */}
+              <div className="p-4">
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  disabled={updating || deleting}
+                  className="flex items-center gap-2 text-red-600 hover:text-red-700 text-sm disabled:opacity-50"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>{deleting ? 'Deleting...' : 'Delete'}</span>
+                </button>
+              </div>
+
+              {/* Footer */}
+              <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowUpdateModal(false)}
+                  disabled={updating || deleting}
+                  className="px-4 py-2 bg-[#98C1D9] hover:bg-[#88B1C9] text-gray-900 rounded-lg transition-colors disabled:opacity-50 text-sm"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updating || deleting}
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-school-primary-navy text-sm"
+                >
+                  {updating ? (
+                    <>
+                      <div className="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2" />
+                      Updating...
+                    </>
+                  ) : (
+                    'Update Grade Range'
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }

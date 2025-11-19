@@ -3155,21 +3155,21 @@ class AssessmentPaperListView(APIView):
                 assessment=assessment
             ).select_related('subject').order_by('subject', 'paper_number')
 
-            # Get subject grading statuses for this grading preset
+            # Get subject grading statuses for this grading preset (check if has_grading exists)
             subject_grading_map = {}
-            subject_gradings = SubjectGrading.objects.filter(
+            subjects_with_grading = SubjectGrading.objects.filter(
                 grading_preset=assessment.grading_preset
-            ).values('subject_id', 'is_complete')
+            ).values_list('subject_id', flat=True).distinct()
             
-            for sg in subject_gradings:
-                subject_grading_map[sg['subject_id']] = sg['is_complete']
+            for subject_id in subjects_with_grading:
+                subject_grading_map[subject_id] = True
 
             # Build response with subject grading status
             papers_data = []
             for paper in papers:
                 paper_data = AssessmentPaperSerializer(paper).data
-                # Add subject grading status
-                paper_data['subject_is_complete'] = subject_grading_map.get(paper.subject_id, False)
+                # Add subject grading status (has_grading)
+                paper_data['subject_has_grading'] = subject_grading_map.get(paper.subject_id, False)
                 papers_data.append(paper_data)
 
             return Response({
@@ -3344,23 +3344,18 @@ class AssessmentSubjectsView(APIView):
             # Build response with grading status
             subjects_data = []
             for subject in subjects:
-                # Get subject grading status from the grading preset
-                try:
-                    subject_grading = SubjectGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        subject=subject
-                    ).first()
-                    
-                    is_complete = subject_grading.is_complete if subject_grading else False
-                except SubjectGrading.DoesNotExist:
-                    is_complete = False
+                # Check if subject has grading configuration (has_grading)
+                has_grading = SubjectGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    subject=subject
+                ).exists()
 
                 subjects_data.append({
                     'id': subject.id,
                     'name': subject.name,
                     'code': subject.code,
                     'abbreviation': subject.abbreviation,
-                    'is_complete': is_complete
+                    'has_grading': has_grading
                 })
 
             return Response({

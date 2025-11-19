@@ -505,9 +505,9 @@ class AssessmentResultSerializer(serializers.ModelSerializer):
     """Serializer for assessment results."""
     student_name = serializers.SerializerMethodField()
     student_admission_number = serializers.CharField(source='assessment_student.student.admission_number', read_only=True)
-    paper_code = serializers.CharField(source='assessment_paper.paper_code', read_only=True)
-    paper_name = serializers.CharField(source='assessment_paper.name', read_only=True)
-    max_marks = serializers.DecimalField(source='assessment_paper.max_marks', max_digits=5, decimal_places=2, read_only=True)
+    paper_code = serializers.CharField(source='assessment_paper.code', read_only=True)
+    paper_name = serializers.CharField(source='assessment_paper.paper_name', read_only=True)
+    max_marks = serializers.DecimalField(source='assessment_paper.max_score', max_digits=5, decimal_places=2, read_only=True)
     subject_name = serializers.CharField(source='assessment_paper.subject.name', read_only=True)
     submitted_by_name = serializers.SerializerMethodField()
     

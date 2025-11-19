@@ -3925,14 +3925,16 @@ class AssessmentResultsOverviewView(APIView):
                         'subject_code': subject.code,
                         'subject_name': subject.name,
                         'paper_id': paper.id,
-                        'paper_code': paper.paper_code,
-                        'paper_name': paper.name,
+                        'paper_code': paper.code,
+                        'paper_name': paper.paper_name,
                         'classroom_id': classroom.id,
                         'classroom_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                        'classroom_full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
                         'submissions': f"{submitted_count}/{students_taking_subject}",
                         'submitted_count': submitted_count,
                         'total_students': students_taking_subject,
                         'status': submission_status,
+                        'max_marks': paper.max_score,
                     })
 
             return Response({
@@ -4019,17 +4021,24 @@ class AssessmentResultsSubmissionView(APIView):
                 })
 
             return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name,
+                },
                 'paper': {
                     'id': paper.id,
-                    'code': paper.paper_code,
-                    'name': paper.name,
-                    'max_marks': float(paper.max_marks),
+                    'paper_code': paper.code,
+                    'paper_name': paper.paper_name,
+                    'max_marks': paper.max_score,
                     'subject_name': paper.subject.name,
-                    'subject_code': paper.subject.code,
                 },
                 'classroom': {
                     'id': classroom.id,
-                    'name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                    'name': classroom.name,
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
                 },
                 'results': results_data
             })

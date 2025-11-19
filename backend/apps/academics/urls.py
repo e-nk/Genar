@@ -52,7 +52,11 @@ urlpatterns = [
     # Grading Preset Subjects
     path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/add/', views.GradingPresetSubjectAddView.as_view(), name='grading-preset-subject-add'),
     path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/remove/', views.GradingPresetSubjectRemoveView.as_view(), name='grading-preset-subject-remove'),
-    
+
+    # Grading Criteria (Mean Grade Configuration)
+    path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/criteria/create/', views.GradingCriteriaCreateView.as_view(), name='grading-criteria-create'),
+    path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/criteria/<int:criteria_id>/', views.GradingCriteriaDetailView.as_view(), name='grading-criteria-detail'),
+
     # ===== ASSESSMENT TYPES =====
     path('curricula/<int:curriculum_id>/assessment-types/', views.AssessmentTypeListView.as_view(), name='assessment-type-list'),
     path('curricula/<int:curriculum_id>/assessment-types/create/', views.AssessmentTypeCreateView.as_view(), name='assessment-type-create'),

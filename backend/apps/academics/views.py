@@ -8,14 +8,14 @@ from django.core.cache import cache
 
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
-    GradingPreset, GradingPresetSubject, AssessmentType,
-    SubjectGrading, Term, Stream
+    GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
+    AssessmentType, SubjectGrading, Term, Stream
 )
 from apps.students.models import Student
 from .serializers import (
     AcademicYearSerializer, CurriculumSerializer, CurriculumDetailSerializer,
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
-    GradingPresetSerializer, GradingPresetSubjectSerializer,
+    GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer
 )
 
@@ -1123,7 +1123,137 @@ class GradingPresetRefreshStatusView(APIView):
             return Response({
                 'error': 'Grading preset not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
+
+# ===== GRADING CRITERIA =====
+
+class GradingCriteriaCreateView(APIView):
+    """Create grading criteria for a grading preset."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, curriculum_id, preset_id):
+        """Create new grading criteria."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can create grading criteria'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+
+            data = request.data.copy()
+            data['grading_preset'] = preset.id
+
+            serializer = GradingCriteriaSerializer(data=data)
+
+            if serializer.is_valid():
+                criteria = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grading criteria created successfully',
+                    'criteria': GradingCriteriaSerializer(criteria).data
+                }, status=status.HTTP_201_CREATED)
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except GradingPreset.DoesNotExist:
+            return Response({
+                'error': 'Grading preset not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class GradingCriteriaDetailView(APIView):
+    """Get, update, or delete grading criteria."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, curriculum_id, preset_id, criteria_id):
+        """Get grading criteria details."""
+        try:
+            criteria = GradingCriteria.objects.prefetch_related(
+                'considered_subjects__subject'
+            ).get(
+                id=criteria_id,
+                grading_preset_id=preset_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            serializer = GradingCriteriaSerializer(criteria)
+            return Response(serializer.data)
+
+        except GradingCriteria.DoesNotExist:
+            return Response({
+                'error': 'Grading criteria not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, curriculum_id, preset_id, criteria_id):
+        """Update grading criteria."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can update grading criteria'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            criteria = GradingCriteria.objects.get(
+                id=criteria_id,
+                grading_preset_id=preset_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            serializer = GradingCriteriaSerializer(
+                criteria,
+                data=request.data,
+                partial=True
+            )
+
+            if serializer.is_valid():
+                updated_criteria = serializer.save()
+                return Response({
+                    'success': True,
+                    'message': 'Grading criteria updated successfully',
+                    'criteria': GradingCriteriaSerializer(updated_criteria).data
+                })
+
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+        except GradingCriteria.DoesNotExist:
+            return Response({
+                'error': 'Grading criteria not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, curriculum_id, preset_id, criteria_id):
+        """Delete grading criteria."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can delete grading criteria'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            criteria = GradingCriteria.objects.get(
+                id=criteria_id,
+                grading_preset_id=preset_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            criteria.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Grading criteria deleted successfully'
+            }, status=status.HTTP_200_OK)
+
+        except GradingCriteria.DoesNotExist:
+            return Response({
+                'error': 'Grading criteria not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 # ===== ASSESSMENT TYPES =====
 
 class AssessmentTypeListView(APIView):

@@ -682,6 +682,74 @@ class GradingPresetSubject(models.Model):
         return f"{self.grading_preset.name} - {self.subject.name}"
 
 
+class GradingCriteria(models.Model):
+    """
+    Mean grade criteria for grading presets.
+    Defines which subjects are considered and how many best picks to use.
+    Example: Best 3 of (English, Kiswahili, Math) with priority 1
+    """
+    PRIORITY_CHOICES = [
+        (1, 'Priority 1'),
+        (2, 'Priority 2'),
+        (3, 'Priority 3'),
+        (4, 'Priority 4'),
+        (5, 'Priority 5'),
+        (6, 'Priority 6'),
+    ]
+
+    grading_preset = models.ForeignKey(
+        GradingPreset,
+        on_delete=models.CASCADE,
+        related_name='grading_criteria'
+    )
+    priority = models.IntegerField(
+        choices=PRIORITY_CHOICES,
+        default=1,
+        help_text='Priority for mean grade calculation'
+    )
+    best_pick = models.IntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+        help_text='Number of best subjects to pick from considered subjects'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'grading_criteria'
+        ordering = ['grading_preset', 'priority']
+
+    def __str__(self):
+        return f"{self.grading_preset.name} - Priority {self.priority} (Best {self.best_pick})"
+
+
+class GradingCriteriaSubject(models.Model):
+    """
+    Subjects considered in a grading criteria.
+    """
+    grading_criteria = models.ForeignKey(
+        GradingCriteria,
+        on_delete=models.CASCADE,
+        related_name='considered_subjects'
+    )
+    subject = models.ForeignKey(
+        Subject,
+        on_delete=models.CASCADE
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'grading_criteria_subjects'
+        unique_together = ['grading_criteria', 'subject']
+
+    def __str__(self):
+        return f"{self.grading_criteria} - {self.subject.name}"
+
+
 class AssessmentType(models.Model):
     """
     Types of assessments (e.g., Midterm Exam, End Term Exam, CAT 1).

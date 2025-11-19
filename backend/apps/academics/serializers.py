@@ -1,7 +1,8 @@
 from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
-    GradingPreset, GradingPresetSubject, AssessmentType, Term, SubjectGrading, Stream
+    GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
+    AssessmentType, Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -171,21 +172,23 @@ class GradingPresetSubjectSerializer(serializers.ModelSerializer):
 class GradingPresetSerializer(serializers.ModelSerializer):
     """Serializer for grading presets."""
     preset_subjects = GradingPresetSubjectSerializer(many=True, read_only=True)
+    grading_criteria = serializers.SerializerMethodField()
     subject_count = serializers.SerializerMethodField()
     subjects_with_grading = serializers.SerializerMethodField()  # NEW
-    
+
     class Meta:
         model = GradingPreset
         fields = [
             'id', 'curriculum', 'name', 'status', 'best_pick_count',
-            'subject_count', 'subjects_with_grading', 'preset_subjects',  # Added subjects_with_grading
+            'subject_count', 'subjects_with_grading', 'preset_subjects',
+            'grading_criteria',  # Added grading_criteria
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
-    
+
     def get_subject_count(self, obj):
         return obj.preset_subjects.count()
-    
+
     def get_subjects_with_grading(self, obj):
         """Return count of subjects that have grading ranges defined."""
         from apps.academics.models import SubjectGrading
@@ -198,6 +201,112 @@ class GradingPresetSerializer(serializers.ModelSerializer):
             if has_grading:
                 count += 1
         return count
+
+    def get_grading_criteria(self, obj):
+        """Return grading criteria with considered subjects."""
+        from apps.academics.serializers import GradingCriteriaSerializer
+        criteria = obj.grading_criteria.all()
+        return GradingCriteriaSerializer(criteria, many=True).data
+
+
+class GradingCriteriaSubjectSerializer(serializers.ModelSerializer):
+    """Serializer for grading criteria subjects."""
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    subject_code = serializers.CharField(source='subject.code', read_only=True)
+    subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
+
+    class Meta:
+        model = GradingCriteriaSubject
+        fields = [
+            'id', 'subject', 'subject_name', 'subject_code', 'subject_abbreviation'
+        ]
+
+
+class GradingCriteriaSerializer(serializers.ModelSerializer):
+    """Serializer for grading criteria."""
+    # For reading: return array of subject objects with details
+    considered_subjects_details = GradingCriteriaSubjectSerializer(
+        source='considered_subjects',
+        many=True,
+        read_only=True
+    )
+    # For writing: accept array of subject IDs
+    considered_subjects = serializers.ListField(
+        child=serializers.IntegerField(),
+        write_only=True,
+        required=False
+    )
+
+    class Meta:
+        model = GradingCriteria
+        fields = [
+            'id', 'grading_preset', 'priority', 'best_pick',
+            'considered_subjects', 'considered_subjects_details',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def to_representation(self, instance):
+        """Custom representation to return considered_subjects as array of IDs."""
+        data = super().to_representation(instance)
+        # Get subject IDs from the considered_subjects_details
+        subject_ids = [cs['subject'] for cs in data.get('considered_subjects_details', [])]
+        # Replace considered_subjects with the IDs array
+        data['considered_subjects'] = subject_ids
+        # Remove the details field as we've merged it
+        data.pop('considered_subjects_details', None)
+        return data
+
+    def create(self, validated_data):
+        considered_subject_ids = validated_data.pop('considered_subjects', [])
+        criteria = GradingCriteria.objects.create(**validated_data)
+
+        # Add considered subjects
+        for subject_id in considered_subject_ids:
+            GradingCriteriaSubject.objects.create(
+                grading_criteria=criteria,
+                subject_id=subject_id
+            )
+
+        return criteria
+
+    def update(self, instance, validated_data):
+        considered_subject_ids = validated_data.pop('considered_subjects', None)
+
+        # Update basic fields
+        instance.priority = validated_data.get('priority', instance.priority)
+        instance.best_pick = validated_data.get('best_pick', instance.best_pick)
+        instance.save()
+
+        # Update considered subjects if provided
+        if considered_subject_ids is not None:
+            # Remove all existing subjects
+            instance.considered_subjects.all().delete()
+
+            # Add new subjects
+            for subject_id in considered_subject_ids:
+                GradingCriteriaSubject.objects.create(
+                    grading_criteria=instance,
+                    subject_id=subject_id
+                )
+
+        return instance
+
+
+class SubjectGradingSerializer(serializers.ModelSerializer):
+    """Serializer for subject grading ranges."""
+    grade_name = serializers.CharField(source='grade.name', read_only=True, allow_null=True)
+    grade_abbreviation = serializers.CharField(source='grade.abbreviation', read_only=True, allow_null=True)
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+
+    class Meta:
+        model = SubjectGrading
+        fields = [
+            'id', 'grading_preset', 'subject', 'subject_name',
+            'min_score', 'max_score', 'grade', 'grade_name', 'grade_abbreviation',
+            'remarks', 'is_complete', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
 
 
 class AssessmentTypeSerializer(serializers.ModelSerializer):

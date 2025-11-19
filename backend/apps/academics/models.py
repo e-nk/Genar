@@ -1189,3 +1189,121 @@ class AssessmentStudent(models.Model):
             student=self.student,
             classroom=self.classroom
         ).count() if self.classroom else 0
+
+
+class AssessmentClassroom(models.Model):
+    """
+    Track which classrooms are enrolled in an assessment.
+    Created automatically when students from a classroom are enrolled.
+    Deleted automatically when the last student from that classroom is removed.
+    """
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('partial', 'Partial'),
+        ('complete', 'Complete'),
+    ]
+
+    assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name='enrolled_classrooms'
+    )
+    classroom = models.ForeignKey(
+        'Class',
+        on_delete=models.CASCADE,
+        related_name='assessment_classroom_records'
+    )
+
+    # Statistics (calculated from enrolled students)
+    total_enrolled = models.IntegerField(
+        default=0,
+        help_text='Total students enrolled from this classroom'
+    )
+    completed_count = models.IntegerField(
+        default=0,
+        help_text='Students with complete results'
+    )
+    pending_count = models.IntegerField(
+        default=0,
+        help_text='Students with pending results'
+    )
+    mean_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Classroom mean score'
+    )
+    mean_grade = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+        help_text='Classroom mean grade'
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending',
+        help_text='Overall status based on student results'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'assessment_classrooms'
+        ordering = ['classroom__name']
+        unique_together = ['assessment', 'classroom']
+
+    def __str__(self):
+        return f"{self.classroom.name} - {self.assessment}"
+
+    def update_statistics(self):
+        """Recalculate statistics based on enrolled students."""
+        from django.db.models import Avg, Count, Q
+
+        students = AssessmentStudent.objects.filter(
+            assessment=self.assessment,
+            classroom=self.classroom
+        )
+
+        self.total_enrolled = students.count()
+        self.completed_count = students.filter(status='complete').count()
+        self.pending_count = students.filter(status='pending').count()
+
+        # Calculate mean score from completed students
+        completed_students = students.filter(status='complete', mean_score__isnull=False)
+        if completed_students.exists():
+            avg_score = completed_students.aggregate(avg=Avg('mean_score'))['avg']
+            self.mean_score = avg_score
+            # TODO: Get grade from grading preset
+            self.mean_grade = self._calculate_grade(float(avg_score))
+        else:
+            self.mean_score = None
+            self.mean_grade = ''
+
+        # Determine status
+        if self.completed_count == self.total_enrolled and self.total_enrolled > 0:
+            self.status = 'complete'
+        elif self.completed_count > 0:
+            self.status = 'partial'
+        else:
+            self.status = 'pending'
+
+        self.save()
+
+    def _calculate_grade(self, score):
+        """Calculate grade from score - placeholder."""
+        # TODO: Use actual grading preset
+        if score >= 80:
+            return 'A'
+        elif score >= 70:
+            return 'B'
+        elif score >= 60:
+            return 'C'
+        elif score >= 50:
+            return 'D'
+        elif score > 0:
+            return 'E'
+        return '-'

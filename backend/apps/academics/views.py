@@ -10,7 +10,7 @@ from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
     AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper,
-    AssessmentStudent
+    AssessmentStudent, AssessmentClassroom
 )
 from apps.students.models import Student
 from .serializers import (
@@ -3501,18 +3501,49 @@ class AssessmentStudentEnrollView(APIView):
                             classroom=classroom
                         )
                         enrolled_count += 1
-                
+
+                # Create or update AssessmentClassroom record
+                from apps.academics.models import AssessmentClassroom
+                assessment_classroom, created = AssessmentClassroom.objects.get_or_create(
+                    assessment=assessment,
+                    classroom=classroom
+                )
+                assessment_classroom.update_statistics()
+
                 return Response({
                     'message': f'Successfully enrolled {enrolled_count} student(s)',
                     'enrolled_count': enrolled_count
                 })
-            
+
             elif action == 'remove':
                 removed_count = AssessmentStudent.objects.filter(
                     assessment=assessment,
                     student__in=students_to_process
                 ).delete()[0]
-                
+
+                # Update or delete AssessmentClassroom record
+                from apps.academics.models import AssessmentClassroom
+                try:
+                    assessment_classroom = AssessmentClassroom.objects.get(
+                        assessment=assessment,
+                        classroom=classroom
+                    )
+
+                    # Check if any students remain from this classroom
+                    remaining_students = AssessmentStudent.objects.filter(
+                        assessment=assessment,
+                        classroom=classroom
+                    ).count()
+
+                    if remaining_students == 0:
+                        # No students left - delete the classroom record
+                        assessment_classroom.delete()
+                    else:
+                        # Update statistics
+                        assessment_classroom.update_statistics()
+                except AssessmentClassroom.DoesNotExist:
+                    pass  # Classroom record doesn't exist, which is fine
+
                 return Response({
                     'message': f'Successfully removed {removed_count} student(s)',
                     'removed_count': removed_count
@@ -3553,14 +3584,41 @@ class AssessmentStudentRemoveView(APIView):
         try:
             # Get enrollment record
             enrollment = AssessmentStudent.objects.select_related(
-                'assessment__grading_preset__curriculum'
+                'assessment__grading_preset__curriculum',
+                'classroom'
             ).get(
                 assessment_id=assessment_id,
                 student_id=student_id,
                 assessment__grading_preset__curriculum__branch=branch
             )
 
+            classroom = enrollment.classroom
+            assessment = enrollment.assessment
             enrollment.delete()
+
+            # Update or delete AssessmentClassroom record
+            if classroom:
+                from apps.academics.models import AssessmentClassroom
+                try:
+                    assessment_classroom = AssessmentClassroom.objects.get(
+                        assessment=assessment,
+                        classroom=classroom
+                    )
+
+                    # Check if any students remain from this classroom
+                    remaining_students = AssessmentStudent.objects.filter(
+                        assessment=assessment,
+                        classroom=classroom
+                    ).count()
+
+                    if remaining_students == 0:
+                        # No students left - delete the classroom record
+                        assessment_classroom.delete()
+                    else:
+                        # Update statistics
+                        assessment_classroom.update_statistics()
+                except AssessmentClassroom.DoesNotExist:
+                    pass
 
             return Response({
                 'message': 'Student removed successfully'
@@ -3673,7 +3731,7 @@ class AssessmentClassroomsView(APIView):
 
 
 class AssessmentClassroomStatsView(APIView):
-    """Get classroom statistics for an assessment."""
+    """Get classroom statistics for an assessment using AssessmentClassroom records."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
@@ -3696,106 +3754,61 @@ class AssessmentClassroomStatsView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Get all enrolled students grouped by classroom
-            enrolled_students = AssessmentStudent.objects.filter(
+            # Get all AssessmentClassroom records for this assessment
+            from apps.academics.models import AssessmentClassroom
+            assessment_classrooms = AssessmentClassroom.objects.filter(
                 assessment=assessment
-            ).select_related('classroom', 'student')
+            ).select_related('classroom', 'classroom__academic_year', 'classroom__curriculum_level')
 
-            # Group by classroom and calculate statistics
-            from django.db.models import Avg, Count
-            classroom_stats = {}
-
-            for enrollment in enrolled_students:
-                if not enrollment.classroom:
-                    continue
-
-                classroom_id = enrollment.classroom.id
-
-                if classroom_id not in classroom_stats:
-                    classroom_stats[classroom_id] = {
-                        'id': classroom_id,
-                        'name': enrollment.classroom.name,
-                        'full_name': f"{enrollment.classroom.academic_year.name} {enrollment.classroom.curriculum_level.name} {enrollment.classroom.name}",
-                        'students': [],
-                        'mean_scores': [],
-                        'total_enrolled': 0,
-                        'completed': 0,
-                        'pending': 0,
-                    }
-
-                classroom_stats[classroom_id]['students'].append(enrollment)
-                classroom_stats[classroom_id]['total_enrolled'] += 1
-
-                if enrollment.status == 'complete':
-                    classroom_stats[classroom_id]['completed'] += 1
-                    if enrollment.mean_score:
-                        classroom_stats[classroom_id]['mean_scores'].append(float(enrollment.mean_score))
-                else:
-                    classroom_stats[classroom_id]['pending'] += 1
-
-            # Calculate final statistics for each classroom
+            # Build classrooms data
             classrooms_data = []
-            overall_mean_scores = []
-            overall_total = 0
-            overall_completed = 0
-            overall_pending = 0
-
-            for classroom_id, stats in classroom_stats.items():
-                mean_scores = stats['mean_scores']
-
-                # Calculate classroom mean
-                classroom_mean_score = sum(mean_scores) / len(mean_scores) if mean_scores else 0
-
-                # Determine mean grade (placeholder - should use grading preset)
-                classroom_mean_grade = self._get_grade_from_score(classroom_mean_score)
-
-                # Calculate status
-                if stats['completed'] == stats['total_enrolled']:
-                    classroom_status = 'complete'
-                elif stats['completed'] > 0:
-                    classroom_status = 'partial'
-                else:
-                    classroom_status = 'pending'
-
+            for ac in assessment_classrooms:
                 classrooms_data.append({
-                    'id': stats['id'],
-                    'name': stats['name'],
-                    'full_name': stats['full_name'],
-                    'mean_grade': classroom_mean_grade,
-                    'mean_score': round(classroom_mean_score, 2),
-                    'average_total': round(classroom_mean_score, 2),  # Same as mean score for now
-                    'status': classroom_status,
-                    'total_enrolled': stats['total_enrolled'],
-                    'completed': stats['completed'],
-                    'pending': stats['pending'],
+                    'id': ac.classroom.id,
+                    'name': ac.classroom.name,
+                    'full_name': f"{ac.classroom.academic_year.name} {ac.classroom.curriculum_level.name} {ac.classroom.name}",
+                    'mean_grade': ac.mean_grade or '-',
+                    'mean_score': float(ac.mean_score) if ac.mean_score else 0.0,
+                    'average_total': float(ac.mean_score) if ac.mean_score else 0.0,
+                    'status': ac.status,
+                    'total_enrolled': ac.total_enrolled,
+                    'completed': ac.completed_count,
+                    'pending': ac.pending_count,
                 })
 
-                # Add to overall statistics
-                if mean_scores:
-                    overall_mean_scores.extend(mean_scores)
-                overall_total += stats['total_enrolled']
-                overall_completed += stats['completed']
-                overall_pending += stats['pending']
-
             # Calculate overall statistics
-            overall_mean_score = sum(overall_mean_scores) / len(overall_mean_scores) if overall_mean_scores else 0
-            overall_mean_grade = self._get_grade_from_score(overall_mean_score)
+            from django.db.models import Sum, Avg
+            overall_aggregates = assessment_classrooms.aggregate(
+                total_enrolled=Sum('total_enrolled'),
+                total_completed=Sum('completed_count'),
+                total_pending=Sum('pending_count'),
+                avg_mean_score=Avg('mean_score')
+            )
 
-            if overall_completed == overall_total:
+            total_enrolled = overall_aggregates['total_enrolled'] or 0
+            total_completed = overall_aggregates['total_completed'] or 0
+            total_pending = overall_aggregates['total_pending'] or 0
+            avg_mean_score = overall_aggregates['avg_mean_score'] or 0
+
+            # Determine overall status
+            if total_completed == total_enrolled and total_enrolled > 0:
                 overall_status = 'complete'
-            elif overall_completed > 0:
+            elif total_completed > 0:
                 overall_status = 'partial'
             else:
                 overall_status = 'pending'
 
+            # Calculate overall grade
+            overall_grade = self._get_grade_from_score(float(avg_mean_score)) if avg_mean_score else '-'
+
             overall_stats = {
-                'mean_grade': overall_mean_grade,
-                'mean_score': round(overall_mean_score, 2),
-                'average_total': round(overall_mean_score, 2),
+                'mean_grade': overall_grade,
+                'mean_score': round(float(avg_mean_score), 2),
+                'average_total': round(float(avg_mean_score), 2),
                 'status': overall_status,
-                'total_enrolled': overall_total,
-                'completed': overall_completed,
-                'pending': overall_pending,
+                'total_enrolled': total_enrolled,
+                'completed': total_completed,
+                'pending': total_pending,
             }
 
             return Response({

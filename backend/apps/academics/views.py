@@ -9,7 +9,7 @@ from django.core.cache import cache
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, SubjectGrading, Term, Stream, Assessment
+    AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper
 )
 from apps.students.models import Student
 from .serializers import (
@@ -17,7 +17,7 @@ from .serializers import (
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer,
-    AssessmentSerializer
+    AssessmentSerializer, AssessmentPaperSerializer
 )
 
 import logging
@@ -3102,6 +3102,214 @@ class AssessmentDetailView(APIView):
             )
             assessment.delete()
             return Response(status=status.HTTP_204_NO_CONTENT)
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+# ===== ASSESSMENT PAPERS =====
+
+class AssessmentPaperListView(APIView):
+    """List all papers for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get all papers for an assessment."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Verify assessment belongs to branch
+            assessment = Assessment.objects.select_related(
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all papers for this assessment
+            papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject').order_by('subject', 'paper_number')
+
+            serializer = AssessmentPaperSerializer(papers, many=True)
+            return Response({
+                'papers': serializer.data
+            })
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentPaperCreateView(APIView):
+    """Create a new paper for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Create a new paper."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Verify assessment belongs to branch
+            assessment = Assessment.objects.select_related(
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Add assessment to request data
+            data = request.data.copy()
+            data['assessment'] = assessment_id
+
+            serializer = AssessmentPaperSerializer(data=data)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data, status=status.HTTP_201_CREATED)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentPaperDetailView(APIView):
+    """Retrieve, update, or delete an assessment paper."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id, paper_id):
+        """Get a single paper."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            paper = AssessmentPaper.objects.select_related(
+                'assessment__grading_preset__curriculum', 'subject'
+            ).get(
+                id=paper_id,
+                assessment_id=assessment_id,
+                assessment__grading_preset__curriculum__branch=branch
+            )
+            serializer = AssessmentPaperSerializer(paper)
+            return Response(serializer.data)
+        except AssessmentPaper.DoesNotExist:
+            return Response({
+                'error': 'Paper not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def patch(self, request, assessment_id, paper_id):
+        """Update a paper."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            paper = AssessmentPaper.objects.select_related(
+                'assessment__grading_preset__curriculum'
+            ).get(
+                id=paper_id,
+                assessment_id=assessment_id,
+                assessment__grading_preset__curriculum__branch=branch
+            )
+
+            serializer = AssessmentPaperSerializer(paper, data=request.data, partial=True)
+            if serializer.is_valid():
+                serializer.save()
+                return Response(serializer.data)
+            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        except AssessmentPaper.DoesNotExist:
+            return Response({
+                'error': 'Paper not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def delete(self, request, assessment_id, paper_id):
+        """Delete a paper."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            paper = AssessmentPaper.objects.select_related(
+                'assessment__grading_preset__curriculum'
+            ).get(
+                id=paper_id,
+                assessment_id=assessment_id,
+                assessment__grading_preset__curriculum__branch=branch
+            )
+            paper.delete()
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except AssessmentPaper.DoesNotExist:
+            return Response({
+                'error': 'Paper not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentSubjectsView(APIView):
+    """Get available subjects for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get subjects based on assessment's curriculum."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment with its curriculum
+            assessment = Assessment.objects.select_related(
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get subjects for this curriculum
+            subjects = Subject.objects.filter(
+                curriculum=assessment.grading_preset.curriculum
+            ).order_by('name')
+
+            serializer = SubjectSerializer(subjects, many=True)
+            return Response({
+                'subjects': serializer.data
+            })
         except Assessment.DoesNotExist:
             return Response({
                 'error': 'Assessment not found'

@@ -1044,3 +1044,77 @@ class Assessment(models.Model):
         """Calculate mean grade for the assessment."""
         # TODO: Implement mean grade calculation
         return "N/A"
+
+
+class AssessmentPaper(models.Model):
+    """
+    Represents a paper/component for a subject in an assessment.
+    e.g., Mathematics Paper 1, Mathematics Paper 2
+    """
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('complete', 'Complete'),
+    ]
+
+    assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name='papers'
+    )
+    subject = models.ForeignKey(
+        'Subject',
+        on_delete=models.CASCADE,
+        related_name='assessment_papers'
+    )
+    paper_name = models.CharField(
+        max_length=100,
+        help_text='e.g., English Paper 1'
+    )
+    paper_number = models.IntegerField(
+        validators=[MinValueValidator(1), MaxValueValidator(4)],
+        help_text='Paper number (1-4)'
+    )
+    code = models.CharField(
+        max_length=20,
+        help_text='e.g., 101P1',
+        blank=True
+    )
+    abbreviation = models.CharField(
+        max_length=20,
+        help_text='e.g., ENG1'
+    )
+    max_score = models.IntegerField(
+        validators=[MinValueValidator(1)],
+        help_text='Maximum score for this paper'
+    )
+    percentage_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text='Percentage contribution (leave empty for auto-calculation)'
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'assessment_papers'
+        ordering = ['subject', 'paper_number']
+        unique_together = ['assessment', 'subject', 'paper_number']
+
+    def __str__(self):
+        return f"{self.paper_name} - {self.assessment}"
+
+    def save(self, *args, **kwargs):
+        # Auto-generate code if not provided
+        if not self.code:
+            self.code = f"{self.subject.code}P{self.paper_number}"
+        super().save(*args, **kwargs)

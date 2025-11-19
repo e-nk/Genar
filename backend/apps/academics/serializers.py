@@ -2,7 +2,7 @@ from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, Assessment, Term, SubjectGrading, Stream
+    AssessmentType, Assessment, AssessmentPaper, Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -452,3 +452,18 @@ class ClassroomSerializer(serializers.ModelSerializer):
         if obj.class_teacher:
             return f"{obj.class_teacher.first_name} {obj.class_teacher.last_name}"
         return None
+class AssessmentPaperSerializer(serializers.ModelSerializer):
+    """Serializer for assessment papers."""
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    subject_code = serializers.CharField(source='subject.code', read_only=True)
+    subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
+
+    class Meta:
+        model = AssessmentPaper
+        fields = [
+            'id', 'assessment', 'subject', 'subject_name', 'subject_code',
+            'subject_abbreviation', 'paper_name', 'paper_number', 'code',
+            'abbreviation', 'max_score', 'percentage_score', 'status',
+            'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'code', 'created_at', 'updated_at']

@@ -1184,8 +1184,6 @@ class AssessmentStudent(models.Model):
     @property
     def subject_count(self):
         """Get count of subjects student is enrolled in."""
-        # Get subjects from classroom subjects or assessment papers
-        from apps.academics.models import ClassSubject
         if self.classroom:
-            return ClassSubject.objects.filter(classroom=self.classroom).count()
+            return self.classroom.subjects.count()
         return 0

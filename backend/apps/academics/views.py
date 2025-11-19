@@ -9,7 +9,8 @@ from django.core.cache import cache
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper
+    AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper,
+    AssessmentStudent
 )
 from apps.students.models import Student
 from .serializers import (
@@ -17,7 +18,7 @@ from .serializers import (
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer,
-    AssessmentSerializer, AssessmentPaperSerializer
+    AssessmentSerializer, AssessmentPaperSerializer, AssessmentStudentSerializer
 )
 
 import logging

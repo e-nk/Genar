@@ -2,7 +2,7 @@ from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, Assessment, AssessmentPaper, Term, SubjectGrading, Stream
+    AssessmentType, Assessment, AssessmentPaper, AssessmentStudent, Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -467,3 +467,34 @@ class AssessmentPaperSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'code', 'created_at', 'updated_at']
+
+
+class AssessmentStudentSerializer(serializers.ModelSerializer):
+    """Serializer for assessment student enrollment."""
+    student_name = serializers.SerializerMethodField()
+    student_admission_number = serializers.CharField(source='student.admission_number', read_only=True)
+    classroom_name = serializers.SerializerMethodField()
+    subject_count = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = AssessmentStudent
+        fields = [
+            'id', 'assessment', 'student', 'student_name', 'student_admission_number',
+            'classroom', 'classroom_name', 'subject_count', 'mean_score', 'mean_grade',
+            'status', 'enrolled_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'enrolled_at', 'updated_at', 'mean_score', 'mean_grade']
+    
+    def get_student_name(self, obj):
+        """Get full student name."""
+        return f"{obj.student.first_name} {obj.student.last_name}"
+    
+    def get_classroom_name(self, obj):
+        """Get classroom name."""
+        if obj.classroom:
+            return f"{obj.classroom.academic_year.name} {obj.classroom.curriculum_level.name} {obj.classroom.name}"
+        return "N/A"
+    
+    def get_subject_count(self, obj):
+        """Get count of subjects student is enrolled in."""
+        return obj.subject_count

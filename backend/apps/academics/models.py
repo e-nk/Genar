@@ -1307,3 +1307,147 @@ class AssessmentClassroom(models.Model):
         elif score > 0:
             return 'E'
         return '-'
+
+
+class AssessmentResult(models.Model):
+    """
+    Individual student subject results for an assessment.
+    Tracks grades entered by teachers for each student-subject combination.
+    One result per paper per student.
+    """
+    STATUS_CHOICES = [
+        ('present', 'Present'),
+        ('absent', 'Absent'),
+        ('irregularity', 'Irregularity'),
+        ('retake', 'Retake'),
+    ]
+
+    assessment_student = models.ForeignKey(
+        AssessmentStudent,
+        on_delete=models.CASCADE,
+        related_name='results'
+    )
+    assessment_paper = models.ForeignKey(
+        AssessmentPaper,
+        on_delete=models.CASCADE,
+        related_name='results',
+        help_text='The specific paper this result is for'
+    )
+
+    # Score/Grade
+    score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Score achieved out of paper max_marks'
+    )
+    grade = models.CharField(
+        max_length=10,
+        blank=True,
+        default='',
+        help_text='Calculated grade from grading preset'
+    )
+    points = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text='Grade points from grading preset'
+    )
+
+    # Student status
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='present',
+        help_text='Student attendance/exam status'
+    )
+
+    # Teacher who submitted
+    submitted_by = models.ForeignKey(
+        'employees.Employee',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='submitted_results',
+        help_text='Teacher who entered this result'
+    )
+
+    # Remarks
+    remarks = models.TextField(
+        blank=True,
+        default='',
+        help_text='Teacher remarks/comments'
+    )
+
+    # Metadata
+    submitted_at = models.DateTimeField(
+        auto_now_add=True
+    )
+    updated_at = models.DateTimeField(
+        auto_now=True
+    )
+
+    class Meta:
+        db_table = 'assessment_results'
+        ordering = ['assessment_student', 'assessment_paper']
+        unique_together = ['assessment_student', 'assessment_paper']
+
+    def __str__(self):
+        paper_code = self.assessment_paper.paper_code if self.assessment_paper else 'N/A'
+        return f"{self.assessment_student.student} - {paper_code}: {self.score}"
+
+    def save(self, *args, **kwargs):
+        # Calculate grade and points from score using grading preset
+        if self.score is not None and self.status == 'present':
+            self.grade, self.points = self._calculate_grade_and_points()
+        elif self.status != 'present':
+            # Clear grade/points for absent/irregularity/retake
+            self.grade = '-'
+            self.points = None
+        super().save(*args, **kwargs)
+
+    def _calculate_grade_and_points(self):
+        """
+        Calculate grade and points using the actual SubjectGrading configuration.
+        Returns tuple of (grade, points).
+        """
+        try:
+            # Get the assessment and grading preset
+            assessment = self.assessment_student.assessment
+            grading_preset = assessment.grading_preset
+            subject = self.assessment_paper.subject
+
+            # Get SubjectGrading for this subject
+            subject_grading = SubjectGrading.objects.filter(
+                grading_preset=grading_preset,
+                subject=subject
+            ).first()
+
+            if not subject_grading:
+                # No grading configuration - return defaults
+                return ('-', None)
+
+            # Get all grades for this subject ordered by min_score descending
+            from apps.academics.models import Grade
+            grades = Grade.objects.filter(
+                curriculum=grading_preset.curriculum,
+                tags__in=subject_grading.grade_tags.all()
+            ).order_by('-min_score')
+
+            # Find matching grade based on score
+            score_float = float(self.score)
+            for grade in grades:
+                if score_float >= grade.min_score:
+                    return (grade.name, float(grade.points) if grade.points else None)
+
+            # If no grade matches, return lowest grade or default
+            return ('-', None)
+
+        except Exception as e:
+            # Log error and return defaults
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error calculating grade for result {self.id}: {e}")
+            return ('-', None)

@@ -2,7 +2,8 @@ from rest_framework import serializers
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, Assessment, AssessmentPaper, AssessmentStudent, Term, SubjectGrading, Stream
+    AssessmentType, Assessment, AssessmentPaper, AssessmentStudent, AssessmentResult,
+    Term, SubjectGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -498,3 +499,35 @@ class AssessmentStudentSerializer(serializers.ModelSerializer):
     def get_subject_count(self, obj):
         """Get count of subjects student is enrolled in."""
         return obj.subject_count
+
+
+class AssessmentResultSerializer(serializers.ModelSerializer):
+    """Serializer for assessment results."""
+    student_name = serializers.SerializerMethodField()
+    student_admission_number = serializers.CharField(source='assessment_student.student.admission_number', read_only=True)
+    paper_code = serializers.CharField(source='assessment_paper.paper_code', read_only=True)
+    paper_name = serializers.CharField(source='assessment_paper.name', read_only=True)
+    max_marks = serializers.DecimalField(source='assessment_paper.max_marks', max_digits=5, decimal_places=2, read_only=True)
+    subject_name = serializers.CharField(source='assessment_paper.subject.name', read_only=True)
+    submitted_by_name = serializers.SerializerMethodField()
+    
+    class Meta:
+        model = AssessmentResult
+        fields = [
+            'id', 'assessment_student', 'assessment_paper', 'score', 'grade', 'points',
+            'status', 'remarks', 'submitted_by', 'submitted_by_name',
+            'student_name', 'student_admission_number', 'paper_code', 'paper_name',
+            'max_marks', 'subject_name', 'submitted_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'grade', 'points', 'submitted_at', 'updated_at']
+    
+    def get_student_name(self, obj):
+        """Get full student name."""
+        student = obj.assessment_student.student
+        return f"{student.first_name} {student.last_name}"
+    
+    def get_submitted_by_name(self, obj):
+        """Get teacher name who submitted."""
+        if obj.submitted_by:
+            return f"{obj.submitted_by.first_name} {obj.submitted_by.last_name}"
+        return None

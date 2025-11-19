@@ -10,7 +10,7 @@ from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
     AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper,
-    AssessmentStudent, AssessmentClassroom
+    AssessmentStudent, AssessmentClassroom, AssessmentResult
 )
 from apps.students.models import Student
 from .serializers import (
@@ -18,7 +18,8 @@ from .serializers import (
     CurriculumLevelSerializer, SubjectSerializer, GradeSerializer, GradeTagSerializer,
     GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer,
-    AssessmentSerializer, AssessmentPaperSerializer, AssessmentStudentSerializer
+    AssessmentSerializer, AssessmentPaperSerializer, AssessmentStudentSerializer,
+    AssessmentResultSerializer
 )
 
 import logging
@@ -3760,6 +3761,16 @@ class AssessmentClassroomStatsView(APIView):
                 assessment=assessment
             ).select_related('classroom', 'classroom__academic_year', 'classroom__curriculum_level')
 
+            # DEBUG: Log count
+            logger.info(f"Found {assessment_classrooms.count()} AssessmentClassroom records for assessment {assessment_id}")
+
+            # DEBUG: Check if we have enrolled students but no classroom records
+            enrolled_students_count = AssessmentStudent.objects.filter(assessment=assessment).count()
+            logger.info(f"Total enrolled students: {enrolled_students_count}")
+
+            if enrolled_students_count > 0 and assessment_classrooms.count() == 0:
+                logger.warning(f"Assessment {assessment_id} has {enrolled_students_count} enrolled students but no AssessmentClassroom records. Run populate_assessment_classrooms command.")
+
             # Build classrooms data
             classrooms_data = []
             for ac in assessment_classrooms:
@@ -3835,3 +3846,273 @@ class AssessmentClassroomStatsView(APIView):
         elif score > 0:
             return 'E'
         return '-'
+
+
+class AssessmentResultsOverviewView(APIView):
+    """
+    Get overview of results submission for an assessment.
+    Lists all subject-classroom combinations with submission status.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get results overview showing subject-classroom combinations."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'curriculum_level',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all assessment classrooms (classrooms enrolled in this assessment)
+            assessment_classrooms = AssessmentClassroom.objects.filter(
+                assessment=assessment
+            ).select_related('classroom')
+
+            # Get all papers for this assessment
+            papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject')
+
+            # Build subject-classroom combinations
+            results_data = []
+            
+            for paper in papers:
+                subject = paper.subject
+                
+                for assessment_classroom in assessment_classrooms:
+                    classroom = assessment_classroom.classroom
+                    
+                    # Count students in this classroom taking this subject
+                    from apps.academics.models import StudentSubject
+                    students_taking_subject = StudentSubject.objects.filter(
+                        classroom=classroom,
+                        subject=subject
+                    ).count()
+                    
+                    if students_taking_subject == 0:
+                        continue  # Skip if no students in this classroom take this subject
+                    
+                    # Count submitted results for this paper-classroom combo
+                    submitted_count = AssessmentResult.objects.filter(
+                        assessment_paper=paper,
+                        assessment_student__classroom=classroom,
+                        score__isnull=False
+                    ).count()
+                    
+                    # Determine status
+                    if submitted_count == 0:
+                        submission_status = 'pending'
+                    elif submitted_count < students_taking_subject:
+                        submission_status = 'partial'
+                    else:
+                        submission_status = 'complete'
+                    
+                    results_data.append({
+                        'id': f"{paper.id}_{classroom.id}",  # Composite ID
+                        'subject_id': subject.id,
+                        'subject_code': subject.code,
+                        'subject_name': subject.name,
+                        'paper_id': paper.id,
+                        'paper_code': paper.paper_code,
+                        'paper_name': paper.name,
+                        'classroom_id': classroom.id,
+                        'classroom_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                        'submissions': f"{submitted_count}/{students_taking_subject}",
+                        'submitted_count': submitted_count,
+                        'total_students': students_taking_subject,
+                        'status': submission_status,
+                    })
+
+            return Response({
+                'results': results_data
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentResultsSubmissionView(APIView):
+    """
+    Handle results submission for a specific paper-classroom combination.
+    GET: Retrieve existing results or empty form for students
+    POST: Submit/update results for students
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id, paper_id):
+        """Get results form for a specific paper-classroom combination."""
+        branch = getattr(request, 'active_branch', None)
+        classroom_id = request.query_params.get('classroom')
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not classroom_id:
+            return Response({
+                'error': 'Classroom ID is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment and paper
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+            
+            paper = AssessmentPaper.objects.select_related('subject').get(
+                id=paper_id,
+                assessment=assessment
+            )
+            
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Get all students in this classroom who take this subject
+            from apps.academics.models import StudentSubject
+            student_subjects = StudentSubject.objects.filter(
+                classroom=classroom,
+                subject=paper.subject
+            ).select_related('student')
+
+            # Get enrolled students in assessment from this classroom
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                classroom=classroom,
+                student__in=[ss.student for ss in student_subjects]
+            ).select_related('student')
+
+            # Build results data
+            results_data = []
+            for enrollment in enrolled_students:
+                # Check if result already exists
+                existing_result = AssessmentResult.objects.filter(
+                    assessment_student=enrollment,
+                    assessment_paper=paper
+                ).first()
+
+                results_data.append({
+                    'enrollment_id': enrollment.id,
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'result_id': existing_result.id if existing_result else None,
+                    'score': float(existing_result.score) if existing_result and existing_result.score else None,
+                    'grade': existing_result.grade if existing_result else '',
+                    'points': float(existing_result.points) if existing_result and existing_result.points else None,
+                    'status': existing_result.status if existing_result else 'present',
+                    'remarks': existing_result.remarks if existing_result else '',
+                })
+
+            return Response({
+                'paper': {
+                    'id': paper.id,
+                    'code': paper.paper_code,
+                    'name': paper.name,
+                    'max_marks': float(paper.max_marks),
+                    'subject_name': paper.subject.name,
+                    'subject_code': paper.subject.code,
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                },
+                'results': results_data
+            })
+
+        except (Assessment.DoesNotExist, AssessmentPaper.DoesNotExist, Class.DoesNotExist) as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def post(self, request, assessment_id, paper_id):
+        """Submit/update results for students."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment and paper
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+            
+            paper = AssessmentPaper.objects.get(
+                id=paper_id,
+                assessment=assessment
+            )
+
+            # Get teacher (submitted_by)
+            teacher = None
+            if request.user.is_staff and hasattr(request.user, 'employee_profile'):
+                teacher = request.user.employee_profile
+
+            # Get results data from request
+            results = request.data.get('results', [])
+            
+            if not results:
+                return Response({
+                    'error': 'No results data provided'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            updated_count = 0
+            created_count = 0
+
+            # Process each result
+            for result_data in results:
+                enrollment_id = result_data.get('enrollment_id')
+                score = result_data.get('score')
+                result_status = result_data.get('status', 'present')
+                remarks = result_data.get('remarks', '')
+
+                try:
+                    enrollment = AssessmentStudent.objects.get(id=enrollment_id)
+                    
+                    # Create or update result
+                    result, created = AssessmentResult.objects.update_or_create(
+                        assessment_student=enrollment,
+                        assessment_paper=paper,
+                        defaults={
+                            'score': score if score is not None else None,
+                            'status': result_status,
+                            'remarks': remarks,
+                            'submitted_by': teacher,
+                        }
+                    )
+
+                    if created:
+                        created_count += 1
+                    else:
+                        updated_count += 1
+
+                except AssessmentStudent.DoesNotExist:
+                    continue
+
+            return Response({
+                'message': f'Successfully saved results. Created: {created_count}, Updated: {updated_count}',
+                'created': created_count,
+                'updated': updated_count
+            })
+
+        except (Assessment.DoesNotExist, AssessmentPaper.DoesNotExist) as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_404_NOT_FOUND)

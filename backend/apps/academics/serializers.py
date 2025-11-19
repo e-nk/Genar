@@ -247,13 +247,20 @@ class GradingCriteriaSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at']
 
     def to_representation(self, instance):
-        """Custom representation to return considered_subjects as array of IDs."""
+        """Custom representation to return considered_subjects as array of IDs and names."""
         data = super().to_representation(instance)
-        # Get subject IDs from the considered_subjects_details
-        subject_ids = [cs['subject'] for cs in data.get('considered_subjects_details', [])]
+        details = data.get('considered_subjects_details', [])
+
+        # Get subject IDs
+        subject_ids = [cs['subject'] for cs in details]
+        # Get subject names
+        subject_names = [cs['subject_name'] for cs in details]
+
         # Replace considered_subjects with the IDs array
         data['considered_subjects'] = subject_ids
-        # Remove the details field as we've merged it
+        # Add subject names array
+        data['considered_subject_names'] = subject_names
+        # Remove the details field as we've processed it
         data.pop('considered_subjects_details', None)
         return data
 
@@ -295,15 +302,13 @@ class GradingCriteriaSerializer(serializers.ModelSerializer):
 
 class SubjectGradingSerializer(serializers.ModelSerializer):
     """Serializer for subject grading ranges."""
-    grade_name = serializers.CharField(source='grade.name', read_only=True, allow_null=True)
-    grade_abbreviation = serializers.CharField(source='grade.abbreviation', read_only=True, allow_null=True)
     subject_name = serializers.CharField(source='subject.name', read_only=True)
 
     class Meta:
         model = SubjectGrading
         fields = [
             'id', 'grading_preset', 'subject', 'subject_name',
-            'min_score', 'max_score', 'grade', 'grade_name', 'grade_abbreviation',
+            'min_score', 'max_score', 'grade',
             'remarks', 'is_complete', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']

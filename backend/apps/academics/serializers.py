@@ -160,13 +160,35 @@ class GradingPresetSubjectSerializer(serializers.ModelSerializer):
     subject_name = serializers.CharField(source='subject.name', read_only=True)
     subject_code = serializers.CharField(source='subject.code', read_only=True)
     subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
-    
+    has_grading = serializers.SerializerMethodField()
+
     class Meta:
         model = GradingPresetSubject
         fields = [
             'id', 'subject', 'subject_name', 'subject_code',
-            'subject_abbreviation', 'priority'
+            'subject_abbreviation', 'priority', 'has_grading'
         ]
+
+    def get_has_grading(self, obj):
+        """Check if subject has complete grading (all curriculum grades defined)."""
+        from apps.academics.models import SubjectGrading, Grade
+
+        # Get all grades for this curriculum
+        curriculum_grades = Grade.objects.filter(curriculum=obj.grading_preset.curriculum)
+        total_grades = curriculum_grades.count()
+
+        if total_grades == 0:
+            return False
+
+        # Get all grading ranges defined for this subject
+        subject_gradings = SubjectGrading.objects.filter(
+            grading_preset=obj.grading_preset,
+            subject=obj.subject
+        )
+        defined_grades_count = subject_gradings.count()
+
+        # Complete only if ALL curriculum grades are defined
+        return defined_grades_count == total_grades
 
 
 class GradingPresetSerializer(serializers.ModelSerializer):

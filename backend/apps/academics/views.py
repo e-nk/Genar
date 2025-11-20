@@ -4262,3 +4262,149 @@ class AssessmentResultsCalculateGradeView(APIView):
             return Response({
                 'error': 'Failed to calculate grade'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class AssessmentStatisticsView(APIView):
+    """
+    Get comprehensive statistics for an assessment dashboard.
+
+    Returns:
+    - Grading progress (percentage graded)
+    - Students enrolled vs graded
+    - Grade distribution (performance chart)
+    - Mean grade
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get assessment statistics."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get total enrolled students
+            total_enrolled = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).count()
+
+            # Get all papers for this assessment
+            papers = AssessmentPaper.objects.filter(assessment=assessment)
+            total_papers = papers.count()
+
+            if total_papers == 0:
+                return Response({
+                    'total_enrolled': total_enrolled,
+                    'total_graded': 0,
+                    'grading_percentage': 0,
+                    'mean_grade': '-',
+                    'grade_distribution': [],
+                    'message': 'No papers configured yet'
+                })
+
+            # Calculate grading progress
+            # A student is "fully graded" if all their papers have results with status=present and score is not null
+            enrolled_students = AssessmentStudent.objects.filter(assessment=assessment)
+
+            fully_graded_count = 0
+            grade_counts = {}  # {grade: count}
+            total_points = 0
+            students_with_points = 0
+
+            for student_enrollment in enrolled_students:
+                # Get all results for this student
+                student_results = AssessmentResult.objects.filter(
+                    assessment_student=student_enrollment
+                )
+
+                # Check if student has results for all papers
+                results_count = student_results.count()
+                present_results = student_results.filter(
+                    status='present',
+                    score__isnull=False
+                ).count()
+
+                # Student is fully graded if they have results for all papers
+                if results_count == total_papers:
+                    fully_graded_count += 1
+
+                    # Calculate student's mean grade for grade distribution
+                    # Get all grades for this student (excluding absent/irregularity)
+                    grades = student_results.exclude(
+                        status__in=['absent', 'irregularity']
+                    ).values_list('grade', flat=True)
+
+                    # Count most common grade (or use mean grade logic)
+                    for grade in grades:
+                        if grade and grade != '-':
+                            grade_counts[grade] = grade_counts.get(grade, 0) + 1
+
+                    # Calculate mean points
+                    student_points = student_results.filter(
+                        points__isnull=False
+                    ).aggregate(
+                        avg_points=Avg('points')
+                    )['avg_points']
+
+                    if student_points:
+                        total_points += student_points
+                        students_with_points += 1
+
+            # Calculate grading percentage
+            grading_percentage = (fully_graded_count / total_enrolled * 100) if total_enrolled > 0 else 0
+
+            # Calculate mean grade
+            mean_points = (total_points / students_with_points) if students_with_points > 0 else 0
+
+            # Convert mean points to grade using grading preset
+            mean_grade = '-'
+            if mean_points > 0:
+                grades = Grade.objects.filter(
+                    curriculum=assessment.grading_preset.curriculum
+                ).order_by('-points')
+
+                for grade in grades:
+                    if grade.points and mean_points >= grade.points:
+                        mean_grade = grade.name
+                        break
+
+            # Prepare grade distribution for chart
+            grade_distribution = []
+            for grade, count in sorted(grade_counts.items(), key=lambda x: x[1], reverse=True):
+                grade_distribution.append({
+                    'grade': grade,
+                    'count': count
+                })
+
+            # Limit to top 10 grades for chart
+            grade_distribution = grade_distribution[:10]
+
+            return Response({
+                'total_enrolled': total_enrolled,
+                'total_graded': fully_graded_count,
+                'grading_percentage': round(grading_percentage, 1),
+                'mean_grade': mean_grade,
+                'mean_points': round(mean_points, 2) if mean_points > 0 else 0,
+                'grade_distribution': grade_distribution,
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching assessment statistics: {e}")
+            return Response({
+                'error': 'Failed to fetch statistics'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

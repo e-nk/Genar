@@ -3848,6 +3848,272 @@ class AssessmentClassroomStatsView(APIView):
         return '-'
 
 
+class ClassroomResultsView(APIView):
+    """Get detailed results for all students in a classroom for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id, classroom_id):
+        """Get classroom results with all student scores, rankings, and averages."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classroom
+            classroom = Classroom.objects.select_related(
+                'academic_year',
+                'curriculum_level'
+            ).get(
+                id=classroom_id,
+                curriculum_level__curriculum__branch=branch
+            )
+
+            # Get all subjects for this assessment (unique subjects from papers)
+            papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject').order_by('subject__name')
+
+            # Build unique subjects list
+            subjects = []
+            seen_subjects = set()
+            for paper in papers:
+                if paper.subject.id not in seen_subjects:
+                    subjects.append({
+                        'id': paper.subject.id,
+                        'name': paper.subject.name,
+                        'abbreviation': paper.subject.abbreviation
+                    })
+                    seen_subjects.add(paper.subject.id)
+
+            # Get all enrolled students for this classroom
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                classroom=classroom
+            ).select_related('student').order_by('student__first_name', 'student__last_name')
+
+            # Build students data with their results
+            students_data = []
+            for enrollment in enrolled_students:
+                # Get all results for this student
+                results = AssessmentResult.objects.filter(
+                    assessment_student=enrollment
+                ).select_related('assessment_paper', 'assessment_paper__subject')
+
+                # Organize results by subject (combine papers within subject)
+                subject_results = {}
+                for result in results:
+                    subject_id = result.assessment_paper.subject.id
+
+                    if subject_id not in subject_results:
+                        subject_results[subject_id] = {
+                            'scores': [],
+                            'grades': [],
+                            'points': []
+                        }
+
+                    if result.score and result.status == 'present':
+                        subject_results[subject_id]['scores'].append(float(result.score))
+                    if result.grade and result.grade != '-':
+                        subject_results[subject_id]['grades'].append(result.grade)
+                    if result.points:
+                        subject_results[subject_id]['points'].append(float(result.points))
+
+                # Calculate combined scores and grades for each subject
+                subjects_dict = {}
+                total_score = 0
+                subject_count = 0
+
+                for subject_id, data in subject_results.items():
+                    if data['scores']:
+                        avg_score = sum(data['scores']) / len(data['scores'])
+                        total_score += avg_score
+                        subject_count += 1
+
+                        # Use most common grade or first grade
+                        grade = data['grades'][0] if data['grades'] else '-'
+
+                        subjects_dict[subject_id] = {
+                            'score': round(avg_score, 2),
+                            'grade': grade
+                        }
+                    else:
+                        subjects_dict[subject_id] = {
+                            'score': None,
+                            'grade': '-'
+                        }
+
+                # Calculate mean
+                mean_score = total_score / subject_count if subject_count > 0 else 0
+
+                # Get mean grade using grading preset
+                mean_grade = '-'
+                if mean_score > 0:
+                    # Calculate mean as percentage (assuming total is 100)
+                    percentage = mean_score
+
+                    # Get SubjectGrading records for the first subject (assuming consistent grading)
+                    if subjects:
+                        first_subject_id = subjects[0]['id']
+                        from apps.academics.models import Subject, SubjectGrading
+                        subject = Subject.objects.get(id=first_subject_id)
+
+                        subject_gradings = SubjectGrading.objects.filter(
+                            grading_preset=assessment.grading_preset,
+                            subject=subject
+                        ).order_by('-min_score')
+
+                        for sg in subject_gradings:
+                            min_score = float(sg.min_score)
+                            max_score = float(sg.max_score)
+                            if min_score <= percentage <= max_score:
+                                mean_grade = sg.grade
+                                break
+
+                students_data.append({
+                    'enrollment_id': enrollment.id,
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'position': None,  # Will be calculated later if ranking is enabled
+                    'subjects': subjects_dict,
+                    'total': round(total_score, 2),
+                    'mean': round(mean_score, 2),
+                    'grade': mean_grade
+                })
+
+            # Calculate rankings if enabled
+            if assessment.show_ranking and students_data:
+                # Sort by mean score descending
+                sorted_students = sorted(students_data, key=lambda x: x['mean'], reverse=True)
+
+                # Assign positions
+                for idx, student in enumerate(sorted_students):
+                    student['position'] = idx + 1
+
+            # Calculate subject averages
+            subject_averages = []
+            total_average = 0
+            mean_average = 0
+            total_students = len(students_data)
+
+            for subject in subjects:
+                subject_id = subject['id']
+                scores = []
+                grades = []
+
+                for student in students_data:
+                    subject_result = student['subjects'].get(subject_id)
+                    if subject_result and subject_result['score'] is not None:
+                        scores.append(subject_result['score'])
+                        if subject_result['grade'] != '-':
+                            grades.append(subject_result['grade'])
+
+                avg_score = sum(scores) / len(scores) if scores else 0
+                # Most common grade or first grade
+                avg_grade = grades[0] if grades else '-'
+
+                subject_averages.append({
+                    'subject_id': subject_id,
+                    'average_score': round(avg_score, 2),
+                    'average_grade': avg_grade
+                })
+
+            # Calculate overall averages
+            if students_data:
+                total_average = sum(s['total'] for s in students_data) / total_students
+                mean_average = sum(s['mean'] for s in students_data) / total_students
+
+                # Get grade average
+                grade_average = '-'
+                if mean_average > 0 and subjects:
+                    first_subject_id = subjects[0]['id']
+                    from apps.academics.models import Subject, SubjectGrading
+                    subject = Subject.objects.get(id=first_subject_id)
+
+                    subject_gradings = SubjectGrading.objects.filter(
+                        grading_preset=assessment.grading_preset,
+                        subject=subject
+                    ).order_by('-min_score')
+
+                    for sg in subject_gradings:
+                        min_score = float(sg.min_score)
+                        max_score = float(sg.max_score)
+                        if min_score <= mean_average <= max_score:
+                            grade_average = sg.grade
+                            break
+            else:
+                grade_average = '-'
+
+            # Get classroom mean from AssessmentClassroom if exists
+            from apps.academics.models import AssessmentClassroom
+            try:
+                assessment_classroom = AssessmentClassroom.objects.get(
+                    assessment=assessment,
+                    classroom=classroom
+                )
+                classroom_mean_score = float(assessment_classroom.mean_score) if assessment_classroom.mean_score else mean_average
+                classroom_mean_grade = assessment_classroom.mean_grade or grade_average
+            except AssessmentClassroom.DoesNotExist:
+                classroom_mean_score = mean_average
+                classroom_mean_grade = grade_average
+
+            return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                    'show_ranking': assessment.show_ranking
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                    'mean_score': round(classroom_mean_score, 2),
+                    'mean_grade': classroom_mean_grade
+                },
+                'subjects': subjects,
+                'students': students_data,
+                'subject_averages': subject_averages,
+                'total_average': round(total_average, 2),
+                'mean_average': round(mean_average, 2),
+                'grade_average': grade_average
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Classroom.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching classroom results: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch classroom results'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class AssessmentResultsOverviewView(APIView):
     """
     Get overview of results submission for an assessment.

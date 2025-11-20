@@ -101,7 +101,7 @@ export default function AssessmentClassroomsPage() {
   const handleViewResults = (classroomId?: number) => {
     // Navigate to results page - will be implemented later
     const url = classroomId
-      ? `/school/academics/assessments/${assessmentId}/reports/students?classroom=${classroomId}`
+      ? `/school/academics/assessments/${assessmentId}/classrooms/${classroomId}`
       : `/school/academics/assessments/${assessmentId}/reports/students`;
     router.push(url);
   };

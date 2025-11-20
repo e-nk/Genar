@@ -3883,34 +3883,23 @@ class ClassroomResultsView(APIView):
                 curriculum_level__curriculum__branch=branch
             )
 
-            # Get all subjects offered in this classroom (from student subject assignments)
-            from apps.students.models import StudentSubject
-
-            # Get all unique subjects assigned to students in this classroom
-            classroom_subjects = StudentSubject.objects.filter(
-                student__studentclassroom__classroom=classroom,
-                student__studentclassroom__classroom__academic_year=classroom.academic_year
-            ).select_related('subject').values(
-                'subject__id',
-                'subject__name',
-                'subject__abbreviation'
-            ).distinct().order_by('subject__name')
-
-            # Build subjects list from classroom assignments
-            subjects = []
-            for subj in classroom_subjects:
-                subjects.append({
-                    'id': subj['subject__id'],
-                    'name': subj['subject__name'],
-                    'abbreviation': subj['subject__abbreviation']
-                })
-
-            # Get papers for this assessment to know which subjects have been configured
+            # Get all subjects from this assessment's papers
+            # All students in the classroom will see all these subjects
             papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject')
+            ).select_related('subject').order_by('subject__name')
 
-            configured_subjects = set(paper.subject.id for paper in papers)
+            # Build unique subjects list
+            subjects = []
+            seen_subjects = set()
+            for paper in papers:
+                if paper.subject.id not in seen_subjects:
+                    subjects.append({
+                        'id': paper.subject.id,
+                        'name': paper.subject.name,
+                        'abbreviation': paper.subject.abbreviation
+                    })
+                    seen_subjects.add(paper.subject.id)
 
             # Get all enrolled students for this classroom
             enrolled_students = AssessmentStudent.objects.filter(
@@ -3921,12 +3910,6 @@ class ClassroomResultsView(APIView):
             # Build students data with their results
             students_data = []
             for enrollment in enrolled_students:
-                # Get student's assigned subjects
-                student_subjects = StudentSubject.objects.filter(
-                    student=enrollment.student
-                ).values_list('subject_id', flat=True)
-                student_subjects_set = set(student_subjects)
-
                 # Get all results for this student
                 results = AssessmentResult.objects.filter(
                     assessment_student=enrollment
@@ -3951,7 +3934,7 @@ class ClassroomResultsView(APIView):
                     if result.points:
                         subject_results[subject_id]['points'].append(float(result.points))
 
-                # Build subjects dict for ALL classroom subjects
+                # Build subjects dict for ALL assessment subjects
                 subjects_dict = {}
                 total_score = 0
                 subject_count = 0
@@ -3959,22 +3942,7 @@ class ClassroomResultsView(APIView):
                 for subject in subjects:
                     subject_id = subject['id']
 
-                    # Check if student is assigned to this subject
-                    if subject_id not in student_subjects_set:
-                        # Student not assigned to this subject - leave completely empty
-                        subjects_dict[subject_id] = {
-                            'score': None,
-                            'grade': '',
-                            'is_assigned': False
-                        }
-                    elif subject_id not in configured_subjects:
-                        # Subject not configured in assessment papers - show "-"
-                        subjects_dict[subject_id] = {
-                            'score': None,
-                            'grade': '-',
-                            'is_assigned': True
-                        }
-                    elif subject_id in subject_results and subject_results[subject_id]['scores']:
+                    if subject_id in subject_results and subject_results[subject_id]['scores']:
                         # Student has results for this subject
                         data = subject_results[subject_id]
                         avg_score = sum(data['scores']) / len(data['scores'])
@@ -3990,7 +3958,7 @@ class ClassroomResultsView(APIView):
                             'is_assigned': True
                         }
                     else:
-                        # Subject is configured and student is assigned, but no results yet - show "-"
+                        # No results yet for this subject - show "-"
                         subjects_dict[subject_id] = {
                             'score': None,
                             'grade': '-',
@@ -4038,11 +4006,11 @@ class ClassroomResultsView(APIView):
 
             # Calculate rankings if enabled
             if assessment.show_ranking and students_data:
-                # Sort by mean score descending
-                sorted_students = sorted(students_data, key=lambda x: x['mean'], reverse=True)
+                # Sort by mean score descending (highest score = position 1)
+                students_data = sorted(students_data, key=lambda x: x['mean'], reverse=True)
 
                 # Assign positions
-                for idx, student in enumerate(sorted_students):
+                for idx, student in enumerate(students_data):
                     student['position'] = idx + 1
 
             # Calculate subject averages

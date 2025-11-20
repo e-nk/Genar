@@ -96,12 +96,12 @@ class EmployeeCreateView(APIView):
         
         data = request.data.copy()
         data['created_by'] = request.user.id
-        
-        serializer = EmployeeCreateSerializer(data=data)
-        
+
+        serializer = EmployeeCreateSerializer(data=data, context={'request': request})
+
         if serializer.is_valid():
             employee = serializer.save()
-            
+
             return Response({
                 'success': True,
                 'message': 'Employee created successfully',
@@ -1056,7 +1056,7 @@ class BatchDeleteEmployeesView(APIView):
             employees_to_delete = []
 
             for employee in employees:
-                if employee.linked_students.exists():
+                if employee.student_children.exists():
                     employees_with_students.append(f"{employee.first_name} {employee.last_name}")
                 else:
                     employees_to_delete.append(employee)

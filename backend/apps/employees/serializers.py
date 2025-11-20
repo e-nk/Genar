@@ -89,7 +89,13 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
         min_length=8,
         help_text='Password for user account (required if create_user_account=True)'
     )
-    
+    role = serializers.IntegerField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text='Role ID to assign (automatically creates user account)'
+    )
+
     class Meta:
         model = Employee
         fields = [
@@ -99,7 +105,7 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             'date_of_joining', 'job_title', 'department', 'photo',
             'emergency_contact_name', 'emergency_contact_phone',
             'emergency_contact_relationship', 'notes', 'is_active',
-            'create_user_account', 'password'
+            'create_user_account', 'password', 'role'
         ]
     
     def validate(self, data):
@@ -118,26 +124,63 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
         """Create employee and optionally user account."""
         create_user = validated_data.pop('create_user_account', False)
         password = validated_data.pop('password', None)
-        
+        role_id = validated_data.pop('role', None)
+
         # Create employee
         employee = Employee.objects.create(**validated_data)
-        
-        # Create user account if requested
-        if create_user and password:
+
+        # If role is specified, create user account and assign role
+        if role_id:
+            # Generate random password if not provided
+            if not password:
+                import secrets
+                import string
+                alphabet = string.ascii_letters + string.digits
+                password = ''.join(secrets.choice(alphabet) for i in range(12))
+
+            # Create user account
             user = User.objects.create_user(
-                username=employee.email,  # Use email as username
+                username=employee.email,
                 email=employee.email,
                 password=password,
                 first_name=employee.first_name,
                 last_name=employee.last_name,
                 is_active=True,
-                is_staff=False  # Regular staff, not admin
+                is_staff=False
             )
             employee.user = user
             employee.save()
-            
+
+            # Assign role
+            from apps.roles.models import Role, StaffRole
+            try:
+                role = Role.objects.get(id=role_id)
+                StaffRole.objects.create(
+                    user=user,
+                    role=role,
+                    branch_id=None,  # All branches
+                    assigned_by=self.context.get('request').user if self.context.get('request') else None
+                )
+                logger.info(f"✅ Created user account and assigned role {role.name} for employee: {employee.email}")
+            except Role.DoesNotExist:
+                logger.warning(f"⚠️ Role {role_id} not found for employee {employee.email}")
+
+        # Create user account if requested (without role)
+        elif create_user and password:
+            user = User.objects.create_user(
+                username=employee.email,
+                email=employee.email,
+                password=password,
+                first_name=employee.first_name,
+                last_name=employee.last_name,
+                is_active=True,
+                is_staff=False
+            )
+            employee.user = user
+            employee.save()
+
             logger.info(f"✅ Created user account for employee: {employee.email}")
-        
+
         return employee
 
 

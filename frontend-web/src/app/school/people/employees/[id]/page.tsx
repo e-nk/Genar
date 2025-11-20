@@ -304,8 +304,9 @@ export default function EmployeeDetailPage() {
 
     setAssigningRole(true);
     try {
-      await api.patch(`/api/school/employees/${employeeId}`, {
-        role: parseInt(selectedRole)
+      await api.post(`/api/school/employees/${employeeId}/assign-role/`, {
+        role_id: parseInt(selectedRole),
+        branch_id: null // Assign to all branches
       });
       toast.success('Role assigned successfully');
       setShowAssignRoleModal(false);

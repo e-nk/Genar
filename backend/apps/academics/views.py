@@ -4318,6 +4318,103 @@ class StudentAssessmentReportView(APIView):
                     'teacher_initials': teacher_initials,
                 })
 
+            # Generate level overviews - student's performance across all assessments per level
+            level_overviews = []
+            # Get all assessments the student has been enrolled in, grouped by level
+            from apps.academics.models import CurriculumLevel
+            student_enrollments = AssessmentStudent.objects.filter(
+                student=student
+            ).select_related('assessment', 'assessment__curriculum_level', 'assessment__term', 'assessment__assessment_type').order_by('assessment__curriculum_level__order', 'assessment__academic_year__start_date', 'assessment__term__order')
+
+            # Group by level
+            level_dict = {}
+            for enrollment_item in student_enrollments:
+                assess = enrollment_item.assessment
+                level_name = assess.curriculum_level.name
+
+                if level_name not in level_dict:
+                    level_dict[level_name] = []
+
+                # Get performance for this assessment
+                assess_results = AssessmentResult.objects.filter(
+                    assessment_student=enrollment_item,
+                    status='present'
+                ).select_related('assessment_paper', 'assessment_paper__subject')
+
+                # Calculate total and mean grade for this assessment
+                assess_subject_scores = {}
+                for res in assess_results:
+                    if res.score:
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in assess_subject_scores:
+                            assess_subject_scores[subj_id] = {'scores': [], 'grades': []}
+                        assess_subject_scores[subj_id]['scores'].append(float(res.score))
+                        if res.grade and res.grade != '-':
+                            assess_subject_scores[subj_id]['grades'].append(res.grade)
+
+                assess_total = 0
+                assess_grades = []
+                for subj_data in assess_subject_scores.values():
+                    if subj_data['scores']:
+                        assess_total += sum(subj_data['scores']) / len(subj_data['scores'])
+                    if subj_data['grades']:
+                        assess_grades.append(subj_data['grades'][0])
+
+                assess_mean_grade = assess_grades[0] if assess_grades else '-'
+
+                # Create abbreviated assessment name
+                assess_name = f"{assess.term.name} {assess.assessment_type.name if assess.assessment_type else 'Exam'}"
+
+                level_dict[level_name].append({
+                    'assessment_name': assess_name,
+                    'total': round(assess_total, 2),
+                    'mean_grade': assess_mean_grade,
+                    'position': "N/A",  # TODO: Implement position calculation
+                })
+
+            # Convert dict to list
+            for level_name, assessments in level_dict.items():
+                level_overviews.append({
+                    'level_name': level_name,
+                    'assessments': assessments
+                })
+
+            # Generate dynamic remarks based on performance
+            def generate_remarks(mean_grade, mean_points):
+                """Generate remarks based on performance."""
+                # Define grade categories
+                if mean_points >= 10:  # A to A-  (12-10 points)
+                    category = 'excellent'
+                elif mean_points >= 7:  # B+ to B (9-7 points)
+                    category = 'good'
+                elif mean_points >= 5:  # B- to C+ (6-5 points)
+                    category = 'fair'
+                else:  # C and below
+                    category = 'poor'
+
+                # Teacher remarks
+                teacher_remarks = {
+                    'excellent': "Excellent work! Keep up the outstanding performance.",
+                    'good': "Good performance. Keep working hard to maintain and improve.",
+                    'fair': "Fair performance. You can do better with more effort and focus.",
+                    'poor': "More effort needed. Please work harder to improve your grades."
+                }
+
+                # Principal remarks
+                principal_remarks = {
+                    'excellent': "Congratulations on your excellent performance. Continue excelling!",
+                    'good': "Well done. Keep up the good work and aim even higher.",
+                    'fair': "You have potential. Focus more on your studies to improve.",
+                    'poor': "You need to work much harder. Seek help from teachers when needed."
+                }
+
+                return teacher_remarks.get(category, ''), principal_remarks.get(category, '')
+
+            class_teacher_remarks, principal_remarks = generate_remarks(
+                current_performance['mean_grade'],
+                current_performance['mean_points']
+            )
+
             return Response({
                 'assessment': {
                     'id': assessment.id,
@@ -4342,6 +4439,9 @@ class StudentAssessmentReportView(APIView):
                 'current_performance': current_performance,
                 'previous_performance': previous_performance,
                 'subject_results': subject_results,
+                'level_overviews': level_overviews,
+                'class_teacher_remarks': class_teacher_remarks,
+                'principal_remarks': principal_remarks,
             })
 
         except Assessment.DoesNotExist:

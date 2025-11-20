@@ -77,6 +77,18 @@ interface SubjectResult {
   teacher_initials: string;
 }
 
+interface AssessmentOverview {
+  assessment_name: string; // e.g., "T3 CAT 1"
+  total: number;
+  mean_grade: string;
+  position: string;
+}
+
+interface LevelOverview {
+  level_name: string; // e.g., "F1", "F2", "F3", "F4"
+  assessments: AssessmentOverview[];
+}
+
 interface StudentReportData {
   assessment: Assessment;
   student: Student;
@@ -84,7 +96,9 @@ interface StudentReportData {
   current_performance: PerformanceData;
   previous_performance: PerformanceData | null;
   subject_results: SubjectResult[];
-  // Will add more fields as we build the report card
+  level_overviews: LevelOverview[];
+  class_teacher_remarks: string;
+  principal_remarks: string;
 }
 
 export default function StudentAssessmentReportPage() {
@@ -623,10 +637,94 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
           </div>
           )}
 
-          {/* Results Overview - Coming Next */}
-          <div className="p-6">
-            <div className="text-center py-8 text-gray-500">
-              <p className="text-sm">Results overview section will be added here</p>
+          {/* Results Overview */}
+          {data.level_overviews && data.level_overviews.length > 0 && (
+          <div className="px-6 pb-3 pt-3">
+            <div className="border-2 border-school-primary-navy rounded-lg overflow-hidden">
+              <table className="w-full">
+                <thead>
+                  <tr className="bg-school-primary-navy text-white">
+                    <th className="px-2 py-1.5 text-xs font-semibold text-left border-r border-white/20">Level</th>
+                    <th className="px-2 py-1.5 text-xs font-semibold text-left border-r border-white/20">Assessment</th>
+                    <th className="px-2 py-1.5 text-xs font-semibold text-center border-r border-white/20">TOT</th>
+                    <th className="px-2 py-1.5 text-xs font-semibold text-center border-r border-white/20">MG</th>
+                    <th className="px-2 py-1.5 text-xs font-semibold text-center">POS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.level_overviews.map((level, levelIndex) => (
+                    <React.Fragment key={levelIndex}>
+                      {level.assessments.map((assessment, assessmentIndex) => (
+                        <tr key={assessmentIndex} className="border-b border-gray-200 hover:bg-gray-50">
+                          {/* Level name - only show on first row of each level */}
+                          {assessmentIndex === 0 ? (
+                            <td
+                              rowSpan={level.assessments.length}
+                              className="px-2 py-1 text-xs font-bold text-school-primary-navy border-r border-gray-200 align-top"
+                            >
+                              {level.level_name}
+                            </td>
+                          ) : null}
+
+                          {/* Assessment name */}
+                          <td className="px-2 py-1 text-xs text-gray-900 border-r border-gray-200">
+                            {assessment.assessment_name}
+                          </td>
+
+                          {/* Total */}
+                          <td className="px-2 py-1 text-xs text-center text-gray-900 border-r border-gray-200">
+                            {assessment.total.toFixed(0)}
+                          </td>
+
+                          {/* Mean Grade */}
+                          <td className="px-2 py-1 text-xs text-center font-semibold text-gray-900 border-r border-gray-200">
+                            {assessment.mean_grade}
+                          </td>
+
+                          {/* Position */}
+                          <td className="px-2 py-1 text-xs text-center text-gray-700">
+                            {assessment.position}
+                          </td>
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          )}
+
+          {/* Footer - Teacher and Principal Remarks */}
+          <div className="px-6 pb-6 pt-3">
+            <div className="border-2 border-gray-300 rounded-lg p-4">
+              {/* Class Teacher Remarks */}
+              <div className="grid grid-cols-12 gap-4 mb-4 pb-4 border-b border-gray-300">
+                <div className="col-span-9">
+                  <p className="text-xs font-bold text-gray-900 mb-1">Class Teacher Remarks:</p>
+                  <p className="text-xs text-gray-700 italic">
+                    {data.class_teacher_remarks || '-'}
+                  </p>
+                </div>
+                <div className="col-span-3">
+                  <p className="text-xs font-bold text-gray-900 mb-1">Signature:</p>
+                  <div className="border-b border-gray-400 mt-6"></div>
+                </div>
+              </div>
+
+              {/* Principal Remarks */}
+              <div className="grid grid-cols-12 gap-4">
+                <div className="col-span-9">
+                  <p className="text-xs font-bold text-gray-900 mb-1">Principal Remarks:</p>
+                  <p className="text-xs text-gray-700 italic">
+                    {data.principal_remarks || '-'}
+                  </p>
+                </div>
+                <div className="col-span-3">
+                  <p className="text-xs font-bold text-gray-900 mb-1">Signature:</p>
+                  <div className="border-b border-gray-400 mt-6"></div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

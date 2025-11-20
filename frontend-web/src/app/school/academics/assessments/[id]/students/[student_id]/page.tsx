@@ -15,6 +15,7 @@ import {
   Calendar,
   Send,
   AlertTriangle,
+  School,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -38,9 +39,19 @@ interface Student {
   admission_number: string;
 }
 
+interface Branch {
+  id: number;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  logo_url: string | null;
+}
+
 interface StudentReportData {
   assessment: Assessment;
   student: Student;
+  branch: Branch;
   // Will add more fields as we build the report card
 }
 
@@ -90,6 +101,14 @@ export default function StudentAssessmentReportPage() {
           last_name: 'Bashi Mohamed Basha',
           full_name: 'Kinan Bashi Mohamed Basha',
           admission_number: 'S2660',
+        },
+        branch: {
+          id: 1,
+          name: 'CALIFORNIA SECONDARY SCHOOL',
+          address: 'P.O. Box 1234-00100, Nairobi, Kenya',
+          phone: '+254 207 907 979',
+          email: 'info@californiasecondary.ac.ke',
+          logo_url: null,
         },
       });
     } catch (error: any) {
@@ -256,15 +275,64 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
           </div>
         </div>
 
-        {/* Report Content - Will be added next */}
-        <div className="bg-white border border-gray-200 rounded p-6">
-          <div className="text-center py-12 text-gray-500">
-            <p className="text-lg font-medium mb-2">Student Report Card Design</p>
-            <p className="text-sm">Report card content will be added here</p>
-            <div className="mt-4 text-left max-w-md mx-auto space-y-2">
-              <p className="text-xs"><strong>Student:</strong> {data.student.full_name}</p>
-              <p className="text-xs"><strong>Admission No:</strong> {data.student.admission_number}</p>
-              <p className="text-xs"><strong>Assessment:</strong> {data.assessment.academic_year_name} {data.assessment.level_name} {data.assessment.term_name}</p>
+        {/* Report Card */}
+        <div className="bg-white rounded-lg shadow-sm overflow-hidden">
+          {/* Report Header */}
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-6 border-b-2 border-school-primary-navy">
+            <div className="flex items-start justify-between">
+              {/* Left side - School Info */}
+              <div className="flex items-start gap-4">
+                {/* School Logo */}
+                <div className="flex-shrink-0">
+                  {data.branch.logo_url ? (
+                    <img
+                      src={data.branch.logo_url}
+                      alt={data.branch.name}
+                      className="w-20 h-20 object-contain rounded-lg bg-white p-2 border border-gray-200"
+                    />
+                  ) : (
+                    <div className="w-20 h-20 bg-white rounded-lg border-2 border-school-primary-navy flex items-center justify-center">
+                      <School className="w-10 h-10 text-school-primary-navy" />
+                    </div>
+                  )}
+                </div>
+
+                {/* School Details */}
+                <div>
+                  <h2 className="text-xl font-bold text-school-primary-navy mb-1">
+                    {data.branch.name}
+                  </h2>
+                  <p className="text-sm text-gray-700 mb-0.5">
+                    {data.branch.address}
+                  </p>
+                  <p className="text-sm text-gray-700 mb-0.5">
+                    {data.branch.phone}
+                  </p>
+                  <p className="text-sm text-gray-700">
+                    {data.branch.email}
+                  </p>
+                </div>
+              </div>
+
+              {/* Right side - Report Title */}
+              <div className="text-right">
+                <h1 className="text-2xl font-bold text-school-primary-navy mb-2">
+                  ASSESSMENT REPORT
+                </h1>
+                <p className="text-base font-semibold text-gray-700">
+                  {data.assessment.academic_year_name} {data.assessment.level_name} {data.assessment.term_name}
+                </p>
+                <p className="text-sm text-gray-600">
+                  {data.assessment.is_combined ? 'Combined Assessment' : data.assessment.assessment_type_name}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Student Details Section - Coming Next */}
+          <div className="p-6">
+            <div className="text-center py-8 text-gray-500">
+              <p className="text-sm">Student details section will be added here</p>
             </div>
           </div>
         </div>

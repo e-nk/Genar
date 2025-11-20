@@ -3875,7 +3875,7 @@ class ClassroomResultsView(APIView):
             )
 
             # Get classroom
-            classroom = Classroom.objects.select_related(
+            classroom = Class.objects.select_related(
                 'academic_year',
                 'curriculum_level'
             ).get(
@@ -4101,7 +4101,7 @@ class ClassroomResultsView(APIView):
             return Response({
                 'error': 'Assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        except Classroom.DoesNotExist:
+        except Class.DoesNotExist:
             return Response({
                 'error': 'Classroom not found'
             }, status=status.HTTP_404_NOT_FOUND)

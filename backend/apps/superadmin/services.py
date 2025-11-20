@@ -67,5 +67,38 @@ class EmailService:
         
         # Send email
         EmailService.send_otp_email(user.email, code)
-        
+
         return otp
+
+    @staticmethod
+    def send_password_reset_email(to_email, user_name, otp_code):
+        """Send password reset OTP email."""
+
+        html_content = f"""
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h2 style="color: #0F1932;">Password Reset Request</h2>
+            <p>Hello {user_name},</p>
+            <p>You requested to reset your password. Use the code below to reset your password:</p>
+            <div style="background: #EFF6FF; padding: 20px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #24326B; margin: 20px 0;">
+                {otp_code}
+            </div>
+            <p style="color: #666;">This code expires in 10 minutes.</p>
+            <p style="color: #666;">If you didn't request a password reset, please ignore this email and your password will remain unchanged.</p>
+            <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
+            <p style="color: #999; font-size: 12px;">E-Skolhub - School Management System</p>
+        </div>
+        """
+
+        try:
+            params = {
+                "from": settings.DEFAULT_FROM_EMAIL,
+                "to": [to_email],
+                "subject": "Reset Your Password - E-Skolhub",
+                "html": html_content,
+            }
+
+            resend.Emails.send(params)
+            return True
+        except Exception as e:
+            print(f"Error sending password reset email: {e}")
+            return False

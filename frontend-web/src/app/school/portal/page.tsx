@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { getSchoolSubdomain } from '@/lib/context';
 
-type View = 'login' | 'choose-method' | 'otp';
+type View = 'login' | 'choose-method' | 'otp' | 'forgot-password' | 'reset-password';
 type Method = 'email' | 'authenticator' | null;
 
 interface SchoolBranding {
@@ -35,6 +35,12 @@ export default function SchoolLoginPage() {
   const [hasAuthenticator, setHasAuthenticator] = useState(false);
   const [branding, setBranding] = useState<SchoolBranding | null>(null);
   const [brandingLoading, setBrandingLoading] = useState(true);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetOtp, setResetOtp] = useState(['', '', '', '', '', '']);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
   
   const subdomain = getSchoolSubdomain();
@@ -231,6 +237,72 @@ export default function SchoolLoginPage() {
     }
   };
   
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const data = await api.post<{
+        success: boolean;
+        message: string;
+        temp_token: string;
+      }>('/api/school/auth/forgot-password/', { email: resetEmail });
+
+      if (data.success) {
+        setTempToken(data.temp_token);
+        setCurrentView('reset-password');
+        toast.success(data.message);
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to send reset code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (newPassword !== confirmPassword) {
+      toast.error('Passwords do not match');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      toast.error('Password must be at least 8 characters');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const otpCode = resetOtp.join('');
+      const data = await api.post<{
+        success: boolean;
+        message: string;
+      }>('/api/school/auth/reset-password/', {
+        temp_token: tempToken,
+        otp_code: otpCode,
+        new_password: newPassword,
+      });
+
+      if (data.success) {
+        toast.success(data.message);
+        setCurrentView('login');
+        setResetEmail('');
+        setResetOtp(['', '', '', '', '', '']);
+        setNewPassword('');
+        setConfirmPassword('');
+        setTempToken('');
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to reset password');
+      setResetOtp(['', '', '', '', '', '']);
+      document.getElementById('reset-otp-0')?.focus();
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const goBack = () => {
     if (currentView === 'otp') {
       if (hasAuthenticator) {
@@ -244,9 +316,15 @@ export default function SchoolLoginPage() {
     } else if (currentView === 'choose-method') {
       setCurrentView('login');
       setTempToken('');
+    } else if (currentView === 'reset-password') {
+      setCurrentView('forgot-password');
+      setResetOtp(['', '', '', '', '', '']);
+    } else if (currentView === 'forgot-password') {
+      setCurrentView('login');
+      setResetEmail('');
     }
   };
-  
+
   const maskEmail = (email: string) => {
     const [username, domain] = email.split('@');
     const masked = username.substring(0, 2) + '***' + username.slice(-2);
@@ -361,9 +439,19 @@ export default function SchoolLoginPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="password" className="text-base font-medium text-gray-700">
-                    Password
-                  </Label>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password" className="text-base font-medium text-gray-700">
+                      Password
+                    </Label>
+                    <button
+                      type="button"
+                      onClick={() => setCurrentView('forgot-password')}
+                      className="text-sm hover:underline"
+                      style={{ color: branding.primary_color }}
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
                   <div className="relative">
                     <Input
                       id="password"
@@ -394,6 +482,181 @@ export default function SchoolLoginPage() {
                   }}
                 >
                   {loading ? 'Signing in...' : 'Sign In'}
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {/* Forgot Password */}
+          {currentView === 'forgot-password' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <button
+                onClick={goBack}
+                className="hover:underline mb-4 flex items-center gap-2"
+                style={{ color: branding.primary_color }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+
+              <div className="mb-8">
+                <h2 className="text-4xl font-bold text-school-primary-black mb-3">
+                  Forgot Password
+                </h2>
+                <p className="text-gray-500 text-base">
+                  Enter your email address and we'll send you a code to reset your password
+                </p>
+              </div>
+
+              <form onSubmit={handleForgotPassword} className="space-y-5">
+                <div className="space-y-2">
+                  <Label htmlFor="reset-email" className="text-base font-medium text-gray-700">
+                    Email Address
+                  </Label>
+                  <Input
+                    id="reset-email"
+                    type="email"
+                    placeholder="example@mail.com"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    required
+                    disabled={loading}
+                    className="h-12 text-base"
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 text-base"
+                  style={{
+                    backgroundColor: branding.primary_color,
+                  }}
+                >
+                  {loading ? 'Sending Code...' : 'Send Reset Code'}
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {/* Reset Password */}
+          {currentView === 'reset-password' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <button
+                onClick={goBack}
+                className="hover:underline mb-4 flex items-center gap-2"
+                style={{ color: branding.primary_color }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+
+              <div className="mb-8">
+                <h2 className="text-4xl font-bold text-school-primary-black mb-3">
+                  Reset Password
+                </h2>
+                <p className="text-gray-500 text-base">
+                  Enter the code sent to your email and create a new password
+                </p>
+              </div>
+
+              <form onSubmit={handleResetPassword} className="space-y-5">
+                <div className="space-y-2">
+                  <Label className="text-base font-medium text-gray-700">
+                    Verification Code
+                  </Label>
+                  <div className="flex gap-2 justify-between">
+                    {resetOtp.map((digit, index) => (
+                      <Input
+                        key={index}
+                        id={`reset-otp-${index}`}
+                        type="text"
+                        maxLength={1}
+                        value={digit}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (!/^\d*$/.test(value)) return;
+
+                          const newOtp = [...resetOtp];
+                          newOtp[index] = value;
+                          setResetOtp(newOtp);
+
+                          if (value && index < 5) {
+                            document.getElementById(`reset-otp-${index + 1}`)?.focus();
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Backspace' && !resetOtp[index] && index > 0) {
+                            document.getElementById(`reset-otp-${index - 1}`)?.focus();
+                          }
+                        }}
+                        disabled={loading}
+                        className="h-14 text-center text-2xl font-semibold"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="new-password" className="text-base font-medium text-gray-700">
+                    New Password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="new-password"
+                      type={showNewPassword ? 'text' : 'password'}
+                      placeholder="••••••••"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      disabled={loading}
+                      className="h-12 text-base pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPassword(!showNewPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                    >
+                      {showNewPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="confirm-password" className="text-base font-medium text-gray-700">
+                    Confirm Password
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      id="confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      placeholder="••••••••"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      disabled={loading}
+                      className="h-12 text-base pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400"
+                    >
+                      {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    </button>
+                  </div>
+                  <p className="text-sm text-gray-500">Password must be at least 8 characters</p>
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-12 text-base"
+                  style={{
+                    backgroundColor: branding.primary_color,
+                  }}
+                >
+                  {loading ? 'Resetting Password...' : 'Reset Password'}
                 </Button>
               </form>
             </div>

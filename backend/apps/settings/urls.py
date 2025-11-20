@@ -10,6 +10,8 @@ urlpatterns = [
     path('auth/logout/', views.SchoolLogoutView.as_view(), name='logout'),
     path('auth/profile/', views.SchoolProfileView.as_view(), name='profile'),
     path('auth/change-password/', views.ChangePasswordView.as_view(), name='change-password'),
+    path('auth/forgot-password/', views.ForgotPasswordView.as_view(), name='forgot-password'),
+    path('auth/reset-password/', views.ResetPasswordView.as_view(), name='reset-password'),
 
 		# Authenticator Setup
     path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),

@@ -737,6 +737,151 @@ class ChangePasswordView(APIView):
         }, status=status.HTTP_200_OK)
 
 
+class ForgotPasswordView(APIView):
+    """Request password reset - sends OTP to email."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = request.data.get('email')
+
+        if not email:
+            return Response({
+                'error': 'Email is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Find user by email
+            user = User.objects.get(email=email, is_active=True)
+
+            # Get or create OTP settings
+            otp_settings, created = SchoolUserOTP.objects.get_or_create(
+                user=user,
+                defaults={'otp_enabled': True}
+            )
+
+            # Check if account is locked
+            if otp_settings.is_locked():
+                minutes_left = int((otp_settings.locked_until - timezone.now()).total_seconds() / 60)
+                return Response({
+                    'error': f'Too many attempts. Try again in {minutes_left} minutes.'
+                }, status=status.HTTP_429_TOO_MANY_REQUESTS)
+
+            # Generate temporary token for password reset
+            temp_token = str(uuid.uuid4())
+            cache.set(f'password_reset_{temp_token}', user.id, timeout=900)  # 15 minutes
+
+            # Generate and send OTP code
+            otp_code = SchoolOTPCode.generate_code()
+            SchoolOTPCode.objects.create(
+                user=user,
+                code=otp_code,
+                expires_at=timezone.now() + timedelta(minutes=10)
+            )
+
+            # Send password reset email
+            try:
+                from apps.superadmin.services import EmailService
+                EmailService.send_password_reset_email(
+                    to_email=user.email,
+                    user_name=user.first_name or user.email,
+                    otp_code=otp_code
+                )
+                logger.info(f"Password reset OTP sent to {user.email}")
+            except Exception as e:
+                logger.error(f"Failed to send password reset email: {str(e)}")
+                return Response({
+                    'error': 'Failed to send reset email. Please try again.'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+            return Response({
+                'success': True,
+                'message': 'Password reset code sent to your email',
+                'temp_token': temp_token
+            })
+
+        except User.DoesNotExist:
+            # Don't reveal if email exists or not (security best practice)
+            return Response({
+                'success': True,
+                'message': 'If an account exists with this email, you will receive a password reset code',
+                'temp_token': str(uuid.uuid4())  # Fake token to prevent email enumeration
+            })
+
+
+class ResetPasswordView(APIView):
+    """Verify OTP and reset password."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        temp_token = request.data.get('temp_token')
+        otp_code = request.data.get('otp_code')
+        new_password = request.data.get('new_password')
+
+        if not all([temp_token, otp_code, new_password]):
+            return Response({
+                'error': 'All fields are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate password strength
+        if len(new_password) < 8:
+            return Response({
+                'error': 'Password must be at least 8 characters long'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get user from temp token
+        user_id = cache.get(f'password_reset_{temp_token}')
+        if not user_id:
+            return Response({
+                'error': 'Invalid or expired reset token'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({
+                'error': 'User not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Verify OTP code
+        otp_record = SchoolOTPCode.objects.filter(
+            user=user,
+            code=otp_code,
+            is_used=False,
+            expires_at__gt=timezone.now()
+        ).first()
+
+        if not otp_record:
+            # Track failed attempt
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+            otp_settings.increment_failed_attempts()
+
+            return Response({
+                'error': 'Invalid or expired OTP code'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Mark OTP as used
+        otp_record.is_used = True
+        otp_record.save()
+
+        # Reset password
+        user.set_password(new_password)
+        user.save()
+
+        # Clear temp token
+        cache.delete(f'password_reset_{temp_token}')
+
+        # Reset failed attempts
+        otp_settings = SchoolUserOTP.objects.get(user=user)
+        otp_settings.reset_failed_attempts()
+
+        logger.info(f"Password reset successful for user {user.email}")
+
+        return Response({
+            'success': True,
+            'message': 'Password reset successfully. You can now login with your new password.'
+        })
+
+
 class MyChildrenView(APIView):
     """Get list of children linked to the current user."""
     permission_classes = [IsAuthenticated]

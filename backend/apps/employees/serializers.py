@@ -155,6 +155,13 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             from apps.roles.models import Role, StaffRole
             try:
                 role = Role.objects.get(id=role_id)
+
+                # If Super Admin role, grant is_staff status for full system access
+                if 'super admin' in role.name.lower() or (role.is_default and 'admin' in role.name.lower()):
+                    user.is_staff = True
+                    user.save()
+                    logger.info(f"✅ Granted is_staff=True to {employee.email} for Super Admin role")
+
                 StaffRole.objects.create(
                     user=user,
                     role=role,

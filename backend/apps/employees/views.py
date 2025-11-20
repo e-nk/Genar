@@ -353,18 +353,26 @@ class AssignRoleView(APIView):
                         'error': 'Role not found'
                     }, status=status.HTTP_404_NOT_FOUND)
                 
+                # If Super Admin role, grant is_staff status for full system access
+                if 'super admin' in role.name.lower() or (role.is_default and 'admin' in role.name.lower()):
+                    employee.user.is_staff = True
+                    employee.user.save()
+                    logger.info(f"✅ Granted is_staff=True to {employee.email} for Super Admin role")
+
                 # Check if already assigned
                 existing = StaffRole.objects.filter(
                     user=employee.user,
                     role=role,
                     branch_id=branch_id
                 ).first()
-                
+
                 if existing:
                     return Response({
-                        'error': 'Role already assigned to this employee'
-                    }, status=status.HTTP_400_BAD_REQUEST)
-                
+                        'success': True,
+                        'message': 'Role already assigned (is_staff updated if needed)',
+                        'employee': EmployeeDetailSerializer(employee).data
+                    })
+
                 # Assign role
                 staff_role = StaffRole.objects.create(
                     user=employee.user,
@@ -372,7 +380,7 @@ class AssignRoleView(APIView):
                     branch_id=branch_id,
                     assigned_by=request.user
                 )
-                
+
                 # Invalidate permissions cache
                 invalidate_user_permissions_cache(employee.user, employee.branch)
                 

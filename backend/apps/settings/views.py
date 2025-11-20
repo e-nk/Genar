@@ -808,8 +808,70 @@ class ForgotPasswordView(APIView):
             })
 
 
+class VerifyResetOTPView(APIView):
+    """Verify OTP code for password reset."""
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        temp_token = request.data.get('temp_token')
+        otp_code = request.data.get('otp_code')
+
+        if not all([temp_token, otp_code]):
+            return Response({
+                'error': 'Temp token and OTP code are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get user from temp token
+        user_id = cache.get(f'password_reset_{temp_token}')
+        if not user_id:
+            return Response({
+                'error': 'Invalid or expired reset token'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(id=user_id, is_active=True)
+        except User.DoesNotExist:
+            return Response({
+                'error': 'User not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Verify OTP code (but don't mark as used yet)
+        otp_record = SchoolOTPCode.objects.filter(
+            user=user,
+            code=otp_code,
+            used=False,
+            expires_at__gt=timezone.now()
+        ).first()
+
+        if not otp_record:
+            # Track failed attempt
+            try:
+                otp_settings = SchoolUserOTP.objects.get(user=user)
+                otp_settings.increment_failed_attempts()
+            except SchoolUserOTP.DoesNotExist:
+                pass
+
+            return Response({
+                'error': 'Invalid or expired OTP code'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Reset failed attempts on successful verification
+        try:
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+            otp_settings.reset_failed_attempts()
+        except SchoolUserOTP.DoesNotExist:
+            pass
+
+        logger.info(f"OTP verified for password reset: {user.email}")
+
+        return Response({
+            'success': True,
+            'message': 'OTP verified successfully. You can now set your new password.'
+        })
+
+
 class ResetPasswordView(APIView):
-    """Verify OTP and reset password."""
+    """Reset password after OTP verification."""
     permission_classes = [AllowAny]
 
     def post(self, request):
@@ -846,7 +908,7 @@ class ResetPasswordView(APIView):
         otp_record = SchoolOTPCode.objects.filter(
             user=user,
             code=otp_code,
-            is_used=False,
+            used=False,
             expires_at__gt=timezone.now()
         ).first()
 
@@ -860,7 +922,7 @@ class ResetPasswordView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         # Mark OTP as used
-        otp_record.is_used = True
+        otp_record.used = True
         otp_record.save()
 
         # Reset password

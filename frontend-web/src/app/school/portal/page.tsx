@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { getSchoolSubdomain } from '@/lib/context';
 
-type View = 'login' | 'choose-method' | 'otp' | 'forgot-password' | 'reset-password';
+type View = 'login' | 'choose-method' | 'otp' | 'forgot-password' | 'verify-reset-otp' | 'reset-password';
 type Method = 'email' | 'authenticator' | null;
 
 interface SchoolBranding {
@@ -250,11 +250,45 @@ export default function SchoolLoginPage() {
 
       if (data.success) {
         setTempToken(data.temp_token);
-        setCurrentView('reset-password');
+        setCurrentView('verify-reset-otp');
         toast.success(data.message);
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to send reset code');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyResetOTP = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+
+    try {
+      const otpCode = resetOtp.join('');
+
+      if (otpCode.length !== 6) {
+        toast.error('Please enter the complete 6-digit code');
+        setLoading(false);
+        return;
+      }
+
+      const data = await api.post<{
+        success: boolean;
+        message: string;
+      }>('/api/school/auth/verify-reset-otp/', {
+        temp_token: tempToken,
+        otp_code: otpCode,
+      });
+
+      if (data.success) {
+        toast.success(data.message);
+        setCurrentView('reset-password');
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Invalid or expired code');
+      setResetOtp(['', '', '', '', '', '']);
+      document.getElementById('reset-otp-0')?.focus();
     } finally {
       setLoading(false);
     }
@@ -296,8 +330,11 @@ export default function SchoolLoginPage() {
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to reset password');
+      // Go back to verification step if there's an error
+      setCurrentView('verify-reset-otp');
       setResetOtp(['', '', '', '', '', '']);
-      document.getElementById('reset-otp-0')?.focus();
+      setNewPassword('');
+      setConfirmPassword('');
     } finally {
       setLoading(false);
     }
@@ -316,9 +353,13 @@ export default function SchoolLoginPage() {
     } else if (currentView === 'choose-method') {
       setCurrentView('login');
       setTempToken('');
-    } else if (currentView === 'reset-password') {
+    } else if (currentView === 'verify-reset-otp') {
       setCurrentView('forgot-password');
       setResetOtp(['', '', '', '', '', '']);
+    } else if (currentView === 'reset-password') {
+      setCurrentView('verify-reset-otp');
+      setNewPassword('');
+      setConfirmPassword('');
     } else if (currentView === 'forgot-password') {
       setCurrentView('login');
       setResetEmail('');
@@ -539,8 +580,8 @@ export default function SchoolLoginPage() {
             </div>
           )}
 
-          {/* Reset Password */}
-          {currentView === 'reset-password' && (
+          {/* Verify Reset OTP */}
+          {currentView === 'verify-reset-otp' && (
             <div className="bg-white rounded-lg p-10 shadow-sm">
               <button
                 onClick={goBack}
@@ -553,14 +594,14 @@ export default function SchoolLoginPage() {
 
               <div className="mb-8">
                 <h2 className="text-4xl font-bold text-school-primary-black mb-3">
-                  Reset Password
+                  Verify Code
                 </h2>
                 <p className="text-gray-500 text-base">
-                  Enter the code sent to your email and create a new password
+                  Enter the 6-digit code sent to your email
                 </p>
               </div>
 
-              <form onSubmit={handleResetPassword} className="space-y-5">
+              <form onSubmit={handleVerifyResetOTP} className="space-y-5">
                 <div className="space-y-2">
                   <Label className="text-base font-medium text-gray-700">
                     Verification Code
@@ -596,6 +637,41 @@ export default function SchoolLoginPage() {
                     ))}
                   </div>
                 </div>
+
+                <Button
+                  type="submit"
+                  disabled={loading || resetOtp.join('').length !== 6}
+                  className="w-full h-12 text-base font-medium"
+                  style={{ backgroundColor: branding.primary_color }}
+                >
+                  {loading ? 'Verifying...' : 'Verify Code'}
+                </Button>
+              </form>
+            </div>
+          )}
+
+          {/* Reset Password */}
+          {currentView === 'reset-password' && (
+            <div className="bg-white rounded-lg p-10 shadow-sm">
+              <button
+                onClick={goBack}
+                className="hover:underline mb-4 flex items-center gap-2"
+                style={{ color: branding.primary_color }}
+              >
+                <ArrowLeft className="w-4 h-4" />
+                Back
+              </button>
+
+              <div className="mb-8">
+                <h2 className="text-4xl font-bold text-school-primary-black mb-3">
+                  Create New Password
+                </h2>
+                <p className="text-gray-500 text-base">
+                  Enter your new password
+                </p>
+              </div>
+
+              <form onSubmit={handleResetPassword} className="space-y-5">
 
                 <div className="space-y-2">
                   <Label htmlFor="new-password" className="text-base font-medium text-gray-700">

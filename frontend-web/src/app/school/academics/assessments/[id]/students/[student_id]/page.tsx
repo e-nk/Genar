@@ -52,10 +52,21 @@ interface Branch {
   currency: string;
 }
 
+interface PerformanceData {
+  total_score: number;
+  mean_score: number;
+  mean_points: number;
+  mean_grade: string;
+  class_position: string; // e.g., "1/24"
+  overall_position: string; // e.g., "42/95"
+}
+
 interface StudentReportData {
   assessment: Assessment;
   student: Student;
   branch: Branch;
+  current_performance: PerformanceData;
+  previous_performance: PerformanceData | null;
   // Will add more fields as we build the report card
 }
 
@@ -364,10 +375,148 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
             </div>
           </div>
 
-          {/* Report Content - Coming Next */}
+          {/* Assessment Performance Comparison */}
+          {data.current_performance && (
+          <div className="p-6">
+            <div className="border-2 border-school-primary-navy rounded-lg overflow-hidden">
+              {/* Header Row */}
+              <div className="grid grid-cols-7 bg-school-primary-navy text-white">
+                <div className="px-4 py-3 font-semibold text-sm border-r border-white/20">
+                  Assessment Performance
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                  Total Score
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                  Mean Score
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                  Mean Points
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                  Mean Grade
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                  Class Pos.
+                </div>
+                <div className="px-4 py-3 font-semibold text-sm text-center">
+                  Overall Pos.
+                </div>
+              </div>
+
+              {/* Current Performance Row */}
+              <div className="grid grid-cols-7 bg-white border-b-2 border-school-primary-navy">
+                <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                  Current:
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  {data.current_performance.total_score}
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  {data.current_performance.mean_score.toFixed(2)}
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  {data.current_performance.mean_points.toFixed(2)}
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-semibold text-gray-900 border-r border-gray-200">
+                  {data.current_performance.mean_grade}
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  {data.current_performance.class_position}
+                </div>
+                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900">
+                  {data.current_performance.overall_position}
+                </div>
+              </div>
+
+              {/* Previous Performance Row */}
+              {data.previous_performance && (
+                <div className="grid grid-cols-7 bg-white border-b-2 border-school-primary-navy">
+                  <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                    Previous:
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                    {data.previous_performance.total_score}
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                    {data.previous_performance.mean_score.toFixed(2)}
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                    {data.previous_performance.mean_points.toFixed(2)}
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-semibold text-gray-900 border-r border-gray-200">
+                    {data.previous_performance.mean_grade}
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                    {data.previous_performance.class_position}
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900">
+                    {data.previous_performance.overall_position}
+                  </div>
+                </div>
+              )}
+
+              {/* Value Addition Row */}
+              {data.previous_performance && (
+                <div className="grid grid-cols-7 bg-gradient-to-r from-blue-50 to-indigo-50">
+                  <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                    Value Addition:
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                    <span className={
+                      data.current_performance.total_score - data.previous_performance.total_score > 0
+                        ? 'text-green-600'
+                        : data.current_performance.total_score - data.previous_performance.total_score < 0
+                        ? 'text-red-600'
+                        : 'text-gray-600'
+                    }>
+                      {data.current_performance.total_score - data.previous_performance.total_score > 0 ? '+' : ''}
+                      {(data.current_performance.total_score - data.previous_performance.total_score).toFixed(0)}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                    <span className={
+                      data.current_performance.mean_score - data.previous_performance.mean_score > 0
+                        ? 'text-green-600'
+                        : data.current_performance.mean_score - data.previous_performance.mean_score < 0
+                        ? 'text-red-600'
+                        : 'text-gray-600'
+                    }>
+                      {data.current_performance.mean_score - data.previous_performance.mean_score > 0 ? '+' : ''}
+                      {(data.current_performance.mean_score - data.previous_performance.mean_score).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                    <span className={
+                      data.current_performance.mean_points - data.previous_performance.mean_points > 0
+                        ? 'text-green-600'
+                        : data.current_performance.mean_points - data.previous_performance.mean_points < 0
+                        ? 'text-red-600'
+                        : 'text-gray-600'
+                    }>
+                      {data.current_performance.mean_points - data.previous_performance.mean_points > 0 ? '+' : ''}
+                      {(data.current_performance.mean_points - data.previous_performance.mean_points).toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center border-r border-gray-200">
+                    <span className="text-gray-400">-</span>
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center border-r border-gray-200">
+                    <span className="text-gray-400">-</span>
+                  </div>
+                  <div className="px-4 py-3 text-sm text-center">
+                    <span className="text-gray-400">-</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+          )}
+
+          {/* More Report Content - Coming Next */}
           <div className="p-6">
             <div className="text-center py-8 text-gray-500">
-              <p className="text-sm">Report content will be added here</p>
+              <p className="text-sm">Subjects and grades section will be added here</p>
             </div>
           </div>
         </div>

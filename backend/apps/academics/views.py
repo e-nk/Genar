@@ -4191,6 +4191,66 @@ class StudentAssessmentReportView(APIView):
             if hasattr(student, 'fee_balance'):
                 fee_balance = float(student.fee_balance) if student.fee_balance else 0
 
+            # Calculate current performance
+            # Get all results for this student in this assessment
+            results = AssessmentResult.objects.filter(
+                assessment_student=enrollment
+            ).select_related('assessment_paper', 'assessment_paper__subject')
+
+            total_score = 0
+            total_points = 0
+            subject_count = 0
+            grades = []
+
+            # Group by subject and calculate averages
+            subject_scores = {}
+            for result in results:
+                if result.status == 'present' and result.score:
+                    subject_id = result.assessment_paper.subject.id
+                    if subject_id not in subject_scores:
+                        subject_scores[subject_id] = {'scores': [], 'points': [], 'grades': []}
+
+                    subject_scores[subject_id]['scores'].append(float(result.score))
+                    if result.points:
+                        subject_scores[subject_id]['points'].append(float(result.points))
+                    if result.grade and result.grade != '-':
+                        subject_scores[subject_id]['grades'].append(result.grade)
+
+            # Calculate totals from subject averages
+            for subject_data in subject_scores.values():
+                if subject_data['scores']:
+                    avg_score = sum(subject_data['scores']) / len(subject_data['scores'])
+                    total_score += avg_score
+                    subject_count += 1
+
+                    if subject_data['points']:
+                        avg_points = sum(subject_data['points']) / len(subject_data['points'])
+                        total_points += avg_points
+
+                    if subject_data['grades']:
+                        grades.append(subject_data['grades'][0])
+
+            mean_score = total_score / subject_count if subject_count > 0 else 0
+            mean_points = total_points / subject_count if subject_count > 0 else 0
+            mean_grade = grades[0] if grades else '-'
+
+            # Get class position and overall position
+            # TODO: Implement actual ranking calculation
+            class_position = "1/24"  # Placeholder
+            overall_position = "42/95"  # Placeholder
+
+            current_performance = {
+                'total_score': round(total_score, 2),
+                'mean_score': round(mean_score, 2),
+                'mean_points': round(mean_points, 2),
+                'mean_grade': mean_grade,
+                'class_position': class_position,
+                'overall_position': overall_position,
+            }
+
+            # TODO: Get previous assessment performance
+            previous_performance = None
+
             return Response({
                 'assessment': {
                     'id': assessment.id,
@@ -4212,6 +4272,8 @@ class StudentAssessmentReportView(APIView):
                     'fee_balance': fee_balance,
                 },
                 'branch': branch_data,
+                'current_performance': current_performance,
+                'previous_performance': previous_performance,
             })
 
         except Assessment.DoesNotExist:

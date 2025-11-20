@@ -3,7 +3,7 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Q, Avg
 from django.core.cache import cache
 
 from .models import (
@@ -4007,6 +4007,12 @@ class AssessmentResultsSubmissionView(APIView):
                     assessment_paper=paper
                 ).first()
 
+                # DEBUG: Log what's being returned
+                if existing_result and existing_result.score is not None:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"SCORE DEBUG GET - DB value: {existing_result.score}, Stringified: {str(existing_result.score)}")
+
                 results_data.append({
                     'enrollment_id': enrollment.id,
                     'student_id': enrollment.student.id,
@@ -4100,8 +4106,16 @@ class AssessmentResultsSubmissionView(APIView):
                     if score is not None and score != '' and score != 'null':
                         try:
                             from decimal import Decimal
+                            # DEBUG: Log the incoming score value
+                            import logging
+                            logger = logging.getLogger(__name__)
+                            logger.error(f"SCORE DEBUG - Received: {repr(score)}, Type: {type(score)}")
                             parsed_score = Decimal(str(score))
-                        except (ValueError, TypeError):
+                            logger.error(f"SCORE DEBUG - Parsed to Decimal: {parsed_score}")
+                        except (ValueError, TypeError) as e:
+                            import logging
+                            logger = logging.getLogger(__name__)
+                            logger.error(f"SCORE DEBUG - Error parsing score: {e}")
                             parsed_score = None
 
                     # Create or update result
@@ -4115,6 +4129,11 @@ class AssessmentResultsSubmissionView(APIView):
                             'submitted_by': teacher,
                         }
                     )
+
+                    # DEBUG: Log what was saved
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"SCORE DEBUG - Saved to DB: {result.score}, Type: {type(result.score)}")
 
                     if created:
                         created_count += 1

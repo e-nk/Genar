@@ -4260,6 +4260,7 @@ class StudentAssessmentReportView(APIView):
 
                 # Get papers for this subject
                 papers_data = []
+                total_max_score = 0
                 subject_papers = AssessmentPaper.objects.filter(
                     assessment=assessment,
                     subject=subject
@@ -4274,6 +4275,7 @@ class StudentAssessmentReportView(APIView):
                             'score': float(paper_result.score) if paper_result.score else 0,
                             'max_score': paper.max_score,
                         })
+                        total_max_score += paper.max_score
 
                 # Calculate subject total and get grade
                 subject_total = sum(subject_data['scores'])
@@ -4283,8 +4285,23 @@ class StudentAssessmentReportView(APIView):
                 # TODO: Get actual subject position
                 subject_position = "1/24"
 
-                # Get remarks from grading
-                subject_remarks = "Good work"  # TODO: Get from SubjectGrading
+                # Get actual remarks from SubjectGrading using the grade
+                subject_remarks = ''
+                if subject_grade and subject_grade != '-':
+                    # Query SubjectGrading for this subject and grade name
+                    from apps.academics.models import SubjectGrading
+                    subject_grading = SubjectGrading.objects.filter(
+                        grading_preset=assessment.grading_preset,
+                        subject=subject,
+                        grade=subject_grade
+                    ).first()
+
+                    if subject_grading:
+                        subject_remarks = subject_grading.remarks
+                    else:
+                        subject_remarks = ''
+                else:
+                    subject_remarks = ''
 
                 # TODO: Get teacher initials
                 teacher_initials = "N/A"

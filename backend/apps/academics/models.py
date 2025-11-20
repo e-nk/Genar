@@ -1481,12 +1481,6 @@ class AssessmentResult(models.Model):
             # Calculate grade based ONLY on this specific paper (not combined with other papers)
             # The combination will happen later when generating final reports
 
-            # DEBUG logging
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.error(f"GRADE DEBUG - Calculating grade for paper {self.assessment_paper.id}")
-            logger.error(f"GRADE DEBUG - Score: {self.score}, Max: {self.assessment_paper.max_score}")
-
             # Calculate percentage for THIS paper only
             total_score = float(self.score)
             total_max = self.assessment_paper.max_score
@@ -1495,17 +1489,12 @@ class AssessmentResult(models.Model):
                 return ('-', None, '')
 
             percentage = (total_score / total_max) * 100
-            logger.error(f"GRADE DEBUG - Calculated percentage: {percentage}% (for this paper only)")
 
             # Get ALL SubjectGrading records for this subject, ordered by min_score descending
             subject_gradings = SubjectGrading.objects.filter(
                 grading_preset=grading_preset,
                 subject=subject
             ).order_by('-min_score')
-
-            logger.error(f"GRADE DEBUG - Found {subject_gradings.count()} grading rules for subject {subject.name}")
-            for sg in subject_gradings:
-                logger.error(f"GRADE DEBUG - Rule: {sg.grade} ({sg.min_score}% - {sg.max_score}%)")
 
             if not subject_gradings.exists():
                 # No grading configuration
@@ -1516,15 +1505,12 @@ class AssessmentResult(models.Model):
             for sg in subject_gradings:
                 min_score = float(sg.min_score)
                 max_score = float(sg.max_score)
-                logger.error(f"GRADE DEBUG - Checking {sg.grade}: {min_score} <= {percentage} <= {max_score}?")
                 if min_score <= percentage <= max_score:
                     matched_grading = sg
-                    logger.error(f"GRADE DEBUG - MATCH FOUND: {sg.grade}")
                     break
 
             if not matched_grading:
                 # No match found
-                logger.error(f"GRADE DEBUG - NO MATCH FOUND for {percentage}%")
                 return ('-', None, '')
 
             # Get points from Grade model
@@ -1534,8 +1520,6 @@ class AssessmentResult(models.Model):
             ).first()
 
             points = float(grade_obj.points) if grade_obj and grade_obj.points else None
-
-            logger.error(f"GRADE DEBUG - Final result: grade={matched_grading.grade}, points={points}, remarks={matched_grading.remarks}")
 
             return (matched_grading.grade, points, matched_grading.remarks)
 

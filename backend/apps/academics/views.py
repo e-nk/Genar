@@ -4007,12 +4007,6 @@ class AssessmentResultsSubmissionView(APIView):
                     assessment_paper=paper
                 ).first()
 
-                # DEBUG: Log what we're returning
-                if existing_result and existing_result.score is not None:
-                    import logging
-                    logger = logging.getLogger(__name__)
-                    logger.error(f"GET DEBUG - Student {enrollment.student.first_name}: score={existing_result.score}, grade={existing_result.grade}")
-
                 results_data.append({
                     'enrollment_id': enrollment.id,
                     'student_id': enrollment.student.id,
@@ -4088,24 +4082,15 @@ class AssessmentResultsSubmissionView(APIView):
                     'error': 'No results data provided'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            # DEBUG: Log all results being sent
-            import logging
-            logger = logging.getLogger(__name__)
-            logger.error(f"POST DEBUG - Processing {len(results)} results")
-            for idx, r in enumerate(results):
-                logger.error(f"POST DEBUG - Result {idx}: enrollment_id={r.get('enrollment_id')}, score={r.get('score')}, status={r.get('status')}")
-
             updated_count = 0
             created_count = 0
 
             # Process each result
-            for idx, result_data in enumerate(results):
+            for result_data in results:
                 enrollment_id = result_data.get('enrollment_id')
                 score = result_data.get('score')
                 result_status = result_data.get('status', 'present')
                 remarks = result_data.get('remarks', '')
-
-                logger.error(f"POST DEBUG - Processing result {idx}: enrollment={enrollment_id}, score={score}")
 
                 try:
                     enrollment = AssessmentStudent.objects.get(id=enrollment_id)
@@ -4137,22 +4122,12 @@ class AssessmentResultsSubmissionView(APIView):
                         }
                     )
 
-                    # DEBUG: Check what was saved
-                    import logging
-                    logger = logging.getLogger(__name__)
-                    logger.error(f"POST DEBUG - After update_or_create: score={result.score}, grade={result.grade}, status={result.status}")
-
-                    # IMPORTANT: update_or_create doesn't save the grade calculated in save()
-                    # We need to call save() again to persist the grade
-                    # This is because save() modifies self.grade but update_or_create only saves 'defaults'
+                    # IMPORTANT: update_or_create doesn't persist the grade calculated in save()
+                    # We need to call save() again to persist the grade for updates
+                    # This is because save() modifies self.grade AFTER update_or_create determines what to save
                     if not created:
-                        # For updates, force another save to persist the grade
+                        # For updates, force another save to persist the calculated grade
                         result.save()
-                        logger.error(f"POST DEBUG - After manual save: score={result.score}, grade={result.grade}, status={result.status}")
-
-                    # Refresh from database to see what's actually stored
-                    result.refresh_from_db()
-                    logger.error(f"POST DEBUG - After refresh from DB: score={result.score}, grade={result.grade}, status={result.status}")
 
                     if created:
                         created_count += 1

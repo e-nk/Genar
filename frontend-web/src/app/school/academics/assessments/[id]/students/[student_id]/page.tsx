@@ -394,54 +394,54 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
 
           {/* Assessment Performance Comparison */}
           {data.current_performance && (
-          <div className="p-6">
+          <div className="px-6 pt-6 pb-3">
             <div className="border-2 border-school-primary-navy rounded-lg overflow-hidden">
               {/* Header Row */}
               <div className="grid grid-cols-7 bg-school-primary-navy text-white">
-                <div className="px-4 py-3 font-semibold text-sm border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs border-r border-white/20">
                   Assessment Performance
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center border-r border-white/20">
                   Total Score
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center border-r border-white/20">
                   Mean Score
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center border-r border-white/20">
                   Mean Points
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center border-r border-white/20">
                   Mean Grade
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center border-r border-white/20">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center border-r border-white/20">
                   Class Pos.
                 </div>
-                <div className="px-4 py-3 font-semibold text-sm text-center">
+                <div className="px-2 py-1.5 font-semibold text-xs text-center">
                   Overall Pos.
                 </div>
               </div>
 
               {/* Current Performance Row */}
               <div className="grid grid-cols-7 bg-white border-b-2 border-school-primary-navy">
-                <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                <div className="px-2 py-1.5 font-semibold text-xs text-gray-900 border-r-2 border-school-primary-navy">
                   Current:
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                   {data.current_performance.total_score}
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                   {data.current_performance.mean_score.toFixed(2)}
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                   {data.current_performance.mean_points.toFixed(2)}
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-semibold text-gray-900 border-r border-gray-200">
+                <div className="px-2 py-1.5 text-xs text-center font-semibold text-gray-900 border-r border-gray-200">
                   {data.current_performance.mean_grade}
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                   {data.current_performance.class_position}
                 </div>
-                <div className="px-4 py-3 text-sm text-center font-medium text-gray-900">
+                <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900">
                   {data.current_performance.overall_position}
                 </div>
               </div>
@@ -449,25 +449,25 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
               {/* Previous Performance Row */}
               {data.previous_performance && (
                 <div className="grid grid-cols-7 bg-white border-b-2 border-school-primary-navy">
-                  <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                  <div className="px-2 py-1.5 font-semibold text-xs text-gray-900 border-r-2 border-school-primary-navy">
                     Previous:
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                     {data.previous_performance.total_score}
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                     {data.previous_performance.mean_score.toFixed(2)}
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                     {data.previous_performance.mean_points.toFixed(2)}
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-semibold text-gray-900 border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-semibold text-gray-900 border-r border-gray-200">
                     {data.previous_performance.mean_grade}
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900 border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900 border-r border-gray-200">
                     {data.previous_performance.class_position}
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-medium text-gray-900">
+                  <div className="px-2 py-1.5 text-xs text-center font-medium text-gray-900">
                     {data.previous_performance.overall_position}
                   </div>
                 </div>
@@ -476,10 +476,10 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
               {/* Value Addition Row */}
               {data.previous_performance && (
                 <div className="grid grid-cols-7 bg-gradient-to-r from-blue-50 to-indigo-50">
-                  <div className="px-4 py-3 font-semibold text-sm text-gray-900 border-r-2 border-school-primary-navy">
+                  <div className="px-2 py-1.5 font-semibold text-xs text-gray-900 border-r-2 border-school-primary-navy">
                     Value Addition:
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-bold border-r border-gray-200">
                     <span className={
                       data.current_performance.total_score - data.previous_performance.total_score > 0
                         ? 'text-green-600'
@@ -491,7 +491,7 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
                       {(data.current_performance.total_score - data.previous_performance.total_score).toFixed(0)}
                     </span>
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-bold border-r border-gray-200">
                     <span className={
                       data.current_performance.mean_score - data.previous_performance.mean_score > 0
                         ? 'text-green-600'
@@ -503,7 +503,7 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
                       {(data.current_performance.mean_score - data.previous_performance.mean_score).toFixed(2)}
                     </span>
                   </div>
-                  <div className="px-4 py-3 text-sm text-center font-bold border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center font-bold border-r border-gray-200">
                     <span className={
                       data.current_performance.mean_points - data.previous_performance.mean_points > 0
                         ? 'text-green-600'
@@ -515,13 +515,13 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
                       {(data.current_performance.mean_points - data.previous_performance.mean_points).toFixed(2)}
                     </span>
                   </div>
-                  <div className="px-4 py-3 text-sm text-center border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center border-r border-gray-200">
                     <span className="text-gray-400">-</span>
                   </div>
-                  <div className="px-4 py-3 text-sm text-center border-r border-gray-200">
+                  <div className="px-2 py-1.5 text-xs text-center border-r border-gray-200">
                     <span className="text-gray-400">-</span>
                   </div>
-                  <div className="px-4 py-3 text-sm text-center">
+                  <div className="px-2 py-1.5 text-xs text-center">
                     <span className="text-gray-400">-</span>
                   </div>
                 </div>
@@ -532,21 +532,21 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
 
           {/* Subjects and Grades Table */}
           {data.subject_results && data.subject_results.length > 0 && (
-          <div className="p-6">
+          <div className="px-6 pb-6 pt-3">
             <div className="bg-white border-2 border-school-primary-navy rounded-lg overflow-hidden">
               <table className="w-full">
                 {/* Table Header */}
                 <thead>
                   <tr className="bg-school-primary-navy text-white">
-                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Code</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Subject</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Results</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Score</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Grade</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Points</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Pos.</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Remarks</th>
-                    <th className="px-3 py-2 text-xs font-semibold text-center">Teacher</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-left border-r border-white/20">Code</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-left border-r border-white/20">Subject</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center border-r border-white/20">Results</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center border-r border-white/20">Score</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center border-r border-white/20">Grade</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center border-r border-white/20">Points</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center border-r border-white/20">Pos.</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-left border-r border-white/20">Remarks</th>
+                    <th className="px-1.5 py-1 text-xs font-semibold text-center">Teacher</th>
                   </tr>
                 </thead>
 
@@ -555,20 +555,20 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
                   {data.subject_results.map((subject, index) => (
                     <tr key={index} className="border-b border-gray-300 hover:bg-gray-50">
                       {/* Code */}
-                      <td className="px-3 py-2 text-xs font-semibold text-gray-900 border-r border-gray-200">
+                      <td className="px-1.5 py-0.5 text-xs font-semibold text-gray-900 border-r border-gray-200">
                         {subject.subject_code}
                       </td>
 
                       {/* Subject Name */}
-                      <td className="px-3 py-2 text-xs font-medium text-gray-900 border-r border-gray-200">
+                      <td className="px-1.5 py-0.5 text-xs font-medium text-gray-900 border-r border-gray-200">
                         {subject.subject_name}
                       </td>
 
                       {/* Results (Papers) */}
-                      <td className="px-3 py-2 border-r border-gray-200">
-                        <div className="flex flex-col items-center gap-0.5">
+                      <td className="px-1.5 py-0.5 border-r border-gray-200">
+                        <div className="flex flex-col items-center gap-0">
                           {subject.papers.map((paper, pIndex) => (
-                            <div key={pIndex} className="text-xs text-gray-700">
+                            <div key={pIndex} className="text-[10px] text-gray-700 leading-tight">
                               {paper.paper_code}
                             </div>
                           ))}
@@ -576,43 +576,43 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
                       </td>
 
                       {/* Score */}
-                      <td className="px-3 py-2 border-r border-gray-200">
-                        <div className="flex flex-col items-center gap-0.5">
+                      <td className="px-1.5 py-0.5 border-r border-gray-200">
+                        <div className="flex flex-col items-center gap-0">
                           {subject.papers.map((paper, pIndex) => (
-                            <div key={pIndex} className="text-xs text-gray-700">
+                            <div key={pIndex} className="text-[10px] text-gray-700 leading-tight">
                               {paper.score}/{paper.max_score}
                             </div>
                           ))}
-                          <div className="text-xs font-bold text-gray-900 pt-0.5 border-t border-gray-300">
+                          <div className="text-[10px] font-bold text-gray-900 pt-0.5 border-t border-gray-300 leading-tight">
                             {subject.total_score}
                           </div>
                         </div>
                       </td>
 
                       {/* Grade */}
-                      <td className="px-3 py-2 text-center border-r border-gray-200">
-                        <span className="inline-flex items-center px-2 py-1 rounded bg-green-100 text-green-700 border border-green-200 font-bold text-xs">
+                      <td className="px-1.5 py-0.5 text-center border-r border-gray-200">
+                        <span className="inline-flex items-center px-1 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-bold text-[10px]">
                           {subject.grade}
                         </span>
                       </td>
 
                       {/* Points */}
-                      <td className="px-3 py-2 text-xs font-semibold text-center text-gray-900 border-r border-gray-200">
+                      <td className="px-1.5 py-0.5 text-[10px] font-semibold text-center text-gray-900 border-r border-gray-200">
                         {subject.points}
                       </td>
 
                       {/* Position */}
-                      <td className="px-3 py-2 text-xs font-medium text-center text-gray-700 border-r border-gray-200">
+                      <td className="px-1.5 py-0.5 text-[10px] font-medium text-center text-gray-700 border-r border-gray-200">
                         {subject.position}
                       </td>
 
                       {/* Remarks */}
-                      <td className="px-3 py-2 text-xs text-gray-700 border-r border-gray-200">
+                      <td className="px-1.5 py-0.5 text-[10px] text-gray-700 border-r border-gray-200">
                         {subject.remarks}
                       </td>
 
                       {/* Teacher Initials */}
-                      <td className="px-3 py-2 text-xs font-semibold text-center text-gray-900">
+                      <td className="px-1.5 py-0.5 text-[10px] font-semibold text-center text-gray-900">
                         {subject.teacher_initials}
                       </td>
                     </tr>

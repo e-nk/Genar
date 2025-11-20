@@ -43,7 +43,8 @@ export default function SchoolLoginPage() {
   useEffect(() => {
     const fetchBranding = async () => {
       try {
-        const data = await api.get<SchoolBranding>('/api/school/branding');
+        // Skip auth for branding endpoint as it's public
+        const data = await api.get<SchoolBranding>('/api/school/branding', { skipAuth: true });
         setBranding(data);
         
         // Apply favicon if available
@@ -186,12 +187,12 @@ export default function SchoolLoginPage() {
       });
       
       if (data.success && data.token) {
-        sessionStorage.setItem('auth_token', data.token);
-        sessionStorage.setItem('user', JSON.stringify(data.user));
-        sessionStorage.setItem('school_context', 'school');
+        localStorage.setItem('auth_token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+        localStorage.setItem('school_context', 'school');
         // Store subdomain for tenant isolation validation
         if (subdomain) {
-          sessionStorage.setItem('school_subdomain', subdomain);
+          localStorage.setItem('school_subdomain', subdomain);
         }
 
         toast.success('Login successful!');

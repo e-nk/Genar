@@ -26,9 +26,9 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
     validateTenantIsolation();
 
     // Check authentication
-    const token = sessionStorage.getItem('auth_token');
-    const context = sessionStorage.getItem('school_context');
-    const userStr = sessionStorage.getItem('user');
+    const token = localStorage.getItem('auth_token');
+    const context = localStorage.getItem('school_context');
+    const userStr = localStorage.getItem('user');
 
     if (!token || context !== 'school') {
       router.push('/school/portal');

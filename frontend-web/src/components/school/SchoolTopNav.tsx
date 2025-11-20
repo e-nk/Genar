@@ -210,14 +210,14 @@ export default function SchoolTopNav() {
         setBranches(branchesWithDetails);
         setIsMultiBranch(branchesWithDetails.length > 1);
 
-        const storedBranch = sessionStorage.getItem('active_branch');
+        const storedBranch = localStorage.getItem('active_branch');
         if (storedBranch) {
           const parsedBranch = JSON.parse(storedBranch);
           // Find the full branch details from our fetched branches
           const fullBranch = branchesWithDetails.find(b => b.id === parsedBranch.id);
           if (fullBranch) {
             setActiveBranch(fullBranch);
-            sessionStorage.setItem('active_branch', JSON.stringify(fullBranch));
+            localStorage.setItem('active_branch', JSON.stringify(fullBranch));
           } else {
             setActiveBranch(parsedBranch);
           }
@@ -225,7 +225,7 @@ export default function SchoolTopNav() {
           const mainBranch = branchesWithDetails.find((b: any) => b.is_main);
           if (mainBranch) {
             setActiveBranch(mainBranch);
-            sessionStorage.setItem('active_branch', JSON.stringify(mainBranch));
+            localStorage.setItem('active_branch', JSON.stringify(mainBranch));
           }
         }
       } catch (error) {
@@ -233,7 +233,7 @@ export default function SchoolTopNav() {
       }
     };
 
-    const userStr = sessionStorage.getItem('user');
+    const userStr = localStorage.getItem('user');
     if (userStr) {
       setUser(JSON.parse(userStr));
     }
@@ -283,12 +283,12 @@ export default function SchoolTopNav() {
   const handleLogout = async () => {
     try {
       await api.post('/api/school/auth/logout');
-      sessionStorage.clear();
+      localStorage.clear();
       toast.success('Logged out successfully');
       router.push('/school/portal');
     } catch (error) {
       console.error('Logout failed:', error);
-      sessionStorage.clear();
+      localStorage.clear();
       router.push('/school/portal');
     }
   };
@@ -300,7 +300,7 @@ export default function SchoolTopNav() {
 
       await api.post('/api/school/branches/switch', { branch_id: branch.id });
       setActiveBranch(fullBranch);
-      sessionStorage.setItem('active_branch', JSON.stringify(fullBranch));
+      localStorage.setItem('active_branch', JSON.stringify(fullBranch));
       setShowBranchMenu(false);
       toast.success(`Switched to ${branch.name}`);
       window.location.reload();

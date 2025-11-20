@@ -37,7 +37,7 @@ export const getSchoolSubdomain = (): string | null => {
 
 /**
  * Validates that the stored auth session matches the current subdomain.
- * Clears sessionStorage if there's a tenant mismatch to prevent
+ * Clears localStorage if there's a tenant mismatch to prevent
  * using auth tokens from one school on another school's subdomain.
  */
 export const validateTenantIsolation = (): boolean => {
@@ -46,19 +46,23 @@ export const validateTenantIsolation = (): boolean => {
   const currentSubdomain = getSchoolSubdomain();
   if (!currentSubdomain) return false;
 
-  const storedSubdomain = sessionStorage.getItem('school_subdomain');
-  const authToken = sessionStorage.getItem('auth_token');
+  const storedSubdomain = localStorage.getItem('school_subdomain');
+  const authToken = localStorage.getItem('auth_token');
 
   // If there's an auth token but no stored subdomain, or subdomain mismatch
   if (authToken && storedSubdomain && storedSubdomain !== currentSubdomain) {
     console.warn(`Tenant mismatch detected: stored=${storedSubdomain}, current=${currentSubdomain}. Clearing session.`);
-    sessionStorage.clear();
+    localStorage.removeItem('auth_token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('school_context');
+    localStorage.removeItem('active_branch');
+    localStorage.removeItem('school_subdomain');
     return false;
   }
 
   // Store current subdomain for future validation
   if (authToken && !storedSubdomain) {
-    sessionStorage.setItem('school_subdomain', currentSubdomain);
+    localStorage.setItem('school_subdomain', currentSubdomain);
   }
 
   return true;

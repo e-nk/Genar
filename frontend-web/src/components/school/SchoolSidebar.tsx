@@ -42,7 +42,7 @@ export default function Sidebar() {
 
   useEffect(() => {
     // Load user data
-    const userStr = sessionStorage.getItem('user');
+    const userStr = localStorage.getItem('user');
     if (userStr) {
       try {
         setUser(JSON.parse(userStr));
@@ -78,7 +78,7 @@ export default function Sidebar() {
   const otherSections = filteredNav.filter(item => item.name !== currentMenu.name);
 
   const handleLogout = () => {
-    sessionStorage.clear();
+    localStorage.clear();
     toast.success('Logged out successfully');
     router.push('/school/portal');
   };

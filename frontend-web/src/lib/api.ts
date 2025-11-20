@@ -23,20 +23,35 @@ const getTenant = (): string | null => {
 // Get auth token
 const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') return null;
-  return sessionStorage.getItem('auth_token');
+  return localStorage.getItem('auth_token');
 };
 
 // Handle unauthorized responses
 const handleUnauthorized = () => {
-  sessionStorage.removeItem('auth_token');
-  sessionStorage.removeItem('user');
-  sessionStorage.removeItem('school_context');
-  sessionStorage.removeItem('active_branch');
-  
+  // Don't redirect if already on login/portal page to prevent infinite loops
+  if (typeof window !== 'undefined') {
+    const currentPath = window.location.pathname;
+    if (currentPath === '/school/portal' || currentPath === '/login') {
+      // Just clear storage, don't redirect
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('user');
+      localStorage.removeItem('school_context');
+      localStorage.removeItem('active_branch');
+      localStorage.removeItem('school_subdomain');
+      return;
+    }
+  }
+
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('school_context');
+  localStorage.removeItem('active_branch');
+  localStorage.removeItem('school_subdomain');
+
   const tenant = getTenant();
-  
+
   if (tenant) {
-    window.location.href = '/school/portal';  
+    window.location.href = '/school/portal';
   } else {
     window.location.href = '/login';
   }
@@ -57,39 +72,40 @@ const ensureTrailingSlash = (endpoint: string): string => {
 };
 
 export const api = {
-  async get<T>(endpoint: string): Promise<T> {
+  async get<T>(endpoint: string, options?: { skipAuth?: boolean }): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
-    
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    
-    if (token) {
+
+    // Only add auth token if not explicitly skipped
+    if (token && !options?.skipAuth) {
       headers['Authorization'] = `Token ${token}`;
     }
-    
+
     if (tenant) {
       headers['X-Tenant'] = tenant;
     }
-    
+
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
       method: 'GET',
       credentials: 'include',
       headers,
       cache: 'no-store',  // Disable browser caching for API calls
     });
-    
+
     if (response.status === 401) {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
       const error = await response.json().catch(() => ({ error: 'Request failed' }));
       throw new Error(error.error || error.detail || error.message || 'Request failed');
     }
-    
+
     return response.json();
   },
 

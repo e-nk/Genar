@@ -13,9 +13,15 @@ interface Branch {
   name: string;
 }
 
+interface Role {
+  id: number;
+  name: string;
+}
+
 export default function CreateEmployeePage() {
   const router = useRouter();
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
@@ -43,12 +49,14 @@ export default function CreateEmployeePage() {
     emergency_contact_relationship: '',
     notes: '',
     create_user_account: false,
+    role: '',
     password: '',
     confirm_password: ''
   });
 
   useEffect(() => {
     fetchBranches();
+    fetchRoles();
   }, []);
 
   const fetchBranches = async () => {
@@ -60,6 +68,25 @@ export default function CreateEmployeePage() {
       }
     } catch (error) {
       toast.error('Failed to load branches');
+    }
+  };
+
+  const fetchRoles = async () => {
+    try {
+      const data = await api.get('/api/school/roles');
+      // Handle different response structures
+      if (Array.isArray(data)) {
+        setRoles(data);
+      } else if (data.roles && Array.isArray(data.roles)) {
+        setRoles(data.roles);
+      } else if (data.results && Array.isArray(data.results)) {
+        setRoles(data.results);
+      } else {
+        setRoles([]);
+      }
+    } catch (error) {
+      console.error('Failed to load roles');
+      setRoles([]);
     }
   };
 
@@ -129,7 +156,8 @@ export default function CreateEmployeePage() {
     try {
       const payload = {
         ...formData,
-        branch: parseInt(formData.branch)
+        branch: parseInt(formData.branch),
+        role: formData.role ? parseInt(formData.role) : null
       };
 
       // Remove confirm_password from payload
@@ -461,8 +489,29 @@ export default function CreateEmployeePage() {
 
         {/* System Access */}
         <div className="bg-white rounded-xl p-6 border border-gray-200">
-          <h2 className="text-xl font-bold text-gray-900 mb-6">System Access</h2>
-          
+          <h2 className="text-xl font-bold text-gray-900 mb-6">System Access & Permissions</h2>
+
+          {/* Role Selection */}
+          <div className="mb-6">
+            <Label htmlFor="role">Assign Role</Label>
+            <select
+              id="role"
+              value={formData.role}
+              onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mt-2"
+            >
+              <option value="">-- No Role (No system access) --</option>
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-sm text-gray-500 mt-2">
+              Assigning a role will automatically grant system access with the role's permissions
+            </p>
+          </div>
+
           <label className="flex items-center gap-3 mb-4">
             <input
               type="checkbox"
@@ -470,8 +519,11 @@ export default function CreateEmployeePage() {
               onChange={(e) => setFormData({ ...formData, create_user_account: e.target.checked })}
               className="w-5 h-5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
             />
-            <span className="text-gray-900">Create user account for system access</span>
+            <span className="text-gray-900">Set custom password (optional)</span>
           </label>
+          <p className="text-sm text-gray-500 mb-4 pl-8">
+            If unchecked, a random password will be generated and sent to the employee's email
+          </p>
 
           {formData.create_user_account && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pl-8">

@@ -115,6 +115,12 @@ export default function EmployeeDetailPage() {
   const [linkingStudent, setLinkingStudent] = useState(false);
   const [studentSearch, setStudentSearch] = useState('');
 
+  // Assign role modal state
+  const [showAssignRoleModal, setShowAssignRoleModal] = useState(false);
+  const [roles, setRoles] = useState<any[]>([]);
+  const [selectedRole, setSelectedRole] = useState('');
+  const [assigningRole, setAssigningRole] = useState(false);
+
   useEffect(() => {
     fetchEmployee();
     fetchFinanceSettings();
@@ -268,6 +274,47 @@ export default function EmployeeDetailPage() {
       toast.success('Login credentials sent successfully');
     } catch (error: any) {
       toast.error(error.message || 'Failed to send login mail');
+    }
+  };
+
+  const fetchRoles = async () => {
+    try {
+      const data = await api.get('/api/school/roles');
+      // Handle different response structures
+      if (Array.isArray(data)) {
+        setRoles(data);
+      } else if (data.roles && Array.isArray(data.roles)) {
+        setRoles(data.roles);
+      } else if (data.results && Array.isArray(data.results)) {
+        setRoles(data.results);
+      } else {
+        setRoles([]);
+      }
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load roles');
+      setRoles([]);
+    }
+  };
+
+  const handleAssignRole = async () => {
+    if (!selectedRole) {
+      toast.error('Please select a role');
+      return;
+    }
+
+    setAssigningRole(true);
+    try {
+      await api.patch(`/api/school/employees/${employeeId}`, {
+        role: parseInt(selectedRole)
+      });
+      toast.success('Role assigned successfully');
+      setShowAssignRoleModal(false);
+      setSelectedRole('');
+      fetchEmployee();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to assign role');
+    } finally {
+      setAssigningRole(false);
     }
   };
 
@@ -593,6 +640,17 @@ export default function EmployeeDetailPage() {
                     <button
                       onClick={() => {
                         document.getElementById('actions-dropdown')?.classList.add('hidden');
+                        fetchRoles();
+                        setShowAssignRoleModal(true);
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
+                    >
+                      <Shield className="w-4 h-4" />
+                      <span className="text-sm font-medium">Assign Role</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        document.getElementById('actions-dropdown')?.classList.add('hidden');
                         handleSendLoginMail();
                       }}
                       className="w-full flex items-center gap-3 px-4 py-2 text-left text-gray-700 hover:bg-gray-100 rounded-lg transition-colors"
@@ -909,6 +967,82 @@ export default function EmployeeDetailPage() {
                   </>
                 ) : (
                   'Link Student'
+                )}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Role Modal */}
+      {showAssignRoleModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setShowAssignRoleModal(false)}></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
+            {/* Yellow Header */}
+            <div className="px-6 py-3 flex items-center justify-between" style={{ backgroundColor: '#D0E76A' }}>
+              <h2 className="text-base font-semibold text-gray-900">Assign Role</h2>
+              <button
+                onClick={() => setShowAssignRoleModal(false)}
+                className="text-gray-800 hover:text-gray-900 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-6 space-y-4">
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-2 block">
+                  Select Role
+                </Label>
+                <select
+                  value={selectedRole}
+                  onChange={(e) => setSelectedRole(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
+                >
+                  <option value="">-- Select a role --</option>
+                  {roles.map((role: any) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {employee?.role_name && (
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                  <p className="text-xs text-gray-600">Current Role:</p>
+                  <p className="text-sm font-medium text-gray-900">{employee.role_name}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setShowAssignRoleModal(false);
+                  setSelectedRole('');
+                }}
+                disabled={assigningRole}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleAssignRole}
+                disabled={assigningRole || !selectedRole}
+                className="bg-school-primary-navy hover:bg-school-primary-navy/90 text-white"
+              >
+                {assigningRole ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Assigning...
+                  </>
+                ) : (
+                  'Assign Role'
                 )}
               </Button>
             </div>

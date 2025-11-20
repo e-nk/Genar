@@ -220,10 +220,10 @@ class EmployeeDetailView(APIView):
                     'error': 'You cannot deactivate your own account'
                 }, status=status.HTTP_400_BAD_REQUEST)
             
-            # Check if employee has active classes           
+            # Check if employee has active classes
             from apps.academics.models import Class
-            active_classes = Class.objects.filter(class_teacher=employee, is_active=True).count()
-            
+            active_classes = Class.objects.filter(class_teacher=employee, is_active=True)
+
             if active_classes.exists():
                 return Response({
                 'error': f'Cannot deactivate employee. They are assigned to {active_classes.count()} active class(es). Please reassign their classes first.',
@@ -243,11 +243,11 @@ class EmployeeDetailView(APIView):
             if employee.user:
                 employee.user.is_active = False
                 employee.user.save()
-                
-								# Delete auth token
-            from rest_framework.authtoken.models import Token
-            Token.objects.filter(user=employee.user).delete()
-            
+
+                # Delete auth token
+                from rest_framework.authtoken.models import Token
+                Token.objects.filter(user=employee.user).delete()
+
             employee.save()
         
             logger.info(f"✅ Employee deactivated: {employee.email} by {request.user.email}")

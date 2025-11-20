@@ -4181,32 +4181,10 @@ class AssessmentResultsCalculateGradeView(APIView):
             paper = AssessmentPaper.objects.get(id=paper_id)
             assessment = Assessment.objects.get(id=assessment_id)
 
-            # Get all papers for this subject
-            all_papers = AssessmentPaper.objects.filter(
-                assessment=assessment,
-                subject=paper.subject
-            )
-
-            # Calculate total score and total max
-            total_score = 0
-            total_max = 0
-
-            for p in all_papers:
-                if p.id == paper.id:
-                    # Use the score being calculated
-                    total_score += float(score)
-                    total_max += p.max_score
-                else:
-                    # Get existing result
-                    existing = AssessmentResult.objects.filter(
-                        assessment_student=enrollment,
-                        assessment_paper=p
-                    ).first()
-
-                    if existing and existing.score is not None and existing.status == 'present':
-                        total_score += float(existing.score)
-                        total_max += p.max_score
-                    # Skip ungraded papers - don't include them in calculation
+            # Calculate percentage based ONLY on this specific paper
+            # NOT combined with other papers - that happens later in reports
+            total_score = float(score)
+            total_max = paper.max_score
 
             # Calculate percentage
             if total_max == 0:

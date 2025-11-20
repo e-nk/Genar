@@ -1478,57 +1478,24 @@ class AssessmentResult(models.Model):
             grading_preset = assessment.grading_preset
             subject = self.assessment_paper.subject
 
-            # Get ALL papers for this subject in this assessment
-            all_papers = AssessmentPaper.objects.filter(
-                assessment=assessment,
-                subject=subject
-            )
-
-            # Calculate total score and total max score
-            total_score = 0
-            total_max = 0
+            # Calculate grade based ONLY on this specific paper (not combined with other papers)
+            # The combination will happen later when generating final reports
 
             # DEBUG logging
             import logging
             logger = logging.getLogger(__name__)
-            logger.error(f"GRADE DEBUG - Starting calculation for paper {self.assessment_paper.id}")
-            logger.error(f"GRADE DEBUG - Current score being saved: {self.score}")
-            logger.error(f"GRADE DEBUG - All papers for subject: {[p.id for p in all_papers]}")
+            logger.error(f"GRADE DEBUG - Calculating grade for paper {self.assessment_paper.id}")
+            logger.error(f"GRADE DEBUG - Score: {self.score}, Max: {self.assessment_paper.max_score}")
 
-            for paper in all_papers:
-                logger.error(f"GRADE DEBUG - Checking paper {paper.id}, current paper is {self.assessment_paper.id}")
+            # Calculate percentage for THIS paper only
+            total_score = float(self.score)
+            total_max = self.assessment_paper.max_score
 
-                # IMPORTANT: Check if this is the current paper being saved FIRST
-                if paper.id == self.assessment_paper.id:
-                    # This is the current paper being saved - use the NEW score
-                    total_score += float(self.score)
-                    total_max += paper.max_score
-                    logger.error(f"GRADE DEBUG - Added CURRENT paper (new score): score={self.score}, max={paper.max_score}")
-                else:
-                    # This is a different paper - check for existing result
-                    result = AssessmentResult.objects.filter(
-                        assessment_student=self.assessment_student,
-                        assessment_paper=paper
-                    ).first()
-
-                    logger.error(f"GRADE DEBUG - Paper {paper.id}: result exists={result is not None}, score={result.score if result else None}, status={result.status if result else None}")
-
-                    if result and result.score is not None and result.status == 'present':
-                        total_score += float(result.score)
-                        total_max += paper.max_score
-                        logger.error(f"GRADE DEBUG - Added OTHER paper result: score={result.score}, max={paper.max_score}")
-                    else:
-                        logger.error(f"GRADE DEBUG - Skipped paper {paper.id} (not graded)")
-                    # Skip ungraded papers - don't include them in calculation at all
-
-            logger.error(f"GRADE DEBUG - Total score: {total_score}, Total max: {total_max}")
-
-            # Calculate percentage
             if total_max == 0:
                 return ('-', None, '')
 
             percentage = (total_score / total_max) * 100
-            logger.error(f"GRADE DEBUG - Calculated percentage: {percentage}%")
+            logger.error(f"GRADE DEBUG - Calculated percentage: {percentage}% (for this paper only)")
 
             # Get ALL SubjectGrading records for this subject, ordered by min_score descending
             subject_gradings = SubjectGrading.objects.filter(

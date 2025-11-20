@@ -4125,3 +4125,140 @@ class AssessmentResultsSubmissionView(APIView):
             return Response({
                 'error': str(e)
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentResultsCalculateGradeView(APIView):
+    """
+    Calculate grade in real-time without saving to database.
+    Used for instant grade feedback as user enters scores.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id, paper_id):
+        """
+        Calculate grade for a given score.
+
+        Expects:
+        {
+            "enrollment_id": 123,
+            "score": 45.5
+        }
+
+        Returns:
+        {
+            "grade": "B+",
+            "points": 10,
+            "remarks": "GOOD",
+            "percentage": 63.89
+        }
+        """
+        try:
+            enrollment_id = request.data.get('enrollment_id')
+            score = request.data.get('score')
+
+            if not enrollment_id or score is None:
+                return Response({
+                    'error': 'enrollment_id and score are required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get enrollment and paper
+            enrollment = AssessmentStudent.objects.get(id=enrollment_id)
+            paper = AssessmentPaper.objects.get(id=paper_id)
+            assessment = Assessment.objects.get(id=assessment_id)
+
+            # Get all papers for this subject
+            all_papers = AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=paper.subject
+            )
+
+            # Calculate total score and total max
+            total_score = 0
+            total_max = 0
+
+            for p in all_papers:
+                if p.id == paper.id:
+                    # Use the score being calculated
+                    total_score += float(score)
+                    total_max += p.max_score
+                else:
+                    # Get existing result
+                    existing = AssessmentResult.objects.filter(
+                        assessment_student=enrollment,
+                        assessment_paper=p
+                    ).first()
+
+                    if existing and existing.score is not None and existing.status == 'present':
+                        total_score += float(existing.score)
+                    total_max += p.max_score
+
+            # Calculate percentage
+            if total_max == 0:
+                return Response({
+                    'grade': '-',
+                    'points': None,
+                    'remarks': '',
+                    'percentage': 0
+                })
+
+            percentage = (total_score / total_max) * 100
+
+            # Get subject grading configuration
+            from apps.academics.models import SubjectGrading, Grade
+
+            subject_gradings = SubjectGrading.objects.filter(
+                grading_preset=assessment.grading_preset,
+                subject=paper.subject
+            ).order_by('-min_score')
+
+            if not subject_gradings.exists():
+                return Response({
+                    'grade': '-',
+                    'points': None,
+                    'remarks': 'No grading configuration',
+                    'percentage': round(percentage, 2)
+                })
+
+            # Find matching grade
+            matched_grading = None
+            for sg in subject_gradings:
+                min_score = float(sg.min_score)
+                max_score = float(sg.max_score)
+                if min_score <= percentage <= max_score:
+                    matched_grading = sg
+                    break
+
+            if not matched_grading:
+                return Response({
+                    'grade': '-',
+                    'points': None,
+                    'remarks': 'No matching grade',
+                    'percentage': round(percentage, 2)
+                })
+
+            # Get points from Grade model
+            grade_obj = Grade.objects.filter(
+                curriculum=assessment.grading_preset.curriculum,
+                name=matched_grading.grade
+            ).first()
+
+            points = float(grade_obj.points) if grade_obj and grade_obj.points else None
+
+            return Response({
+                'grade': matched_grading.grade,
+                'points': points,
+                'remarks': matched_grading.remarks,
+                'percentage': round(percentage, 2)
+            })
+
+        except (AssessmentStudent.DoesNotExist, AssessmentPaper.DoesNotExist, Assessment.DoesNotExist) as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error calculating grade: {e}")
+            return Response({
+                'error': 'Failed to calculate grade'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

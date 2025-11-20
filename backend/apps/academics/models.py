@@ -1117,7 +1117,53 @@ class AssessmentPaper(models.Model):
         # Auto-generate code if not provided
         if not self.code:
             self.code = f"{self.subject.code}P{self.paper_number}"
+
+        # Auto-calculate percentage_score if not manually set
+        if self.percentage_score is None:
+            self._calculate_percentage_score()
+
         super().save(*args, **kwargs)
+
+        # After saving, recalculate percentages for all papers of this subject
+        # (in case this is a new paper or max_score changed)
+        if self.percentage_score is None:
+            self._recalculate_subject_percentages()
+
+    def _calculate_percentage_score(self):
+        """
+        Calculate percentage contribution for this paper.
+        If multiple papers exist for the same subject, distribute equally.
+        Example: 2 Biology papers with max_score 80 each -> 50% each
+        """
+        # Get all papers for this subject in this assessment
+        papers = AssessmentPaper.objects.filter(
+            assessment=self.assessment,
+            subject=self.subject
+        ).exclude(id=self.id)  # Exclude current paper if updating
+
+        # Count total papers (including this one if new)
+        total_papers = papers.count() + 1
+
+        # Calculate equal distribution
+        self.percentage_score = 100 / total_papers
+
+    def _recalculate_subject_percentages(self):
+        """
+        Recalculate percentages for all papers in this subject.
+        Only recalculates for papers that have percentage_score = None (auto mode).
+        """
+        papers = AssessmentPaper.objects.filter(
+            assessment=self.assessment,
+            subject=self.subject,
+            percentage_score__isnull=True  # Only auto-calculated papers
+        )
+
+        if papers.exists():
+            total_papers = papers.count()
+            equal_percentage = 100 / total_papers
+
+            # Update all auto-calculated papers
+            papers.update(percentage_score=equal_percentage)
 
 
 class AssessmentStudent(models.Model):
@@ -1399,19 +1445,32 @@ class AssessmentResult(models.Model):
         return f"{self.assessment_student.student} - {paper_code}: {self.score}"
 
     def save(self, *args, **kwargs):
-        # Calculate grade and points from score using grading preset
-        if self.score is not None and self.status == 'present':
-            self.grade, self.points = self._calculate_grade_and_points()
-        elif self.status != 'present':
-            # Clear grade/points for absent/irregularity/retake
-            self.grade = '-'
-            self.points = None
+        # Calculate grade, points, and remarks from score using grading preset
+        if self.score is not None and self.status in ['present', 'retake']:
+            # Present and Retake: Calculate grade normally based on score
+            self.grade, self.points, calculated_remarks = self._calculate_grade_and_points()
+            # Only override remarks if they're empty (preserve teacher's manual remarks)
+            if not self.remarks:
+                self.remarks = calculated_remarks
+        elif self.status in ['absent', 'irregularity']:
+            # Absent/Irregularity: Use the lowest grade range (0-0.4%) which should be XY
+            self.grade, self.points, calculated_remarks = self._get_absent_irregularity_grade()
+            if not self.remarks:
+                self.remarks = calculated_remarks
         super().save(*args, **kwargs)
 
     def _calculate_grade_and_points(self):
         """
-        Calculate grade and points using the actual SubjectGrading configuration.
-        Returns tuple of (grade, points).
+        Calculate grade and points using SubjectGrading configuration.
+
+        Process:
+        1. Get all papers for this subject in this assessment
+        2. Sum total score and max scores across all papers
+        3. Calculate percentage: (total_score / total_max) * 100
+        4. Match percentage against SubjectGrading ranges
+        5. Get points from Grade model matching the grade name
+
+        Returns tuple of (grade, points, remarks).
         """
         try:
             # Get the assessment and grading preset
@@ -1419,35 +1478,118 @@ class AssessmentResult(models.Model):
             grading_preset = assessment.grading_preset
             subject = self.assessment_paper.subject
 
-            # Get SubjectGrading for this subject
-            subject_grading = SubjectGrading.objects.filter(
+            # Get ALL papers for this subject in this assessment
+            all_papers = AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=subject
+            )
+
+            # Calculate total score and total max score
+            total_score = 0
+            total_max = 0
+
+            for paper in all_papers:
+                # Get the result for this paper (if exists)
+                result = AssessmentResult.objects.filter(
+                    assessment_student=self.assessment_student,
+                    assessment_paper=paper
+                ).first()
+
+                if result and result.score is not None and result.status == 'present':
+                    total_score += float(result.score)
+                    total_max += paper.max_score
+                elif paper.id == self.assessment_paper.id:
+                    # This is the current paper being saved
+                    total_score += float(self.score)
+                    total_max += paper.max_score
+                else:
+                    # Paper not yet graded, add to max but not score
+                    total_max += paper.max_score
+
+            # Calculate percentage
+            if total_max == 0:
+                return ('-', None, '')
+
+            percentage = (total_score / total_max) * 100
+
+            # Get ALL SubjectGrading records for this subject, ordered by min_score descending
+            subject_gradings = SubjectGrading.objects.filter(
                 grading_preset=grading_preset,
                 subject=subject
-            ).first()
-
-            if not subject_grading:
-                # No grading configuration - return defaults
-                return ('-', None)
-
-            # Get all grades for this subject ordered by min_score descending
-            from apps.academics.models import Grade
-            grades = Grade.objects.filter(
-                curriculum=grading_preset.curriculum,
-                tags__in=subject_grading.grade_tags.all()
             ).order_by('-min_score')
 
-            # Find matching grade based on score
-            score_float = float(self.score)
-            for grade in grades:
-                if score_float >= grade.min_score:
-                    return (grade.name, float(grade.points) if grade.points else None)
+            if not subject_gradings.exists():
+                # No grading configuration
+                return ('-', None, '')
 
-            # If no grade matches, return lowest grade or default
-            return ('-', None)
+            # Find matching grade based on percentage
+            matched_grading = None
+            for sg in subject_gradings:
+                min_score = float(sg.min_score)
+                max_score = float(sg.max_score)
+                if min_score <= percentage <= max_score:
+                    matched_grading = sg
+                    break
+
+            if not matched_grading:
+                # No match found
+                return ('-', None, '')
+
+            # Get points from Grade model
+            grade_obj = Grade.objects.filter(
+                curriculum=grading_preset.curriculum,
+                name=matched_grading.grade
+            ).first()
+
+            points = float(grade_obj.points) if grade_obj and grade_obj.points else None
+
+            return (matched_grading.grade, points, matched_grading.remarks)
 
         except Exception as e:
             # Log error and return defaults
             import logging
             logger = logging.getLogger(__name__)
             logger.error(f"Error calculating grade for result {self.id}: {e}")
-            return ('-', None)
+            return ('-', None, '')
+
+    def _get_absent_irregularity_grade(self):
+        """
+        Get grade for Absent/Irregularity statuses.
+
+        These should use the lowest grade range in the grading preset (0-0.4%)
+        which is typically defined as grade "XY" with 0 points.
+
+        Returns tuple of (grade, points, remarks).
+        """
+        try:
+            assessment = self.assessment_student.assessment
+            grading_preset = assessment.grading_preset
+            subject = self.assessment_paper.subject
+
+            # Get the lowest grade range for this subject (min_score = 0)
+            lowest_grading = SubjectGrading.objects.filter(
+                grading_preset=grading_preset,
+                subject=subject
+            ).order_by('min_score').first()  # Get lowest grade (0-0.4% = XY)
+
+            if not lowest_grading:
+                # No grading configuration - return default
+                return ('XY', 0, self.status.title())
+
+            # Get points from Grade model
+            grade_obj = Grade.objects.filter(
+                curriculum=grading_preset.curriculum,
+                name=lowest_grading.grade
+            ).first()
+
+            points = float(grade_obj.points) if grade_obj and grade_obj.points else 0
+
+            # Return the grade (XY), points (0), and status as remarks
+            return (lowest_grading.grade, points, self.status.title())
+
+        except Exception as e:
+            # Log error and return defaults
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error getting absent/irregularity grade for result {self.id}: {e}")
+            return ('XY', 0, self.status.title())

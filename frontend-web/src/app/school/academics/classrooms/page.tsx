@@ -16,6 +16,9 @@ import {
   Check,
   Eye,
   Zap,
+  WholeWord,
+  Calendar,
+  Send,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -139,6 +142,14 @@ export default function ClassroomsPage() {
 
   // Filter modal temp state
   const [tempFilterYearId, setTempFilterYearId] = useState<number | null>(null);
+
+  // SMS modal state
+  const [showSmsModal, setShowSmsModal] = useState(false);
+  const [smsType, setSmsType] = useState<'general' | 'student_balance' | 'assessment_report'>('general');
+  const [smsRecipients, setSmsRecipients] = useState<string[]>([]);
+  const [smsMessage, setSmsMessage] = useState('');
+  const [smsRecipientInput, setSmsRecipientInput] = useState('');
+  const [showSmsPreview, setShowSmsPreview] = useState(false);
 
   useEffect(() => {
     fetchClassrooms();
@@ -295,7 +306,33 @@ export default function ClassroomsPage() {
   };
 
   const handleSmsClick = () => {
-    toast.info('SMS feature coming soon!');
+    setShowSmsModal(true);
+  };
+
+  const handleCloseSmsModal = () => {
+    setShowSmsModal(false);
+    setSmsType('general');
+    setSmsRecipients([]);
+    setSmsMessage('');
+    setSmsRecipientInput('');
+    setShowSmsPreview(false);
+  };
+
+  const handleAddRecipient = () => {
+    const trimmed = smsRecipientInput.trim();
+    if (trimmed && !smsRecipients.includes(trimmed)) {
+      setSmsRecipients([...smsRecipients, trimmed]);
+      setSmsRecipientInput('');
+    }
+  };
+
+  const handleRemoveRecipient = (recipient: string) => {
+    setSmsRecipients(smsRecipients.filter(r => r !== recipient));
+  };
+
+  const handleSmsSubmit = () => {
+    toast.info('SMS sending will be implemented soon!');
+    handleCloseSmsModal();
   };
 
   const handleFilterClick = () => {
@@ -534,25 +571,25 @@ export default function ClassroomsPage() {
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider w-12">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider w-12">
                     <Checkbox
                       checked={selectedClassrooms.length === filteredClassrooms.length && filteredClassrooms.length > 0}
                       onCheckedChange={handleSelectAll}
                     />
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Name
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     ID
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Active
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Total
                   </th>
-                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                  <th className="px-2 py-1.5 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
                     Action
                   </th>
                 </tr>
@@ -563,39 +600,39 @@ export default function ClassroomsPage() {
                     key={classroom.id}
                     className="hover:bg-gray-50 transition-colors"
                   >
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-1.5">
                       <Checkbox
                         checked={selectedClassrooms.includes(classroom.id)}
                         onCheckedChange={() => handleSelectClassroom(classroom.id)}
                       />
                     </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-3">
+                    <td className="px-2 py-1.5">
+                      <div className="flex items-center gap-2">
                         <div
-                          className="p-2 rounded-lg flex-shrink-0"
+                          className="p-1.5 rounded-lg flex-shrink-0"
                           style={{ backgroundColor: '#D0E76A' }}
                         >
-                          <GraduationCap className="w-4 h-4 text-gray-800" />
+                          <GraduationCap className="w-3.5 h-3.5 text-gray-800" />
                         </div>
-                        <p className="font-medium text-gray-900">{classroom.name}</p>
+                        <p className="text-sm font-medium text-gray-900">{classroom.name}</p>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700 font-mono">
+                    <td className="px-2 py-1.5 text-xs text-gray-700 font-mono">
                       {classroom.code}
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
+                    <td className="px-2 py-1.5 text-xs text-gray-700">
                       {classroom.active_students_count}
                     </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
+                    <td className="px-2 py-1.5 text-xs text-gray-700">
                       {classroom.total_students_count}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-2 py-1.5">
                       <button
                         onClick={() => router.push(`/school/academics/classrooms/${classroom.id}`)}
-                        className="inline-flex items-center gap-1 text-sm font-medium hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline"
                         style={{ color: '#1E293B' }}
                       >
-                        <Eye className="w-4 h-4" />
+                        <Eye className="w-3.5 h-3.5" />
                         View
                       </button>
                     </td>
@@ -988,6 +1025,157 @@ export default function ClassroomsPage() {
                   ? `${batchAction === 'add' ? 'Adding' : 'Removing'}...`
                   : batchAction === 'add' ? 'Add' : 'Remove'
                 }
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SMS Modal */}
+      {showSmsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={handleCloseSmsModal}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-6 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Send SMS</h2>
+              <button
+                type="button"
+                onClick={handleCloseSmsModal}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {/* Type Selection */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Type
+                </label>
+                <select
+                  value={smsType}
+                  onChange={(e) => setSmsType(e.target.value as any)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
+                >
+                  <option value="general">General</option>
+                  <option value="student_balance">Student Balance</option>
+                  <option value="assessment_report">Assessment Report</option>
+                </select>
+              </div>
+
+              {/* Recipients */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Recipients
+                </label>
+                <div className="flex gap-2 mb-2">
+                  <input
+                    type="text"
+                    value={smsRecipientInput}
+                    onChange={(e) => setSmsRecipientInput(e.target.value)}
+                    onKeyPress={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddRecipient();
+                      }
+                    }}
+                    placeholder="Type phone number and press Enter"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddRecipient}
+                    className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 text-sm font-medium"
+                  >
+                    Add
+                  </button>
+                </div>
+                {smsRecipients.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {smsRecipients.map((recipient, index) => (
+                      <div
+                        key={index}
+                        className="inline-flex items-center gap-1 px-2 py-1 bg-gray-100 rounded text-sm"
+                      >
+                        <span>{recipient}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRecipient(recipient)}
+                          className="text-gray-500 hover:text-gray-700"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Message */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  Message
+                </label>
+                <textarea
+                  value={smsMessage}
+                  onChange={(e) => setSmsMessage(e.target.value)}
+                  placeholder="Type your message here..."
+                  rows={5}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm resize-none"
+                />
+
+                {/* Character Count and Preview */}
+                <div className="flex items-center justify-between mt-2">
+                  <div className="flex items-center gap-1 text-sm text-gray-600">
+                    <WholeWord className="w-4 h-4" />
+                    <span>{smsMessage.length} characters</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowSmsPreview(!showSmsPreview)}
+                    className="flex items-center gap-1 text-sm text-school-primary-navy hover:underline"
+                  >
+                    <Eye className="w-4 h-4" />
+                    {showSmsPreview ? 'Hide' : 'Preview'}
+                  </button>
+                </div>
+
+                {/* Preview Box */}
+                {showSmsPreview && smsMessage && (
+                  <div className="mt-3 p-3 bg-gray-50 border border-gray-200 rounded-lg">
+                    <p className="text-xs font-medium text-gray-700 mb-1">Preview:</p>
+                    <p className="text-sm text-gray-900 whitespace-pre-wrap">{smsMessage}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-3 border-t border-gray-200 flex items-center justify-between bg-gray-50">
+              <button
+                type="button"
+                className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-800"
+              >
+                <Calendar className="w-4 h-4" />
+                Send this later?
+              </button>
+              <button
+                type="button"
+                onClick={handleSmsSubmit}
+                className="flex items-center gap-2 px-6 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 font-medium text-sm"
+              >
+                <Send className="w-4 h-4" />
+                Submit
               </button>
             </div>
           </div>

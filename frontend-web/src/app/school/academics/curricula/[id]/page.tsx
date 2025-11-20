@@ -554,18 +554,29 @@ export default function CurriculumDetailPage() {
 
       {/* Add Level Modal */}
       {showAddLevelModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full">
-            <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900">Add Level</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowAddLevelModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
+            {/* Header */}
+            <div
+              className="px-6 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Add Level</h2>
               <button
+                type="button"
                 onClick={() => setShowAddLevelModal(false)}
-                className="text-gray-500 hover:text-gray-700 transition-colors"
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5 text-gray-800" />
               </button>
             </div>
 
+            {/* Content */}
             <form onSubmit={handleAddLevel} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -575,7 +586,7 @@ export default function CurriculumDetailPage() {
                   type="number"
                   value={levelFormData.level_number}
                   onChange={(e) => setLevelFormData({ ...levelFormData, level_number: parseInt(e.target.value) })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                   min={curriculum?.level_starts_from}
                   max={curriculum?.level_ends_at}
                   required
@@ -590,7 +601,7 @@ export default function CurriculumDetailPage() {
                   type="text"
                   value={levelFormData.abbreviation}
                   onChange={(e) => setLevelFormData({ ...levelFormData, abbreviation: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                   placeholder="e.g., G1, P1"
                   required
                 />
@@ -604,23 +615,24 @@ export default function CurriculumDetailPage() {
                   type="text"
                   value={levelFormData.name}
                   onChange={(e) => setLevelFormData({ ...levelFormData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                   placeholder="e.g., First Grade"
                 />
               </div>
 
+              {/* Footer */}
               <div className="flex justify-end gap-3 pt-4">
                 <button
                   type="button"
                   onClick={() => setShowAddLevelModal(false)}
-                  className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                  className="px-4 py-2 text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={addingLevel}
-                  className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+                  className="px-4 py-2 text-sm bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
                 >
                   {addingLevel ? 'Adding...' : 'Add Level'}
                 </button>
@@ -632,18 +644,29 @@ export default function CurriculumDetailPage() {
 
       {/* Update Level Modal */}
       {showUpdateLevelModal && selectedLevel && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full">
-            <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between">
-              <h2 className="text-xl font-bold text-gray-900">Update Level</h2>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowUpdateLevelModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
+            {/* Header */}
+            <div
+              className="px-6 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Update Level</h2>
               <button
+                type="button"
                 onClick={() => setShowUpdateLevelModal(false)}
-                className="text-gray-500 hover:text-gray-700 transition-colors"
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
-                <X className="w-5 h-5" />
+                <X className="w-5 h-5 text-gray-800" />
               </button>
             </div>
 
+            {/* Content */}
             <form onSubmit={handleUpdateLevel} className="p-6 space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -653,7 +676,7 @@ export default function CurriculumDetailPage() {
                   type="number"
                   value={levelFormData.level_number}
                   onChange={(e) => setLevelFormData({ ...levelFormData, level_number: parseInt(e.target.value) })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                   min={curriculum?.level_starts_from}
                   max={curriculum?.level_ends_at}
                   required
@@ -668,7 +691,7 @@ export default function CurriculumDetailPage() {
                   type="text"
                   value={levelFormData.abbreviation}
                   onChange={(e) => setLevelFormData({ ...levelFormData, abbreviation: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                   required
                 />
               </div>
@@ -681,16 +704,17 @@ export default function CurriculumDetailPage() {
                   type="text"
                   value={levelFormData.name}
                   onChange={(e) => setLevelFormData({ ...levelFormData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                 />
               </div>
 
+              {/* Footer */}
               <div className="flex justify-between gap-3 pt-4">
                 <button
                   type="button"
                   onClick={handleDeleteLevel}
                   disabled={deletingLevel}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                  className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
                 >
                   {deletingLevel ? 'Deleting...' : 'Delete'}
                 </button>
@@ -698,14 +722,14 @@ export default function CurriculumDetailPage() {
                   <button
                     type="button"
                     onClick={() => setShowUpdateLevelModal(false)}
-                    className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                    className="px-4 py-2 text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={updatingLevel}
-                    className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
+                    className="px-4 py-2 text-sm bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
                   >
                     {updatingLevel ? 'Updating...' : 'Update'}
                   </button>

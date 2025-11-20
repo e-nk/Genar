@@ -8,6 +8,7 @@ interface PermissionsData {
 
 let cachedPermissions: string[] | null = null;
 let isSuperAdmin = false;
+let cacheTimestamp: number | null = null;
 
 export function usePermissions() {
   const [permissions, setPermissions] = useState<string[]>([]);
@@ -18,8 +19,11 @@ export function usePermissions() {
   }, []);
 
   const fetchPermissions = async () => {
-    // Use cached if available
-    if (cachedPermissions !== null) {
+    // Use cached if available (but only for 5 minutes)
+    const cacheExpiry = 5 * 60 * 1000; // 5 minutes
+    const now = Date.now();
+
+    if (cachedPermissions !== null && cacheTimestamp && (now - cacheTimestamp < cacheExpiry)) {
       setPermissions(cachedPermissions);
       setLoading(false);
       return;
@@ -29,6 +33,7 @@ export function usePermissions() {
       const data = await api.get<PermissionsData>('/api/school/roles/my-permissions');
       cachedPermissions = data.permissions;
       isSuperAdmin = data.is_super_admin;
+      cacheTimestamp = Date.now();
       setPermissions(data.permissions);
     } catch (error) {
       console.error('Failed to load permissions:', error);
@@ -80,8 +85,14 @@ export async function checkPermission(permission: string): Promise<boolean> {
   return cachedPermissions.includes(permission);
 }
 
-// Clear cache on logout
+// Clear cache on logout or when permissions change
 export function clearPermissionsCache() {
   cachedPermissions = null;
   isSuperAdmin = false;
+  cacheTimestamp = null;
+}
+
+// Force refresh permissions (useful after role changes)
+export function refreshPermissions() {
+  clearPermissionsCache();
 }

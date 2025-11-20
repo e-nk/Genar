@@ -57,13 +57,13 @@ export const navigationConfig: NavItem[] = [
 				name: 'Academic Years',
 				href: '/school/academics/academic-years',
         icon: Calendar,
-        permissions: ['view_academic_year', 'create_academic_year'],
+        permissions: ['view_academics'],
       },
 			{
 				name: 'Streams',
 				href: '/school/academics/streams',
 				icon: Building,
-				permissions: ['view_stream', 'create_stream'],
+				permissions: ['view_academics'],
 			},
       {
         name: 'Classrooms',

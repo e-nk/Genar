@@ -696,34 +696,32 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
           )}
 
           {/* Footer - Teacher and Principal Remarks */}
-          <div className="px-6 pb-6 pt-3">
-            <div className="border-2 border-gray-300 rounded-lg p-4">
-              {/* Class Teacher Remarks */}
-              <div className="grid grid-cols-12 gap-4 mb-4 pb-4 border-b border-gray-300">
-                <div className="col-span-9">
-                  <p className="text-xs font-bold text-gray-900 mb-1">Class Teacher Remarks:</p>
-                  <p className="text-xs text-gray-700 italic">
-                    {data.class_teacher_remarks || '-'}
-                  </p>
-                </div>
-                <div className="col-span-3">
-                  <p className="text-xs font-bold text-gray-900 mb-1">Signature:</p>
-                  <div className="border-b border-gray-400 mt-6"></div>
-                </div>
+          <div className="bg-gradient-to-r from-blue-50 to-indigo-50 p-6 border-t-2 border-school-primary-navy mt-6">
+            {/* Class Teacher Remarks */}
+            <div className="grid grid-cols-12 gap-6 mb-6">
+              <div className="col-span-9">
+                <p className="text-sm font-bold text-school-primary-navy mb-2">Class Teacher Remarks:</p>
+                <p className="text-sm text-gray-800 italic">
+                  {data.class_teacher_remarks || '-'}
+                </p>
               </div>
+              <div className="col-span-3">
+                <p className="text-sm font-bold text-school-primary-navy mb-2">Signature:</p>
+                <div className="border-b-2 border-gray-600 mt-8"></div>
+              </div>
+            </div>
 
-              {/* Principal Remarks */}
-              <div className="grid grid-cols-12 gap-4">
-                <div className="col-span-9">
-                  <p className="text-xs font-bold text-gray-900 mb-1">Principal Remarks:</p>
-                  <p className="text-xs text-gray-700 italic">
-                    {data.principal_remarks || '-'}
-                  </p>
-                </div>
-                <div className="col-span-3">
-                  <p className="text-xs font-bold text-gray-900 mb-1">Signature:</p>
-                  <div className="border-b border-gray-400 mt-6"></div>
-                </div>
+            {/* Principal Remarks */}
+            <div className="grid grid-cols-12 gap-6">
+              <div className="col-span-9">
+                <p className="text-sm font-bold text-school-primary-navy mb-2">Principal Remarks:</p>
+                <p className="text-sm text-gray-800 italic">
+                  {data.principal_remarks || '-'}
+                </p>
+              </div>
+              <div className="col-span-3">
+                <p className="text-sm font-bold text-school-primary-navy mb-2">Signature:</p>
+                <div className="border-b-2 border-gray-600 mt-8"></div>
               </div>
             </div>
           </div>

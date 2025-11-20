@@ -4007,6 +4007,12 @@ class AssessmentResultsSubmissionView(APIView):
                     assessment_paper=paper
                 ).first()
 
+                # DEBUG: Log what we're returning
+                if existing_result and existing_result.score is not None:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"GET DEBUG - Student {enrollment.student.first_name}: score={existing_result.score}, grade={existing_result.grade}")
+
                 results_data.append({
                     'enrollment_id': enrollment.id,
                     'student_id': enrollment.student.id,

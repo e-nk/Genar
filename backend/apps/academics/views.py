@@ -4128,6 +4128,15 @@ class AssessmentResultsSubmissionView(APIView):
                         }
                     )
 
+                    # DEBUG: Check what was saved
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.error(f"POST DEBUG - After save: score={result.score}, grade={result.grade}, status={result.status}")
+
+                    # Refresh from database to see what's actually stored
+                    result.refresh_from_db()
+                    logger.error(f"POST DEBUG - After refresh from DB: score={result.score}, grade={result.grade}, status={result.status}")
+
                     if created:
                         created_count += 1
                     else:

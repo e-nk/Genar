@@ -1496,26 +1496,30 @@ class AssessmentResult(models.Model):
             logger.error(f"GRADE DEBUG - All papers for subject: {[p.id for p in all_papers]}")
 
             for paper in all_papers:
-                # Get the result for this paper (if exists)
-                result = AssessmentResult.objects.filter(
-                    assessment_student=self.assessment_student,
-                    assessment_paper=paper
-                ).first()
+                logger.error(f"GRADE DEBUG - Checking paper {paper.id}, current paper is {self.assessment_paper.id}")
 
-                logger.error(f"GRADE DEBUG - Paper {paper.id}: result exists={result is not None}, score={result.score if result else None}, status={result.status if result else None}")
-
-                if result and result.score is not None and result.status == 'present':
-                    total_score += float(result.score)
-                    total_max += paper.max_score
-                    logger.error(f"GRADE DEBUG - Added existing result: score={result.score}, max={paper.max_score}")
-                elif paper.id == self.assessment_paper.id:
-                    # This is the current paper being saved
+                # IMPORTANT: Check if this is the current paper being saved FIRST
+                if paper.id == self.assessment_paper.id:
+                    # This is the current paper being saved - use the NEW score
                     total_score += float(self.score)
                     total_max += paper.max_score
-                    logger.error(f"GRADE DEBUG - Added current paper: score={self.score}, max={paper.max_score}")
+                    logger.error(f"GRADE DEBUG - Added CURRENT paper (new score): score={self.score}, max={paper.max_score}")
                 else:
-                    logger.error(f"GRADE DEBUG - Skipped paper {paper.id} (not graded)")
-                # Skip ungraded papers - don't include them in calculation at all
+                    # This is a different paper - check for existing result
+                    result = AssessmentResult.objects.filter(
+                        assessment_student=self.assessment_student,
+                        assessment_paper=paper
+                    ).first()
+
+                    logger.error(f"GRADE DEBUG - Paper {paper.id}: result exists={result is not None}, score={result.score if result else None}, status={result.status if result else None}")
+
+                    if result and result.score is not None and result.status == 'present':
+                        total_score += float(result.score)
+                        total_max += paper.max_score
+                        logger.error(f"GRADE DEBUG - Added OTHER paper result: score={result.score}, max={paper.max_score}")
+                    else:
+                        logger.error(f"GRADE DEBUG - Skipped paper {paper.id} (not graded)")
+                    # Skip ungraded papers - don't include them in calculation at all
 
             logger.error(f"GRADE DEBUG - Total score: {total_score}, Total max: {total_max}")
 

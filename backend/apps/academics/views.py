@@ -4319,8 +4319,10 @@ class AssessmentStatisticsView(APIView):
             fully_graded_count = 0
             partially_graded_count = 0
             grade_counts = {}  # {grade: count}
+            grade_scores = {}  # {grade: [scores]} for calculating mean
             total_points = 0
             students_with_points = 0
+            all_student_scores = []  # All scores for overall mean
 
             for student_enrollment in enrolled_students:
                 # Get all results for this student
@@ -4336,15 +4338,22 @@ class AssessmentStatisticsView(APIView):
                     fully_graded_count += 1
 
                     # Calculate student's mean grade for grade distribution
-                    # Get all grades for this student (excluding absent/irregularity)
-                    grades = student_results.exclude(
+                    # Get all grades and scores for this student (excluding absent/irregularity)
+                    valid_results = student_results.exclude(
                         status__in=['absent', 'irregularity']
-                    ).values_list('grade', flat=True)
+                    )
 
                     # Count most common grade (or use mean grade logic)
-                    for grade in grades:
-                        if grade and grade != '-':
-                            grade_counts[grade] = grade_counts.get(grade, 0) + 1
+                    for result in valid_results:
+                        if result.grade and result.grade != '-':
+                            grade_counts[result.grade] = grade_counts.get(result.grade, 0) + 1
+
+                            # Track scores for this grade
+                            if result.grade not in grade_scores:
+                                grade_scores[result.grade] = []
+                            if result.score:
+                                grade_scores[result.grade].append(float(result.score))
+                                all_student_scores.append(float(result.score))
 
                     # Calculate mean points
                     student_points = student_results.filter(
@@ -4378,16 +4387,35 @@ class AssessmentStatisticsView(APIView):
                         mean_grade = grade.name
                         break
 
-            # Prepare grade distribution for chart
+            # Group grades by main letter (A, B, C, D, E) and calculate mean scores
+            # This groups A+, A, A- into "A" with combined count and mean score
+            grade_groups = {}  # {main_letter: {'count': x, 'scores': [...]}}
+
+            for grade, count in grade_counts.items():
+                # Extract main letter (first character)
+                main_letter = grade[0] if grade else grade
+
+                if main_letter not in grade_groups:
+                    grade_groups[main_letter] = {'count': 0, 'scores': []}
+
+                grade_groups[main_letter]['count'] += count
+
+                # Add scores for this grade variant to the group
+                if grade in grade_scores:
+                    grade_groups[main_letter]['scores'].extend(grade_scores[grade])
+
+            # Prepare grade distribution for chart with mean scores
             grade_distribution = []
-            for grade, count in sorted(grade_counts.items(), key=lambda x: x[1], reverse=True):
+            for grade_letter, data in sorted(grade_groups.items()):
+                mean_score = sum(data['scores']) / len(data['scores']) if data['scores'] else 0
                 grade_distribution.append({
-                    'grade': grade,
-                    'count': count
+                    'grade': grade_letter,
+                    'count': data['count'],
+                    'mean_score': round(mean_score, 2)
                 })
 
-            # Limit to top 10 grades for chart
-            grade_distribution = grade_distribution[:10]
+            # Calculate overall mean score
+            overall_mean_score = sum(all_student_scores) / len(all_student_scores) if all_student_scores else 0
 
             return Response({
                 'total_enrolled': total_enrolled,
@@ -4397,6 +4425,7 @@ class AssessmentStatisticsView(APIView):
                 'mean_grade': mean_grade,
                 'mean_points': round(mean_points, 2) if mean_points > 0 else 0,
                 'grade_distribution': grade_distribution,
+                'overall_mean_score': round(overall_mean_score, 2),
                 'total_papers': total_papers,
             })
 

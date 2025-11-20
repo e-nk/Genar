@@ -28,6 +28,14 @@ import ActivityCard from '@/components/school/ActivityCard';
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import { RadialBarChart, RadialBar, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface Assessment {
   id: number;
@@ -55,24 +63,63 @@ interface Assessment {
   updated_at: string;
 }
 
+interface Statistics {
+  total_enrolled: number;
+  total_graded: number;
+  grading_percentage: number;
+  mean_grade: string;
+  mean_points: number;
+  overall_mean_score: number;
+  grade_distribution: Array<{
+    grade: string;
+    count: number;
+    mean_score: number;
+  }>;
+}
+
 export default function AssessmentDashboardPage() {
   const router = useRouter();
   const params = useParams();
   const assessmentId = params.id as string;
 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
+  const [statistics, setStatistics] = useState<Statistics | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingStats, setLoadingStats] = useState(true);
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [updating, setUpdating] = useState(false);
 
   // Configuration switches
   const [hidePreviousAssessment, setHidePreviousAssessment] = useState(false);
   const [hidePaperResults, setHidePaperResults] = useState(false);
   const [hideParentRemarks, setHideParentRemarks] = useState(false);
 
+  // Form data for update modal
+  const [academicYears, setAcademicYears] = useState<any[]>([]);
+  const [terms, setTerms] = useState<any[]>([]);
+  const [curriculumLevels, setCurriculumLevels] = useState<any[]>([]);
+  const [assessmentTypes, setAssessmentTypes] = useState<any[]>([]);
+  const [gradingPresets, setGradingPresets] = useState<any[]>([]);
+
+  const [updateFormData, setUpdateFormData] = useState({
+    academic_year: '',
+    term: '',
+    curriculum_level: '',
+    assessment_type: '',
+    grading_preset: '',
+    grading_option: 'mean_scores',
+    decimal_points: '0',
+    start_date: '',
+    end_date: '',
+    show_ranking: false,
+  });
+
   useEffect(() => {
     fetchAssessment();
+    fetchStatistics();
   }, [assessmentId]);
 
   const fetchAssessment = async () => {
@@ -86,6 +133,28 @@ export default function AssessmentDashboardPage() {
     }
   };
 
+  const fetchStatistics = async () => {
+    try {
+      setLoadingStats(true);
+      const data = await api.get<Statistics>(`/api/school/academics/assessments/${assessmentId}/statistics/`);
+      setStatistics(data);
+    } catch (error: any) {
+      console.error('Error fetching statistics:', error);
+      // Don't show error toast, just use default zeros
+      setStatistics({
+        total_enrolled: 0,
+        total_graded: 0,
+        grading_percentage: 0,
+        mean_grade: '-',
+        mean_points: 0,
+        overall_mean_score: 0,
+        grade_distribution: []
+      });
+    } finally {
+      setLoadingStats(false);
+    }
+  };
+
   const handleDelete = async () => {
     setDeleting(true);
     try {
@@ -96,6 +165,128 @@ export default function AssessmentDashboardPage() {
       toast.error('Failed to delete assessment');
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const fetchUpdateFormData = async () => {
+    if (!assessment) return;
+
+    try {
+      // Fetch academic years
+      const yearsResponse = await api.get<{ academic_years: any[] }>('/api/school/academics/academic-years/');
+      setAcademicYears(yearsResponse.academic_years || []);
+
+      // Find curriculum from the selected academic year
+      const selectedYear = yearsResponse.academic_years?.find((y: any) => y.id === assessment.academic_year);
+      if (!selectedYear || !selectedYear.curriculum) {
+        toast.error('Selected academic year has no curriculum');
+        return;
+      }
+
+      const curriculumId = selectedYear.curriculum;
+
+      // Fetch all dependent data
+      const [termsResponse, levelsResponse, typesResponse, presetsResponse] = await Promise.all([
+        api.get<{ terms: any[] }>(`/api/school/academics/academic-years/${assessment.academic_year}/terms/`),
+        api.get<{ levels: any[] }>(`/api/school/academics/curricula/${curriculumId}/levels/`),
+        api.get<{ assessment_types: any[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types/`),
+        api.get<{ grading_presets: any[] }>(`/api/school/academics/curricula/${curriculumId}/grading-presets/`),
+      ]);
+
+      setTerms(termsResponse.terms || []);
+      setCurriculumLevels(levelsResponse.levels || []);
+      setAssessmentTypes(typesResponse.assessment_types || []);
+      setGradingPresets(presetsResponse.grading_presets || []);
+
+      // Prefill form data with current assessment values
+      setUpdateFormData({
+        academic_year: assessment.academic_year.toString(),
+        term: assessment.term.toString(),
+        curriculum_level: assessment.curriculum_level.toString(),
+        assessment_type: assessment.assessment_type.toString(),
+        grading_preset: assessment.grading_preset.toString(),
+        grading_option: assessment.grading_option,
+        decimal_points: assessment.decimal_points.toString(),
+        start_date: assessment.start_date,
+        end_date: assessment.end_date,
+        show_ranking: assessment.show_ranking,
+      });
+
+      setShowUpdateModal(true);
+    } catch (error: any) {
+      toast.error('Failed to load form data');
+    }
+  };
+
+  const handleUpdateAcademicYearChange = async (yearId: string) => {
+    setUpdateFormData({
+      ...updateFormData,
+      academic_year: yearId,
+      term: '',
+      curriculum_level: '',
+      assessment_type: '',
+      grading_preset: ''
+    });
+
+    // Clear dependent data
+    setTerms([]);
+    setCurriculumLevels([]);
+    setAssessmentTypes([]);
+    setGradingPresets([]);
+
+    // Find the selected academic year to get its curriculum
+    const selectedYear = academicYears.find(y => y.id === parseInt(yearId));
+    if (!selectedYear || !selectedYear.curriculum) {
+      toast.error('Selected academic year has no curriculum');
+      return;
+    }
+
+    const curriculumId = selectedYear.curriculum;
+
+    // Fetch all dependent data
+    try {
+      const [termsResponse, levelsResponse, typesResponse, presetsResponse] = await Promise.all([
+        api.get<{ terms: any[] }>(`/api/school/academics/academic-years/${yearId}/terms/`),
+        api.get<{ levels: any[] }>(`/api/school/academics/curricula/${curriculumId}/levels/`),
+        api.get<{ assessment_types: any[] }>(`/api/school/academics/curricula/${curriculumId}/assessment-types/`),
+        api.get<{ grading_presets: any[] }>(`/api/school/academics/curricula/${curriculumId}/grading-presets/`),
+      ]);
+
+      setTerms(termsResponse.terms || []);
+      setCurriculumLevels(levelsResponse.levels || []);
+      setAssessmentTypes(typesResponse.assessment_types || []);
+      setGradingPresets(presetsResponse.grading_presets || []);
+    } catch (error: any) {
+      toast.error('Failed to load dependent data');
+    }
+  };
+
+  const handleUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setUpdating(true);
+
+    try {
+      const payload = {
+        academic_year: parseInt(updateFormData.academic_year),
+        term: parseInt(updateFormData.term),
+        curriculum_level: parseInt(updateFormData.curriculum_level),
+        assessment_type: parseInt(updateFormData.assessment_type),
+        grading_preset: parseInt(updateFormData.grading_preset),
+        grading_option: updateFormData.grading_option,
+        decimal_points: parseInt(updateFormData.decimal_points),
+        start_date: updateFormData.start_date,
+        end_date: updateFormData.end_date,
+        show_ranking: updateFormData.show_ranking,
+      };
+
+      await api.patch(`/api/school/academics/assessments/${assessmentId}/`, payload);
+      toast.success('Assessment updated successfully');
+      setShowUpdateModal(false);
+      fetchAssessment(); // Refresh assessment data
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update assessment');
+    } finally {
+      setUpdating(false);
     }
   };
 
@@ -165,6 +356,41 @@ export default function AssessmentDashboardPage() {
     );
   }
 
+  // Prepare chart data
+  const radialChartData = [
+    {
+      name: "graded",
+      value: statistics?.grading_percentage || 0,
+      fill: "hsl(var(--chart-1))"
+    }
+  ];
+
+  // Prepare grade distribution data with Overall at the top
+  const gradeDistributionData = statistics?.grade_distribution
+    ? [
+        {
+          grade: 'Overall',
+          count: statistics.total_graded,
+          mean_score: statistics.overall_mean_score || 0
+        },
+        ...statistics.grade_distribution
+      ]
+    : [];
+
+  // Custom tooltip component
+  const CustomGradeTooltip = ({ active, payload }: any) => {
+    if (active && payload && payload.length) {
+      const data = payload[0].payload;
+      return (
+        <div className="bg-white border border-gray-300 rounded-lg shadow-lg p-3">
+          <p className="font-semibold text-gray-900 mb-1">{data.grade}</p>
+          <p className="text-sm text-gray-700">Mean score: {data.mean_score}</p>
+        </div>
+      );
+    }
+    return null;
+  };
+
   return (
     <>
       <A4Container>
@@ -219,7 +445,7 @@ export default function AssessmentDashboardPage() {
 
               <div className="flex items-center gap-3">
                 <button
-                  onClick={() => toast.info('Update coming soon!')}
+                  onClick={fetchUpdateFormData}
                   className="inline-flex items-center gap-2 px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity text-sm"
                 >
                   <SquarePen className="w-4 h-4" />
@@ -308,117 +534,134 @@ export default function AssessmentDashboardPage() {
                 <h2 className="text-lg font-bold text-gray-900 mb-2">Statistics</h2>
                 <hr className="border-gray-200 mb-3" />
 
-                {/* Grading Progress and Student Stats */}
-                <div className="flex items-center gap-8 mb-4">
-                  {/* Radial Chart - Grading Progress */}
-                  <div className="flex-shrink-0">
-                    <ChartContainer
-                      config={{
-                        graded: {
-                          label: "Graded",
-                          color: "hsl(var(--chart-1))",
-                        },
-                      }}
-                      className="h-[140px] w-[140px]"
-                    >
-                      <RadialBarChart
-                        data={[
-                          { name: "graded", value: 0, fill: "var(--color-graded)" }
-                        ]}
-                        startAngle={90}
-                        endAngle={-270}
-                        innerRadius={50}
-                        outerRadius={70}
-                      >
-                        <RadialBar
-                          dataKey="value"
-                          cornerRadius={10}
-                          background={{ fill: "#f0f0f0" }}
-                        />
-                        <text
-                          x="50%"
-                          y="45%"
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          className="fill-gray-900 text-2xl font-bold"
-                        >
-                          0%
-                        </text>
-                        <text
-                          x="50%"
-                          y="60%"
-                          textAnchor="middle"
-                          dominantBaseline="middle"
-                          className="fill-gray-600 text-xs"
-                        >
-                          Graded
-                        </text>
-                      </RadialBarChart>
-                    </ChartContainer>
+                {loadingStats ? (
+                  <div className="flex items-center justify-center h-40">
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-navy"></div>
                   </div>
-
-                  {/* Student Stats */}
-                  <div className="flex-1 flex items-center justify-around">
-                    {/* Students Graded */}
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-school-primary-navy flex items-center justify-center flex-shrink-0">
-                        <Check className="w-5 h-5 text-white" />
+                ) : (
+                  <>
+                    {/* Grading Progress and Student Stats */}
+                    <div className="flex items-center gap-8 mb-4">
+                      {/* Radial Chart - Grading Progress */}
+                      <div className="flex-shrink-0">
+                        <ChartContainer
+                          config={{
+                            graded: {
+                              label: "Graded",
+                              color: "hsl(var(--chart-1))",
+                            },
+                          }}
+                          className="h-[140px] w-[140px]"
+                        >
+                          <RadialBarChart
+                            data={radialChartData}
+                            startAngle={90}
+                            endAngle={-270}
+                            innerRadius={50}
+                            outerRadius={70}
+                          >
+                            <RadialBar
+                              dataKey="value"
+                              cornerRadius={10}
+                              background={{ fill: "#f0f0f0" }}
+                            />
+                            <text
+                              x="50%"
+                              y="45%"
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              className="fill-gray-900 text-2xl font-bold"
+                            >
+                              {statistics?.grading_percentage || 0}%
+                            </text>
+                            <text
+                              x="50%"
+                              y="60%"
+                              textAnchor="middle"
+                              dominantBaseline="middle"
+                              className="fill-gray-600 text-xs"
+                            >
+                              Graded
+                            </text>
+                          </RadialBarChart>
+                        </ChartContainer>
                       </div>
-                      <div>
-                        <p className="text-xl font-bold text-gray-900">0</p>
-                        <p className="text-xs text-gray-600">Students Graded</p>
+
+                      {/* Student Stats */}
+                      <div className="flex-1 flex items-center justify-around">
+                        {/* Students Graded */}
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-school-primary-navy flex items-center justify-center flex-shrink-0">
+                            <Check className="w-5 h-5 text-white" />
+                          </div>
+                          <div>
+                            <p className="text-xl font-bold text-gray-900">{statistics?.total_graded || 0}</p>
+                            <p className="text-xs text-gray-600">Students Graded</p>
+                          </div>
+                        </div>
+
+                        {/* Students Enrolled */}
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-full bg-school-primary-navy flex items-center justify-center flex-shrink-0">
+                            <SquarePenIcon className="w-5 h-5 text-white" />
+                          </div>
+                          <div>
+                            <p className="text-xl font-bold text-gray-900">{statistics?.total_enrolled || 0}</p>
+                            <p className="text-xs text-gray-600">Students Enrolled</p>
+                          </div>
+                        </div>
                       </div>
                     </div>
 
-                    {/* Students Enrolled */}
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-school-primary-navy flex items-center justify-center flex-shrink-0">
-                        <SquarePenIcon className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className="text-xl font-bold text-gray-900">0</p>
-                        <p className="text-xs text-gray-600">Students Enrolled</p>
-                      </div>
+                    {/* Performance Section */}
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-900 mb-2">
+                        Performance {statistics?.mean_grade && statistics.mean_grade !== '-' && (
+                          <span className="ml-2 text-xs font-normal text-gray-600">
+                            (Mean Grade: {statistics.mean_grade})
+                          </span>
+                        )}
+                      </h3>
+                      {gradeDistributionData.length > 0 ? (
+                        <ChartContainer
+                          config={{
+                            count: {
+                              label: "Count",
+                              color: "hsl(var(--chart-2))",
+                            },
+                          }}
+                          className="h-[140px] w-full"
+                        >
+                          <BarChart
+                            data={gradeDistributionData}
+                            layout="vertical"
+                            margin={{ left: 50, right: 20, top: 5, bottom: 5 }}
+                            barSize={16}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                            <XAxis type="number" />
+                            <YAxis
+                              type="category"
+                              dataKey="grade"
+                              width={45}
+                              tick={{ fill: '#374151', fontSize: 11 }}
+                            />
+                            <ChartTooltip content={<CustomGradeTooltip />} />
+                            <Bar
+                              dataKey="count"
+                              fill="var(--color-count)"
+                              radius={[0, 8, 8, 0]}
+                            />
+                          </BarChart>
+                        </ChartContainer>
+                      ) : (
+                        <div className="text-center py-8 text-gray-500 text-sm">
+                          No grading data yet. Start grading to see performance statistics.
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </div>
-
-                {/* Performance Section */}
-                <div>
-                  <h3 className="text-sm font-semibold text-gray-900 mb-2">Performance</h3>
-                  <ChartContainer
-                    config={{
-                      count: {
-                        label: "Count",
-                        color: "hsl(var(--chart-2))",
-                      },
-                    }}
-                    className="h-[80px] w-full"
-                  >
-                    <BarChart
-                      data={[
-                        { grade: "Overall", count: 0 },
-                      ]}
-                      layout="vertical"
-                      margin={{ left: 60, right: 20, top: 5, bottom: 5 }}
-                    >
-                      <CartesianGrid strokeDasharray="3 3" horizontal={false} />
-                      <XAxis type="number" />
-                      <YAxis
-                        type="category"
-                        dataKey="grade"
-                        width={50}
-                        tick={{ fill: '#374151', fontSize: 11 }}
-                      />
-                      <ChartTooltip content={<ChartTooltipContent />} />
-                      <Bar
-                        dataKey="count"
-                        fill="var(--color-count)"
-                        radius={[0, 4, 4, 0]}
-                      />
-                    </BarChart>
-                  </ChartContainer>
-                </div>
+                  </>
+                )}
               </div>
 
               {/* Assessment Details Card */}
@@ -478,7 +721,7 @@ export default function AssessmentDashboardPage() {
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Mean Grade</p>
-                    <p className="text-sm font-medium text-gray-900">{assessment.mean_grade || '-'}</p>
+                    <p className="text-sm font-medium text-gray-900">{statistics?.mean_grade || '-'}</p>
                   </div>
                   <div>
                     <p className="text-xs text-gray-500 mb-1">Category</p>
@@ -630,6 +873,256 @@ export default function AssessmentDashboardPage() {
                 {deleting ? 'Deleting...' : 'Delete Assessment'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Update Assessment Modal */}
+      {showUpdateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowUpdateModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+            {/* Header */}
+            <div
+              className="px-6 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Update Assessment</h2>
+              <button
+                type="button"
+                onClick={() => setShowUpdateModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <form onSubmit={handleUpdate} className="flex-1 overflow-y-auto flex flex-col">
+              <div className="flex-1 p-6 space-y-5">
+                {/* Academic Year - Always visible first */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-900 mb-2">
+                    Academic Year <span className="text-red-500">*</span>
+                  </label>
+                  <Select
+                    value={updateFormData.academic_year}
+                    onValueChange={handleUpdateAcademicYearChange}
+                  >
+                    <SelectTrigger className="w-full h-11">
+                      <SelectValue placeholder="Select" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {academicYears.map((year: any) => (
+                        <SelectItem key={year.id} value={year.id.toString()}>
+                          {year.name} {year.curriculum_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Show other fields only after academic year is selected */}
+                {updateFormData.academic_year && (
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-5">
+                    {/* Academic Session (Term) */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Academic Session <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.term}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, term: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {terms.map((term: any) => (
+                            <SelectItem key={term.id} value={term.id.toString()}>
+                              {term.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Academic Level */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Academic Level <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.curriculum_level}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, curriculum_level: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {curriculumLevels.map((level: any) => (
+                            <SelectItem key={level.id} value={level.id.toString()}>
+                              {level.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Assessment Type */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Assessment Type <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.assessment_type}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, assessment_type: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {assessmentTypes.map((type: any) => (
+                            <SelectItem key={type.id} value={type.id.toString()}>
+                              {type.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Grading Preset */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Grading Preset <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.grading_preset}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, grading_preset: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {gradingPresets.map((preset: any) => (
+                            <SelectItem key={preset.id} value={preset.id.toString()}>
+                              {preset.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Grading Option */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Grading Option <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.grading_option}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, grading_option: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="mean_scores">Use Mean Scores</SelectItem>
+                          <SelectItem value="mean_points">Use Mean Points</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Decimal Points */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-900 mb-2">
+                        Decimal Points <span className="text-red-500">*</span>
+                      </label>
+                      <Select
+                        value={updateFormData.decimal_points}
+                        onValueChange={(value) => setUpdateFormData({ ...updateFormData, decimal_points: value })}
+                      >
+                        <SelectTrigger className="w-full h-11">
+                          <SelectValue placeholder="Select" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="0">0</SelectItem>
+                          <SelectItem value="1">1</SelectItem>
+                          <SelectItem value="2">2</SelectItem>
+                          <SelectItem value="3">3</SelectItem>
+                          <SelectItem value="4">4</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* Start and End Date - Only show after term is selected */}
+                    {updateFormData.term && (
+                      <>
+                        {/* Start Date */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-900 mb-2">
+                            Start Date <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            value={updateFormData.start_date}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, start_date: e.target.value })}
+                            className="w-full h-11 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                          />
+                        </div>
+
+                        {/* End Date */}
+                        <div>
+                          <label className="block text-sm font-medium text-gray-900 mb-2">
+                            End Date <span className="text-red-500">*</span>
+                          </label>
+                          <input
+                            type="date"
+                            value={updateFormData.end_date}
+                            onChange={(e) => setUpdateFormData({ ...updateFormData, end_date: e.target.value })}
+                            className="w-full h-11 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                          />
+                        </div>
+                      </>
+                    )}
+
+                    {/* Checkbox */}
+                    <div className="col-span-2 pt-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={updateFormData.show_ranking}
+                          onCheckedChange={(checked) => setUpdateFormData({ ...updateFormData, show_ranking: checked as boolean })}
+                          className="border-gray-300 data-[state=checked]:bg-school-primary-navy data-[state=checked]:border-school-primary-navy"
+                        />
+                        <span className="text-sm font-medium text-gray-700">Show Ranking</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-6 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUpdateModal(false)}
+                  className="px-4 py-2 text-sm text-gray-700 font-medium hover:bg-gray-200 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={updating}
+                  className="px-4 py-2 text-sm rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  style={{ backgroundColor: '#1E293B' }}
+                >
+                  {updating ? 'Updating...' : 'Update'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

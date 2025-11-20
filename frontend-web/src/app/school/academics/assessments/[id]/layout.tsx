@@ -149,9 +149,9 @@ export default function AssessmentLayout({
                 <span className="text-sm">Classrooms</span>
               </Link>
               <Link
-                href={`/school/academics/assessments/${assessmentId}/results-submission`}
+                href={`/school/academics/assessments/${assessmentId}/results`}
                 className={`w-full flex items-center gap-3 px-4 py-3 text-left rounded-lg transition-colors ${
-                  isActive(`/school/academics/assessments/${assessmentId}/results-submission`)
+                  isActive(`/school/academics/assessments/${assessmentId}/results`)
                     ? 'bg-[#D0E76A] text-gray-900 font-medium'
                     : 'text-gray-700 hover:bg-gray-100'
                 }`}

@@ -4094,13 +4094,22 @@ class AssessmentResultsSubmissionView(APIView):
 
                 try:
                     enrollment = AssessmentStudent.objects.get(id=enrollment_id)
-                    
+
+                    # Parse score properly - handle empty strings and None
+                    parsed_score = None
+                    if score is not None and score != '' and score != 'null':
+                        try:
+                            from decimal import Decimal
+                            parsed_score = Decimal(str(score))
+                        except (ValueError, TypeError):
+                            parsed_score = None
+
                     # Create or update result
                     result, created = AssessmentResult.objects.update_or_create(
                         assessment_student=enrollment,
                         assessment_paper=paper,
                         defaults={
-                            'score': score if score is not None else None,
+                            'score': parsed_score,
                             'status': result_status,
                             'remarks': remarks,
                             'submitted_by': teacher,

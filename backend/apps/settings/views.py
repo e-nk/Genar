@@ -847,7 +847,8 @@ class VerifyResetOTPView(APIView):
             # Track failed attempt
             try:
                 otp_settings = SchoolUserOTP.objects.get(user=user)
-                otp_settings.increment_failed_attempts()
+                otp_settings.failed_login_attempts += 1
+                otp_settings.save()
             except SchoolUserOTP.DoesNotExist:
                 pass
 
@@ -858,7 +859,8 @@ class VerifyResetOTPView(APIView):
         # Reset failed attempts on successful verification
         try:
             otp_settings = SchoolUserOTP.objects.get(user=user)
-            otp_settings.reset_failed_attempts()
+            otp_settings.failed_login_attempts = 0
+            otp_settings.save()
         except SchoolUserOTP.DoesNotExist:
             pass
 
@@ -914,8 +916,12 @@ class ResetPasswordView(APIView):
 
         if not otp_record:
             # Track failed attempt
-            otp_settings = SchoolUserOTP.objects.get(user=user)
-            otp_settings.increment_failed_attempts()
+            try:
+                otp_settings = SchoolUserOTP.objects.get(user=user)
+                otp_settings.failed_login_attempts += 1
+                otp_settings.save()
+            except SchoolUserOTP.DoesNotExist:
+                pass
 
             return Response({
                 'error': 'Invalid or expired OTP code'
@@ -933,8 +939,12 @@ class ResetPasswordView(APIView):
         cache.delete(f'password_reset_{temp_token}')
 
         # Reset failed attempts
-        otp_settings = SchoolUserOTP.objects.get(user=user)
-        otp_settings.reset_failed_attempts()
+        try:
+            otp_settings = SchoolUserOTP.objects.get(user=user)
+            otp_settings.failed_login_attempts = 0
+            otp_settings.save()
+        except SchoolUserOTP.DoesNotExist:
+            pass
 
         logger.info(f"Password reset successful for user {user.email}")
 

@@ -4101,6 +4101,12 @@ class AssessmentResultsSubmissionView(APIView):
                         try:
                             from decimal import Decimal
                             parsed_score = Decimal(str(score))
+
+                            # Validate score doesn't exceed paper's max_score
+                            if parsed_score > paper.max_score:
+                                parsed_score = Decimal(str(paper.max_score))
+                            elif parsed_score < 0:
+                                parsed_score = Decimal('0')
                         except (ValueError, TypeError):
                             parsed_score = None
 
@@ -4199,7 +4205,8 @@ class AssessmentResultsCalculateGradeView(APIView):
 
                     if existing and existing.score is not None and existing.status == 'present':
                         total_score += float(existing.score)
-                    total_max += p.max_score
+                        total_max += p.max_score
+                    # Skip ungraded papers - don't include them in calculation
 
             # Calculate percentage
             if total_max == 0:

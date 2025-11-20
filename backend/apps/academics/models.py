@@ -1502,9 +1502,7 @@ class AssessmentResult(models.Model):
                     # This is the current paper being saved
                     total_score += float(self.score)
                     total_max += paper.max_score
-                else:
-                    # Paper not yet graded, add to max but not score
-                    total_max += paper.max_score
+                # Skip ungraded papers - don't include them in calculation at all
 
             # Calculate percentage
             if total_max == 0:

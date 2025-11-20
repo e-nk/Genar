@@ -153,17 +153,78 @@ export default function ClassroomResultsPage() {
     <>
       <style jsx global>{`
         @media print {
-          .no-print {
+          /* Hide all page elements except the report */
+          body * {
+            visibility: hidden;
+          }
+
+          /* Hide navigation, sidebars, and UI elements */
+          nav,
+          aside,
+          header:not(.print-header),
+          footer,
+          .sidebar,
+          .menu,
+          .navigation,
+          .no-print,
+          [role="navigation"],
+          [role="banner"],
+          [role="complementary"] {
             display: none !important;
           }
+
+          /* Show only the report container and its contents */
+          #print-container,
+          #print-container * {
+            visibility: visible;
+          }
+
+          #print-container {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            margin: 0;
+            padding: 20px;
+          }
+
+          /* Ensure colors print correctly */
           body {
             print-color-adjust: exact;
             -webkit-print-color-adjust: exact;
+            background: white;
+          }
+
+          /* Remove page breaks inside table rows */
+          tr {
+            page-break-inside: avoid;
+          }
+
+          /* Ensure table fits on page */
+          table {
+            width: 100%;
+            font-size: 10pt;
+          }
+
+          /* Hide scroll bars */
+          * {
+            overflow: visible !important;
+          }
+
+          /* Show print header */
+          .print-header {
+            display: block !important;
+          }
+
+          /* Ensure proper spacing for print */
+          h1, h2, h3 {
+            page-break-after: avoid;
           }
         }
       `}</style>
 
-      <A4Container>
+      <div id="print-container">
+        <A4Container>
         {/* Header */}
         <div className="flex items-center justify-between mb-4 no-print">
         <div className="flex items-center gap-2">
@@ -215,6 +276,14 @@ export default function ClassroomResultsPage() {
               </div>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Print Header - only visible when printing */}
+      <div className="print-header hidden print:block mb-4">
+        <div className="flex items-center gap-2 mb-3">
+          <School className="w-6 h-6 text-school-primary-navy" />
+          <h1 className="text-2xl font-bold text-school-primary-navy">Classroom Results</h1>
         </div>
       </div>
 
@@ -355,7 +424,8 @@ export default function ClassroomResultsPage() {
           </div>
         )}
       </div>
-      </A4Container>
+        </A4Container>
+      </div>
     </>
   );
 }

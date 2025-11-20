@@ -4082,21 +4082,30 @@ class AssessmentResultsSubmissionView(APIView):
 
             # Get results data from request
             results = request.data.get('results', [])
-            
+
             if not results:
                 return Response({
                     'error': 'No results data provided'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
+            # DEBUG: Log all results being sent
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"POST DEBUG - Processing {len(results)} results")
+            for idx, r in enumerate(results):
+                logger.error(f"POST DEBUG - Result {idx}: enrollment_id={r.get('enrollment_id')}, score={r.get('score')}, status={r.get('status')}")
+
             updated_count = 0
             created_count = 0
 
             # Process each result
-            for result_data in results:
+            for idx, result_data in enumerate(results):
                 enrollment_id = result_data.get('enrollment_id')
                 score = result_data.get('score')
                 result_status = result_data.get('status', 'present')
                 remarks = result_data.get('remarks', '')
+
+                logger.error(f"POST DEBUG - Processing result {idx}: enrollment={enrollment_id}, score={score}")
 
                 try:
                     enrollment = AssessmentStudent.objects.get(id=enrollment_id)

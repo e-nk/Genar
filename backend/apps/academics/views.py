@@ -4251,6 +4251,56 @@ class StudentAssessmentReportView(APIView):
             # TODO: Get previous assessment performance
             previous_performance = None
 
+            # Build subject results
+            subject_results = []
+            for subject_id, subject_data in subject_scores.items():
+                # Get subject details
+                from apps.academics.models import Subject
+                subject = Subject.objects.get(id=subject_id)
+
+                # Get papers for this subject
+                papers_data = []
+                subject_papers = AssessmentPaper.objects.filter(
+                    assessment=assessment,
+                    subject=subject
+                ).order_by('paper_number')
+
+                for paper in subject_papers:
+                    # Get result for this paper
+                    paper_result = results.filter(assessment_paper=paper).first()
+                    if paper_result and paper_result.status == 'present':
+                        papers_data.append({
+                            'paper_code': paper.abbreviation,
+                            'score': float(paper_result.score) if paper_result.score else 0,
+                            'max_score': paper.max_score,
+                        })
+
+                # Calculate subject total and get grade
+                subject_total = sum(subject_data['scores'])
+                subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
+                subject_points = subject_data['points'][0] if subject_data['points'] else 0
+
+                # TODO: Get actual subject position
+                subject_position = "1/24"
+
+                # Get remarks from grading
+                subject_remarks = "Good work"  # TODO: Get from SubjectGrading
+
+                # TODO: Get teacher initials
+                teacher_initials = "N/A"
+
+                subject_results.append({
+                    'subject_code': subject.code,
+                    'subject_name': subject.name,
+                    'papers': papers_data,
+                    'total_score': round(subject_total, 2),
+                    'grade': subject_grade,
+                    'points': round(subject_points, 2),
+                    'position': subject_position,
+                    'remarks': subject_remarks,
+                    'teacher_initials': teacher_initials,
+                })
+
             return Response({
                 'assessment': {
                     'id': assessment.id,
@@ -4274,6 +4324,7 @@ class StudentAssessmentReportView(APIView):
                 'branch': branch_data,
                 'current_performance': current_performance,
                 'previous_performance': previous_performance,
+                'subject_results': subject_results,
             })
 
         except Assessment.DoesNotExist:

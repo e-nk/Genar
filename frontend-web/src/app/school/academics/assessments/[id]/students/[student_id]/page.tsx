@@ -61,12 +61,29 @@ interface PerformanceData {
   overall_position: string; // e.g., "42/95"
 }
 
+interface SubjectResult {
+  subject_code: string;
+  subject_name: string;
+  papers: Array<{
+    paper_code: string;
+    score: number;
+    max_score: number;
+  }>;
+  total_score: number;
+  grade: string;
+  points: number;
+  position: string; // e.g., "93/93"
+  remarks: string;
+  teacher_initials: string;
+}
+
 interface StudentReportData {
   assessment: Assessment;
   student: Student;
   branch: Branch;
   current_performance: PerformanceData;
   previous_performance: PerformanceData | null;
+  subject_results: SubjectResult[];
   // Will add more fields as we build the report card
 }
 
@@ -513,10 +530,103 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
           </div>
           )}
 
-          {/* More Report Content - Coming Next */}
+          {/* Subjects and Grades Table */}
+          {data.subject_results && data.subject_results.length > 0 && (
+          <div className="p-6">
+            <div className="bg-white border-2 border-school-primary-navy rounded-lg overflow-hidden">
+              <table className="w-full">
+                {/* Table Header */}
+                <thead>
+                  <tr className="bg-school-primary-navy text-white">
+                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Code</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Subject</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Results</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Score</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Grade</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Points</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center border-r border-white/20">Pos.</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-left border-r border-white/20">Remarks</th>
+                    <th className="px-3 py-2 text-xs font-semibold text-center">Teacher</th>
+                  </tr>
+                </thead>
+
+                {/* Table Body */}
+                <tbody>
+                  {data.subject_results.map((subject, index) => (
+                    <tr key={index} className="border-b border-gray-300 hover:bg-gray-50">
+                      {/* Code */}
+                      <td className="px-3 py-2 text-xs font-semibold text-gray-900 border-r border-gray-200">
+                        {subject.subject_code}
+                      </td>
+
+                      {/* Subject Name */}
+                      <td className="px-3 py-2 text-xs font-medium text-gray-900 border-r border-gray-200">
+                        {subject.subject_name}
+                      </td>
+
+                      {/* Results (Papers) */}
+                      <td className="px-3 py-2 border-r border-gray-200">
+                        <div className="flex flex-col items-center gap-0.5">
+                          {subject.papers.map((paper, pIndex) => (
+                            <div key={pIndex} className="text-xs text-gray-700">
+                              {paper.paper_code}
+                            </div>
+                          ))}
+                        </div>
+                      </td>
+
+                      {/* Score */}
+                      <td className="px-3 py-2 border-r border-gray-200">
+                        <div className="flex flex-col items-center gap-0.5">
+                          {subject.papers.map((paper, pIndex) => (
+                            <div key={pIndex} className="text-xs text-gray-700">
+                              {paper.score}/{paper.max_score}
+                            </div>
+                          ))}
+                          <div className="text-xs font-bold text-gray-900 pt-0.5 border-t border-gray-300">
+                            {subject.total_score}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Grade */}
+                      <td className="px-3 py-2 text-center border-r border-gray-200">
+                        <span className="inline-flex items-center px-2 py-1 rounded bg-green-100 text-green-700 border border-green-200 font-bold text-xs">
+                          {subject.grade}
+                        </span>
+                      </td>
+
+                      {/* Points */}
+                      <td className="px-3 py-2 text-xs font-semibold text-center text-gray-900 border-r border-gray-200">
+                        {subject.points}
+                      </td>
+
+                      {/* Position */}
+                      <td className="px-3 py-2 text-xs font-medium text-center text-gray-700 border-r border-gray-200">
+                        {subject.position}
+                      </td>
+
+                      {/* Remarks */}
+                      <td className="px-3 py-2 text-xs text-gray-700 border-r border-gray-200">
+                        {subject.remarks}
+                      </td>
+
+                      {/* Teacher Initials */}
+                      <td className="px-3 py-2 text-xs font-semibold text-center text-gray-900">
+                        {subject.teacher_initials}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          )}
+
+          {/* Results Overview - Coming Next */}
           <div className="p-6">
             <div className="text-center py-8 text-gray-500">
-              <p className="text-sm">Subjects and grades section will be added here</p>
+              <p className="text-sm">Results overview section will be added here</p>
             </div>
           </div>
         </div>

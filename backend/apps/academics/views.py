@@ -4013,7 +4013,7 @@ class AssessmentResultsSubmissionView(APIView):
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'admission_number': enrollment.student.admission_number,
                     'result_id': existing_result.id if existing_result else None,
-                    'score': float(existing_result.score) if existing_result and existing_result.score else None,
+                    'score': str(existing_result.score) if existing_result and existing_result.score is not None else None,
                     'grade': existing_result.grade if existing_result else '',
                     'points': float(existing_result.points) if existing_result and existing_result.points else None,
                     'status': existing_result.status if existing_result else 'present',
@@ -4312,10 +4312,11 @@ class AssessmentStatisticsView(APIView):
                 })
 
             # Calculate grading progress
-            # A student is "fully graded" if all their papers have results with status=present and score is not null
+            # A student is "fully graded" if all their papers have results
             enrolled_students = AssessmentStudent.objects.filter(assessment=assessment)
 
             fully_graded_count = 0
+            partially_graded_count = 0
             grade_counts = {}  # {grade: count}
             total_points = 0
             students_with_points = 0
@@ -4328,10 +4329,6 @@ class AssessmentStatisticsView(APIView):
 
                 # Check if student has results for all papers
                 results_count = student_results.count()
-                present_results = student_results.filter(
-                    status='present',
-                    score__isnull=False
-                ).count()
 
                 # Student is fully graded if they have results for all papers
                 if results_count == total_papers:
@@ -4358,6 +4355,9 @@ class AssessmentStatisticsView(APIView):
                     if student_points:
                         total_points += student_points
                         students_with_points += 1
+                elif results_count > 0:
+                    # Student has some results but not all papers graded yet
+                    partially_graded_count += 1
 
             # Calculate grading percentage
             grading_percentage = (fully_graded_count / total_enrolled * 100) if total_enrolled > 0 else 0
@@ -4391,10 +4391,12 @@ class AssessmentStatisticsView(APIView):
             return Response({
                 'total_enrolled': total_enrolled,
                 'total_graded': fully_graded_count,
+                'partially_graded': partially_graded_count,
                 'grading_percentage': round(grading_percentage, 1),
                 'mean_grade': mean_grade,
                 'mean_points': round(mean_points, 2) if mean_points > 0 else 0,
                 'grade_distribution': grade_distribution,
+                'total_papers': total_papers,
             })
 
         except Assessment.DoesNotExist:

@@ -4178,7 +4178,18 @@ class StudentAssessmentReportView(APIView):
                 'phone': branch.phone or '',
                 'email': branch.email or '',
                 'logo_url': branch.logo.url if hasattr(branch, 'logo') and branch.logo else None,
+                'currency': branch.currency if hasattr(branch, 'currency') else 'KES',
             }
+
+            # Get classroom name
+            classroom_name = ''
+            if student.current_class:
+                classroom_name = f"{student.current_class.academic_year.name} {student.current_class.curriculum_level.name} {student.current_class.name}"
+
+            # Get fee balance
+            fee_balance = 0
+            if hasattr(student, 'fee_balance'):
+                fee_balance = float(student.fee_balance) if student.fee_balance else 0
 
             return Response({
                 'assessment': {
@@ -4196,6 +4207,9 @@ class StudentAssessmentReportView(APIView):
                     'last_name': student.last_name,
                     'full_name': f"{student.first_name} {student.last_name}",
                     'admission_number': student.admission_number,
+                    'profile_picture': student.profile_picture if student.profile_picture else None,
+                    'classroom_name': classroom_name,
+                    'fee_balance': fee_balance,
                 },
                 'branch': branch_data,
             })

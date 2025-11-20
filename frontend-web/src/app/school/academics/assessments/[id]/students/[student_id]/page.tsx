@@ -37,6 +37,9 @@ interface Student {
   last_name: string;
   full_name: string;
   admission_number: string;
+  profile_picture: string | null;
+  classroom_name: string;
+  fee_balance: number;
 }
 
 interface Branch {
@@ -46,6 +49,7 @@ interface Branch {
   phone: string;
   email: string;
   logo_url: string | null;
+  currency: string;
 }
 
 interface StudentReportData {
@@ -300,10 +304,70 @@ CALIFORNIA SECONDARY SCHOOL call +254 207 907 979`;
             </div>
           </div>
 
-          {/* Student Details Section - Coming Next */}
+          {/* Student Details Section */}
+          <div className="bg-gradient-to-r from-slate-50 to-gray-50 p-6 border-b border-gray-200">
+            <div className="grid grid-cols-3 gap-6">
+              {/* Left Column - Photo and Name */}
+              <div className="flex items-start gap-4">
+                {/* Student Photo */}
+                <div className="flex-shrink-0">
+                  {data.student.profile_picture ? (
+                    <img
+                      src={data.student.profile_picture}
+                      alt={data.student.full_name}
+                      className="w-24 h-24 object-cover rounded-lg border-2 border-school-primary-navy"
+                    />
+                  ) : (
+                    <div className="w-24 h-24 bg-gray-200 rounded-lg border-2 border-school-primary-navy flex items-center justify-center">
+                      <span className="text-3xl font-bold text-gray-400">
+                        {data.student.first_name.charAt(0)}{data.student.last_name.charAt(0)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Name and Classroom */}
+                <div className="flex-1">
+                  <p className="text-xs font-medium text-gray-600 mb-1">Name</p>
+                  <p className="text-sm font-bold text-gray-900 mb-3">
+                    {data.student.full_name}
+                  </p>
+
+                  <p className="text-xs font-medium text-gray-600 mb-1">Classroom</p>
+                  <p className="text-sm font-semibold text-gray-900">
+                    {data.student.classroom_name}
+                  </p>
+                </div>
+              </div>
+
+              {/* Middle Column - Admission & Fee Balance */}
+              <div>
+                <p className="text-xs font-medium text-gray-600 mb-1">Admission Number</p>
+                <p className="text-sm font-bold text-gray-900 mb-3">
+                  {data.student.admission_number}
+                </p>
+
+                <p className="text-xs font-medium text-gray-600 mb-1">Fee Balance</p>
+                <p className="text-sm font-semibold text-gray-900">
+                  {data.branch.currency} {data.student.fee_balance.toFixed(2)}
+                </p>
+              </div>
+
+              {/* Right Column - Attendance & Discipline */}
+              <div>
+                <p className="text-xs font-medium text-gray-600 mb-1">Attendance</p>
+                <p className="text-sm text-gray-500 mb-3">-</p>
+
+                <p className="text-xs font-medium text-gray-600 mb-1">Discipline</p>
+                <p className="text-sm text-gray-500">-</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Report Content - Coming Next */}
           <div className="p-6">
             <div className="text-center py-8 text-gray-500">
-              <p className="text-sm">Student details section will be added here</p>
+              <p className="text-sm">Report content will be added here</p>
             </div>
           </div>
         </div>

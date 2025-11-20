@@ -4140,7 +4140,15 @@ class AssessmentResultsSubmissionView(APIView):
                     # DEBUG: Check what was saved
                     import logging
                     logger = logging.getLogger(__name__)
-                    logger.error(f"POST DEBUG - After save: score={result.score}, grade={result.grade}, status={result.status}")
+                    logger.error(f"POST DEBUG - After update_or_create: score={result.score}, grade={result.grade}, status={result.status}")
+
+                    # IMPORTANT: update_or_create doesn't save the grade calculated in save()
+                    # We need to call save() again to persist the grade
+                    # This is because save() modifies self.grade but update_or_create only saves 'defaults'
+                    if not created:
+                        # For updates, force another save to persist the grade
+                        result.save()
+                        logger.error(f"POST DEBUG - After manual save: score={result.score}, grade={result.grade}, status={result.status}")
 
                     # Refresh from database to see what's actually stored
                     result.refresh_from_db()

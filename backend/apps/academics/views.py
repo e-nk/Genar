@@ -4123,6 +4123,100 @@ class ClassroomResultsView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class StudentAssessmentReportView(APIView):
+    """Get comprehensive assessment report for a specific student."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id, student_id):
+        """Get student's complete assessment report data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get student
+            from apps.students.models import Student
+            student = Student.objects.select_related(
+                'branch',
+                'current_class'
+            ).get(
+                id=student_id,
+                branch=branch
+            )
+
+            # Get student's enrollment in this assessment
+            try:
+                enrollment = AssessmentStudent.objects.get(
+                    assessment=assessment,
+                    student=student
+                )
+            except AssessmentStudent.DoesNotExist:
+                return Response({
+                    'error': 'Student not enrolled in this assessment'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Get branch information
+            branch_data = {
+                'id': branch.id,
+                'name': branch.name,
+                'address': branch.address or '',
+                'phone': branch.phone or '',
+                'email': branch.email or '',
+                'logo_url': branch.logo.url if hasattr(branch, 'logo') and branch.logo else None,
+            }
+
+            return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                    'show_ranking': assessment.show_ranking
+                },
+                'student': {
+                    'id': student.id,
+                    'first_name': student.first_name,
+                    'last_name': student.last_name,
+                    'full_name': f"{student.first_name} {student.last_name}",
+                    'admission_number': student.admission_number,
+                },
+                'branch': branch_data,
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Student.DoesNotExist:
+            return Response({
+                'error': 'Student not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching student report: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch student report'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class AssessmentResultsOverviewView(APIView):
     """
     Get overview of results submission for an assessment.

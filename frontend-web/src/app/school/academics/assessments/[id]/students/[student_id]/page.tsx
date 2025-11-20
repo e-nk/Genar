@@ -78,39 +78,10 @@ export default function StudentAssessmentReportPage() {
   const fetchStudentReport = async () => {
     try {
       setLoading(true);
-      // TODO: Implement API endpoint
-      // const response = await api.get<StudentReportData>(
-      //   `/api/school/academics/assessments/${assessmentId}/students/${studentId}/report/`
-      // );
-      // setData(response);
-
-      // Temporary mock data
-      setData({
-        assessment: {
-          id: parseInt(assessmentId),
-          academic_year_name: '2025',
-          term_name: 'Term 3',
-          level_name: 'Form 2',
-          assessment_type_name: 'End Term',
-          is_combined: true,
-          show_ranking: true,
-        },
-        student: {
-          id: parseInt(studentId),
-          first_name: 'Kinan',
-          last_name: 'Bashi Mohamed Basha',
-          full_name: 'Kinan Bashi Mohamed Basha',
-          admission_number: 'S2660',
-        },
-        branch: {
-          id: 1,
-          name: 'CALIFORNIA SECONDARY SCHOOL',
-          address: 'P.O. Box 1234-00100, Nairobi, Kenya',
-          phone: '+254 207 907 979',
-          email: 'info@californiasecondary.ac.ke',
-          logo_url: null,
-        },
-      });
+      const response = await api.get<StudentReportData>(
+        `/api/school/academics/assessments/${assessmentId}/students/${studentId}/report/`
+      );
+      setData(response);
     } catch (error: any) {
       console.error('Error fetching student report:', error);
       toast.error(error.message || 'Failed to fetch student report');

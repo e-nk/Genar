@@ -49,6 +49,7 @@ interface StudentResult {
     [subjectId: number]: {
       score: number | null;
       grade: string;
+      is_assigned: boolean;
     };
   };
   total: number;
@@ -149,9 +150,22 @@ export default function ClassroomResultsPage() {
   }
 
   return (
-    <A4Container>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-4">
+    <>
+      <style jsx global>{`
+        @media print {
+          .no-print {
+            display: none !important;
+          }
+          body {
+            print-color-adjust: exact;
+            -webkit-print-color-adjust: exact;
+          }
+        }
+      `}</style>
+
+      <A4Container>
+        {/* Header */}
+        <div className="flex items-center justify-between mb-4 no-print">
         <div className="flex items-center gap-2">
           <School className="w-5 h-5 text-school-primary-navy" />
           <h1 className="text-xl font-semibold text-school-primary-navy">Classroom Results</h1>
@@ -264,7 +278,7 @@ export default function ClassroomResultsPage() {
                       const subjectResult = student.subjects[subject.id];
                       return (
                         <td key={subject.id} className="py-1.5 px-2 text-xs text-center">
-                          {subjectResult ? (
+                          {subjectResult && subjectResult.is_assigned ? (
                             <div>
                               <div className="font-medium text-gray-900">
                                 {subjectResult.score !== null ? subjectResult.score : '-'}
@@ -272,7 +286,7 @@ export default function ClassroomResultsPage() {
                               <div className="text-gray-500 text-xs">{subjectResult.grade}</div>
                             </div>
                           ) : (
-                            <span className="text-gray-400">-</span>
+                            <span className="text-gray-400"></span>
                           )}
                         </td>
                       );
@@ -310,7 +324,7 @@ export default function ClassroomResultsPage() {
                     const subjectAvg = data.subject_averages.find((avg) => avg.subject_id === subject.id);
                     return (
                       <td key={subject.id} className="py-1.5 px-2 text-xs text-center">
-                        {subjectAvg ? (
+                        {subjectAvg && subjectAvg.average_score > 0 ? (
                           <div>
                             <div className="font-semibold text-school-primary-navy">
                               {subjectAvg.average_score.toFixed(2)}
@@ -341,6 +355,7 @@ export default function ClassroomResultsPage() {
           </div>
         )}
       </div>
-    </A4Container>
+      </A4Container>
+    </>
   );
 }

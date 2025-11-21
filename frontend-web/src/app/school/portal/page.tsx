@@ -202,7 +202,14 @@ export default function SchoolLoginPage() {
         }
 
         toast.success('Login successful!');
-        router.push('/school/home');
+
+        // Redirect based on role
+        // Admin users go to dashboard, all other users go to their profile
+        if (data.user.role === 'admin') {
+          router.push('/school/home');
+        } else {
+          router.push('/school/profile');
+        }
       }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Invalid verification code');

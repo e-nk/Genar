@@ -39,7 +39,7 @@ export const navigationConfig: NavItem[] = [
     name: 'Dashboard',
     href: '/school/home',
     icon: LayoutDashboard,
-    permissions: [],
+    permissions: ['view_dashboard'], // Only users with dashboard permission can see this
   },
   {
     name: 'Academics',

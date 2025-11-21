@@ -4707,6 +4707,204 @@ class SubjectRankingView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class SubjectAnalysisView(APIView):
+    """Get subject analysis with grade distribution breakdown."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get subject analysis data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get filter parameters
+            classroom_id = request.query_params.get('classroom_id')
+            compare_with_id = request.query_params.get('compare_with')
+
+            # Get classroom if specified
+            classroom = None
+            if classroom_id:
+                from apps.classrooms.models import Classroom
+                classroom = Classroom.objects.get(id=classroom_id, branch=branch)
+
+            # Get comparison assessment if specified
+            compare_with = None
+            if compare_with_id:
+                compare_with = Assessment.objects.select_related(
+                    'academic_year',
+                    'term',
+                    'assessment_type'
+                ).get(
+                    id=compare_with_id,
+                    grading_preset__curriculum__branch=branch
+                )
+
+            # Get all grades from grading preset (ordered by points descending)
+            grades = Grade.objects.filter(
+                grading_preset=assessment.grading_preset
+            ).order_by('-points')
+
+            grades_data = [{
+                'grade': grade.grade,
+                'min_score': float(grade.min_score),
+                'max_score': float(grade.max_score),
+                'points': grade.points
+            } for grade in grades]
+
+            # Get enrolled students based on classroom filter
+            enrolled_students_query = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom')
+
+            if classroom:
+                enrolled_students_query = enrolled_students_query.filter(classroom=classroom)
+
+            enrolled_students = enrolled_students_query.all()
+
+            # Get all subjects in the assessment
+            from apps.subjects.models import Subject
+            assessment_subjects = Subject.objects.filter(
+                assessment_papers__assessment=assessment
+            ).distinct().order_by('name')
+
+            # Build subject statistics
+            subjects_data = []
+            overall_grade_counts = {grade.grade: 0 for grade in grades}
+            overall_total_score = 0
+            overall_student_count = 0
+
+            for subject in assessment_subjects:
+                # Get papers for this subject
+                subject_papers = AssessmentPaper.objects.filter(
+                    assessment=assessment,
+                    subject=subject
+                )
+
+                subject_grade_counts = {grade.grade: 0 for grade in grades}
+                subject_total_score = 0
+                subject_student_count = 0
+
+                # Calculate stats for each enrolled student
+                for enrollment in enrolled_students:
+                    # Get results for this subject
+                    subject_results = AssessmentResult.objects.filter(
+                        assessment_student=enrollment,
+                        assessment_paper__in=subject_papers,
+                        status='present'
+                    )
+
+                    if subject_results.exists():
+                        # Calculate average score for this subject
+                        scores = [float(r.score) for r in subject_results if r.score]
+                        if scores:
+                            avg_score = sum(scores) / len(scores)
+                            subject_total_score += avg_score
+                            subject_student_count += 1
+
+                            # Determine grade for this score
+                            student_grade = '-'
+                            for grade in grades:
+                                if grade.min_score <= avg_score <= grade.max_score:
+                                    student_grade = grade.grade
+                                    break
+
+                            # Increment grade count
+                            if student_grade in subject_grade_counts:
+                                subject_grade_counts[student_grade] += 1
+                                overall_grade_counts[student_grade] += 1
+
+                # Calculate mean score and grade
+                mean_score = subject_total_score / subject_student_count if subject_student_count > 0 else 0
+                overall_total_score += subject_total_score
+                overall_student_count += subject_student_count
+
+                # Determine mean grade
+                mean_grade = '-'
+                for grade in grades:
+                    if grade.min_score <= mean_score <= grade.max_score:
+                        mean_grade = grade.grade
+                        break
+
+                subjects_data.append({
+                    'subject_id': subject.id,
+                    'subject_name': subject.name,
+                    'subject_abbreviation': subject.abbreviation,
+                    'enrolled': subject_student_count,
+                    'grade_counts': subject_grade_counts,
+                    'mean_score': mean_score,
+                    'mean_grade': mean_grade
+                })
+
+            # Calculate overall stats
+            overall_mean_score = overall_total_score / overall_student_count if overall_student_count > 0 else 0
+            overall_mean_grade = '-'
+            for grade in grades:
+                if grade.min_score <= overall_mean_score <= grade.max_score:
+                    overall_mean_grade = grade.grade
+                    break
+
+            # Build response
+            response_data = {
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name,
+                    'is_combined': assessment.is_combined
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': classroom.full_name
+                } if classroom else None,
+                'compare_with': {
+                    'id': compare_with.id,
+                    'academic_year_name': compare_with.academic_year.name,
+                    'term_name': compare_with.term.name,
+                    'assessment_type_name': compare_with.assessment_type.name
+                } if compare_with else None,
+                'grades': grades_data,
+                'subjects': subjects_data,
+                'overall': {
+                    'total_enrolled': len(enrolled_students),
+                    'grade_counts': overall_grade_counts,
+                    'mean_score': overall_mean_score,
+                    'mean_grade': overall_mean_grade
+                }
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching subject analysis: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch subject analysis'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

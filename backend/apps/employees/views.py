@@ -1,4 +1,3 @@
-from time import timezone
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
@@ -6,6 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.db.models import Q, Count
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 import logging
 

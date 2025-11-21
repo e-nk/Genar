@@ -23,7 +23,7 @@ class RoleSerializer(serializers.ModelSerializer):
     class Meta:
         model = Role
         fields = [
-            'id', 'name', 'description', 'is_default', 'is_editable',
+            'id', 'name', 'description', 'is_default', 'is_super_admin', 'is_editable',
             'permission_count', 'permission_ids', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'permission_count', 'created_at', 'updated_at']

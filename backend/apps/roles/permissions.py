@@ -8,29 +8,38 @@ logger = logging.getLogger(__name__)
 def user_has_permission(user, permission_codename, branch=None):
     """
     Check if user has a specific permission.
-    
+
     Args:
         user: User instance
         permission_codename: String like 'view_student'
         branch: Optional Branch instance for branch-specific checks
-    
+
     Returns:
         Boolean
     """
-    # Check if user is staff (school admin with full access)
+    # Import here to avoid circular import
+    from .models import StaffRole, BranchRoleOverride
+
+    # Check if user is staff (platform super admin with full access)
     if user.is_staff:
         return True
-    
+
+    # Check if user has a role marked as super admin
+    has_super_admin_role = StaffRole.objects.filter(
+        user=user,
+        role__is_super_admin=True
+    ).exists()
+
+    if has_super_admin_role:
+        return True
+
     # Build cache key
     cache_key = f'user_perms_{user.id}_{branch.id if branch else "all"}'
-    
+
     # Try cache first
     cached_perms = cache.get(cache_key)
     if cached_perms is not None:
         return permission_codename in cached_perms
-    
-    # Import here to avoid circular import
-    from .models import StaffRole, BranchRoleOverride
     
     # Get all user roles
     staff_roles = StaffRole.objects.filter(user=user).select_related('role')
@@ -72,26 +81,34 @@ def user_has_permission(user, permission_codename, branch=None):
 def get_user_permissions(user, branch=None):
     """
     Get all permissions for a user.
-    
+
     Returns:
         Set of permission codenames
     """
-    # Check if user is staff (school admin with full access)
+    # Import here to avoid circular import
+    from .models import Permission, StaffRole, BranchRoleOverride
+
+    # Check if user is staff (platform super admin with full access)
     if user.is_staff:
-        from .models import Permission
         return set(Permission.objects.values_list('codename', flat=True))
-    
+
+    # Check if user has a role marked as super admin - give them all permissions
+    has_super_admin_role = StaffRole.objects.filter(
+        user=user,
+        role__is_super_admin=True
+    ).exists()
+
+    if has_super_admin_role:
+        return set(Permission.objects.values_list('codename', flat=True))
+
     # Build cache key
     cache_key = f'user_perms_{user.id}_{branch.id if branch else "all"}'
-    
+
     # Try cache first
     cached_perms = cache.get(cache_key)
     if cached_perms is not None:
         return cached_perms
-    
-    # Import here to avoid circular import
-    from .models import StaffRole, BranchRoleOverride
-    
+
     # Get all user roles
     staff_roles = StaffRole.objects.filter(user=user).select_related('role')
     

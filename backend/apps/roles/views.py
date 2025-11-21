@@ -320,15 +320,29 @@ class StaffRoleRemoveView(APIView):
 class UserPermissionsView(APIView):
     """Get current user's permissions."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request):
         """Get user permissions."""
         branch = getattr(request, 'active_branch', None)
-        
+
         permissions = request.user.get_permissions(branch)
-        
+
+        # Check if user has Super Admin role OR is_staff
+        is_super_admin = request.user.is_staff
+
+        # Also check if user has a role marked as super admin
+        if not is_super_admin:
+            try:
+                has_super_admin_role = StaffRole.objects.filter(
+                    user=request.user,
+                    role__is_super_admin=True
+                ).exists()
+                is_super_admin = has_super_admin_role
+            except:
+                pass
+
         return Response({
             'permissions': list(permissions),
             'count': len(permissions),
-            'is_super_admin': request.user.is_staff
+            'is_super_admin': is_super_admin
         })

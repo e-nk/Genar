@@ -74,6 +74,10 @@ class Role(models.Model):
         default=False,
         help_text='Default roles (Super Admin, None) cannot be deleted'
     )
+    is_super_admin = models.BooleanField(
+        default=False,
+        help_text='Super admin role with full system access (all permissions)'
+    )
     is_editable = models.BooleanField(
         default=True,
         help_text='Whether role can be modified'

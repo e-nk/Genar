@@ -4740,8 +4740,7 @@ class SubjectAnalysisView(APIView):
             # Get classroom if specified
             classroom = None
             if classroom_id:
-                from apps.classrooms.models import Classroom
-                classroom = Classroom.objects.get(id=classroom_id, branch=branch)
+                classroom = Class.objects.get(id=classroom_id, branch=branch)
 
             # Get comparison assessment if specified
             compare_with = None
@@ -4804,6 +4803,10 @@ class SubjectAnalysisView(APIView):
                         subject=subject
                     )
 
+                    # Skip if no papers for this subject
+                    if not subject_papers.exists():
+                        continue
+
                     # Get grading ranges for this subject
                     subject_gradings = SubjectGrading.objects.filter(
                         grading_preset=assessment_obj.grading_preset,
@@ -4812,11 +4815,11 @@ class SubjectAnalysisView(APIView):
 
                     grade_counts = {grade.name: 0 for grade in grades_list}
                     score_sum = 0
-                    student_count = 0
+                    students_with_results = 0
 
                     # Calculate stats for each enrolled student
                     for enrollment in enrolled:
-                        # Get results for this subject
+                        # Get results for this subject's papers
                         subject_results = AssessmentResult.objects.filter(
                             assessment_student=enrollment,
                             assessment_paper__in=subject_papers,
@@ -4824,42 +4827,47 @@ class SubjectAnalysisView(APIView):
                         )
 
                         if subject_results.exists():
-                            # Calculate average score for this subject
+                            # Calculate average score across all papers for this subject
                             scores = [float(r.score) for r in subject_results if r.score]
                             if scores:
                                 avg_score = sum(scores) / len(scores)
                                 score_sum += avg_score
-                                student_count += 1
+                                students_with_results += 1
 
-                                # Determine grade for this score
+                                # Determine grade for this score using subject grading
                                 student_grade = '-'
                                 for grading in subject_gradings:
-                                    if grading.min_score <= avg_score <= grading.max_score:
+                                    min_val = float(grading.min_score)
+                                    max_val = float(grading.max_score)
+                                    if min_val <= avg_score <= max_val:
                                         student_grade = grading.grade
                                         break
 
                                 # Increment grade count
-                                if student_grade in grade_counts:
+                                if student_grade != '-' and student_grade in grade_counts:
                                     grade_counts[student_grade] += 1
                                     total_grade_counts[student_grade] += 1
 
                     # Calculate mean
-                    mean = score_sum / student_count if student_count > 0 else 0
+                    mean = score_sum / students_with_results if students_with_results > 0 else 0
                     total_score_sum += score_sum
-                    total_count += student_count
+                    total_count += students_with_results
 
                     # Determine mean grade
                     mean_gr = '-'
-                    for grading in subject_gradings:
-                        if grading.min_score <= mean <= grading.max_score:
-                            mean_gr = grading.grade
-                            break
+                    if mean > 0:
+                        for grading in subject_gradings:
+                            min_val = float(grading.min_score)
+                            max_val = float(grading.max_score)
+                            if min_val <= mean <= max_val:
+                                mean_gr = grading.grade
+                                break
 
                     subject_stats.append({
                         'subject_id': subject.id,
                         'subject_name': subject.name,
                         'subject_abbreviation': subject.abbreviation,
-                        'enrolled': student_count,
+                        'enrolled': students_with_results,
                         'grade_counts': grade_counts,
                         'mean_score': mean,
                         'mean_grade': mean_gr

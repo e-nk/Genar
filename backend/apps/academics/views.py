@@ -4776,7 +4776,6 @@ class SubjectAnalysisView(APIView):
             enrolled_students = enrolled_students_query.all()
 
             # Get all subjects in the assessment
-            from apps.subjects.models import Subject
             assessment_subjects = Subject.objects.filter(
                 assessment_papers__assessment=assessment
             ).distinct().order_by('name')

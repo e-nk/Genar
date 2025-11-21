@@ -4780,97 +4780,150 @@ class SubjectAnalysisView(APIView):
                 assessment_papers__assessment=assessment
             ).distinct().order_by('name')
 
-            # Build subject statistics
-            subjects_data = []
-            overall_grade_counts = {grade.name: 0 for grade in grades}
-            overall_total_score = 0
-            overall_student_count = 0
+            # Helper function to calculate subject stats for an assessment
+            def calculate_subject_stats(assessment_obj, classroom_filter, subjects_list, grades_list):
+                # Get enrolled students
+                enrolled_query = AssessmentStudent.objects.filter(
+                    assessment=assessment_obj
+                ).select_related('student', 'classroom')
 
-            for subject in assessment_subjects:
-                # Get papers for this subject
-                subject_papers = AssessmentPaper.objects.filter(
-                    assessment=assessment,
-                    subject=subject
-                )
+                if classroom_filter:
+                    enrolled_query = enrolled_query.filter(classroom=classroom_filter)
 
-                # Get grading ranges for this subject
-                subject_gradings = SubjectGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    subject=subject
-                ).order_by('-min_score')
+                enrolled = enrolled_query.all()
 
-                subject_grade_counts = {grade.name: 0 for grade in grades}
-                subject_total_score = 0
-                subject_student_count = 0
+                subject_stats = []
+                total_grade_counts = {grade.name: 0 for grade in grades_list}
+                total_score_sum = 0
+                total_count = 0
 
-                # Calculate stats for each enrolled student
-                for enrollment in enrolled_students:
-                    # Get results for this subject
-                    subject_results = AssessmentResult.objects.filter(
-                        assessment_student=enrollment,
-                        assessment_paper__in=subject_papers,
-                        status='present'
+                for subject in subjects_list:
+                    # Get papers for this subject
+                    subject_papers = AssessmentPaper.objects.filter(
+                        assessment=assessment_obj,
+                        subject=subject
                     )
 
-                    if subject_results.exists():
-                        # Calculate average score for this subject
-                        scores = [float(r.score) for r in subject_results if r.score]
-                        if scores:
-                            avg_score = sum(scores) / len(scores)
-                            subject_total_score += avg_score
-                            subject_student_count += 1
+                    # Get grading ranges for this subject
+                    subject_gradings = SubjectGrading.objects.filter(
+                        grading_preset=assessment_obj.grading_preset,
+                        subject=subject
+                    ).order_by('-min_score')
 
-                            # Determine grade for this score using subject-specific grading
-                            student_grade = '-'
-                            for grading in subject_gradings:
-                                if grading.min_score <= avg_score <= grading.max_score:
-                                    student_grade = grading.grade
-                                    break
+                    grade_counts = {grade.name: 0 for grade in grades_list}
+                    score_sum = 0
+                    student_count = 0
 
-                            # Increment grade count
-                            if student_grade in subject_grade_counts:
-                                subject_grade_counts[student_grade] += 1
-                                overall_grade_counts[student_grade] += 1
+                    # Calculate stats for each enrolled student
+                    for enrollment in enrolled:
+                        # Get results for this subject
+                        subject_results = AssessmentResult.objects.filter(
+                            assessment_student=enrollment,
+                            assessment_paper__in=subject_papers,
+                            status='present'
+                        )
 
-                # Calculate mean score and grade
-                mean_score = subject_total_score / subject_student_count if subject_student_count > 0 else 0
-                overall_total_score += subject_total_score
-                overall_student_count += subject_student_count
+                        if subject_results.exists():
+                            # Calculate average score for this subject
+                            scores = [float(r.score) for r in subject_results if r.score]
+                            if scores:
+                                avg_score = sum(scores) / len(scores)
+                                score_sum += avg_score
+                                student_count += 1
 
-                # Determine mean grade using subject-specific grading
-                mean_grade = '-'
-                for grading in subject_gradings:
-                    if grading.min_score <= mean_score <= grading.max_score:
-                        mean_grade = grading.grade
-                        break
+                                # Determine grade for this score
+                                student_grade = '-'
+                                for grading in subject_gradings:
+                                    if grading.min_score <= avg_score <= grading.max_score:
+                                        student_grade = grading.grade
+                                        break
 
-                subjects_data.append({
-                    'subject_id': subject.id,
-                    'subject_name': subject.name,
-                    'subject_abbreviation': subject.abbreviation,
-                    'enrolled': subject_student_count,
-                    'grade_counts': subject_grade_counts,
-                    'mean_score': mean_score,
-                    'mean_grade': mean_grade
-                })
+                                # Increment grade count
+                                if student_grade in grade_counts:
+                                    grade_counts[student_grade] += 1
+                                    total_grade_counts[student_grade] += 1
 
-            # Calculate overall stats
-            overall_mean_score = overall_total_score / overall_student_count if overall_student_count > 0 else 0
-            overall_mean_grade = '-'
+                    # Calculate mean
+                    mean = score_sum / student_count if student_count > 0 else 0
+                    total_score_sum += score_sum
+                    total_count += student_count
 
-            # Use subject grading to determine overall mean grade
-            # Get any subject's grading (they should be consistent for mean grade calculation)
-            if assessment_subjects.exists():
-                first_subject = assessment_subjects.first()
-                subject_gradings = SubjectGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    subject=first_subject
-                ).order_by('-min_score')
+                    # Determine mean grade
+                    mean_gr = '-'
+                    for grading in subject_gradings:
+                        if grading.min_score <= mean <= grading.max_score:
+                            mean_gr = grading.grade
+                            break
 
-                for grading in subject_gradings:
-                    if grading.min_score <= overall_mean_score <= grading.max_score:
-                        overall_mean_grade = grading.grade
-                        break
+                    subject_stats.append({
+                        'subject_id': subject.id,
+                        'subject_name': subject.name,
+                        'subject_abbreviation': subject.abbreviation,
+                        'enrolled': student_count,
+                        'grade_counts': grade_counts,
+                        'mean_score': mean,
+                        'mean_grade': mean_gr
+                    })
+
+                # Calculate overall
+                overall_mean = total_score_sum / total_count if total_count > 0 else 0
+                overall_grade = '-'
+
+                if subjects_list.exists():
+                    first_subject = subjects_list.first()
+                    subject_gradings = SubjectGrading.objects.filter(
+                        grading_preset=assessment_obj.grading_preset,
+                        subject=first_subject
+                    ).order_by('-min_score')
+
+                    for grading in subject_gradings:
+                        if grading.min_score <= overall_mean <= grading.max_score:
+                            overall_grade = grading.grade
+                            break
+
+                return {
+                    'subjects': subject_stats,
+                    'overall': {
+                        'total_enrolled': len(enrolled),
+                        'grade_counts': total_grade_counts,
+                        'mean_score': overall_mean,
+                        'mean_grade': overall_grade
+                    }
+                }
+
+            # Calculate stats for main assessment
+            main_stats = calculate_subject_stats(assessment, classroom, assessment_subjects, grades)
+            subjects_data = main_stats['subjects']
+
+            # If comparing with another assessment, calculate comparison data
+            compare_stats = None
+            if compare_with:
+                # Get subjects from comparison assessment
+                compare_subjects = Subject.objects.filter(
+                    assessment_papers__assessment=compare_with
+                ).distinct().order_by('name')
+
+                # Get grades from comparison assessment's curriculum
+                compare_grades = Grade.objects.filter(
+                    curriculum=compare_with.grading_preset.curriculum
+                ).order_by('-points')
+
+                compare_stats = calculate_subject_stats(compare_with, classroom, compare_subjects, compare_grades)
+
+                # Add comparison and deviation to each subject
+                for subject in subjects_data:
+                    # Find matching subject in comparison
+                    compare_subject = next(
+                        (s for s in compare_stats['subjects'] if s['subject_id'] == subject['subject_id']),
+                        None
+                    )
+
+                    if compare_subject:
+                        subject['compare_mean'] = compare_subject['mean_score']
+                        subject['deviation'] = subject['mean_score'] - compare_subject['mean_score']
+                    else:
+                        subject['compare_mean'] = None
+                        subject['deviation'] = None
 
             # Build response
             response_data = {
@@ -4895,12 +4948,7 @@ class SubjectAnalysisView(APIView):
                 } if compare_with else None,
                 'grades': grades_data,
                 'subjects': subjects_data,
-                'overall': {
-                    'total_enrolled': len(enrolled_students),
-                    'grade_counts': overall_grade_counts,
-                    'mean_score': overall_mean_score,
-                    'mean_grade': overall_mean_grade
-                }
+                'overall': main_stats['overall']
             }
 
             return Response(response_data, status=status.HTTP_200_OK)

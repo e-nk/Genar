@@ -4324,7 +4324,7 @@ class StudentAssessmentReportView(APIView):
             from apps.academics.models import CurriculumLevel
             student_enrollments = AssessmentStudent.objects.filter(
                 student=student
-            ).select_related('assessment', 'assessment__curriculum_level', 'assessment__term', 'assessment__assessment_type').order_by('assessment__curriculum_level__level_number', 'assessment__academic_year__start_date', 'assessment__term__number')
+            ).select_related('assessment', 'assessment__curriculum_level', 'assessment__term', 'assessment__assessment_type').order_by('assessment__curriculum_level__level_number', 'assessment__academic_year__start_date', 'assessment__term__term_number')
 
             # Group by level
             level_dict = {}

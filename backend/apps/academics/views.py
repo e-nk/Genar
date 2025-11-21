@@ -4858,15 +4858,19 @@ class SubjectAnalysisView(APIView):
             overall_mean_score = overall_total_score / overall_student_count if overall_student_count > 0 else 0
             overall_mean_grade = '-'
 
-            # Use grading criteria to determine overall mean grade
-            grading_criteria = GradingCriteria.objects.filter(
-                grading_preset=assessment.grading_preset
-            ).order_by('-min_score')
+            # Use subject grading to determine overall mean grade
+            # Get any subject's grading (they should be consistent for mean grade calculation)
+            if assessment_subjects.exists():
+                first_subject = assessment_subjects.first()
+                subject_gradings = SubjectGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    subject=first_subject
+                ).order_by('-min_score')
 
-            for criteria in grading_criteria:
-                if criteria.min_score <= overall_mean_score <= criteria.max_score:
-                    overall_mean_grade = criteria.mean_grade
-                    break
+                for grading in subject_gradings:
+                    if grading.min_score <= overall_mean_score <= grading.max_score:
+                        overall_mean_grade = grading.grade
+                        break
 
             # Build response
             response_data = {

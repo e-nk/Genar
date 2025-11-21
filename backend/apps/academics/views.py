@@ -5379,8 +5379,20 @@ class StudentAssessmentReportView(APIView):
                 else:
                     subject_remarks = ''
 
-                # TODO: Get teacher initials
-                teacher_initials = "N/A"
+                # Get teacher initials from StaffSubject
+                teacher_initials = ""
+                from apps.employees.models import StaffSubject
+                staff_assignment = StaffSubject.objects.filter(
+                    subject=subject,
+                    classroom=student.current_class,
+                    academic_year=assessment.academic_year
+                ).select_related('employee').first()
+
+                if staff_assignment and staff_assignment.employee:
+                    # Get initials from first and last name
+                    first_initial = staff_assignment.employee.first_name[0].upper() if staff_assignment.employee.first_name else ''
+                    last_initial = staff_assignment.employee.last_name[0].upper() if staff_assignment.employee.last_name else ''
+                    teacher_initials = f"{first_initial}{last_initial}"
 
                 subject_results.append({
                     'subject_code': subject.code,

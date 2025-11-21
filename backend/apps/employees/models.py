@@ -247,6 +247,50 @@ class EmployeeStudent(models.Model):
         unique_together = ['employee', 'student']
         verbose_name = 'Employee-Student Link'
         verbose_name_plural = 'Employee-Student Links'
-    
+
+
+class StaffSubject(models.Model):
+    """
+    Link between staff members and subjects they teach.
+    Tracks which teacher teaches which subject to which classroom(s) in a specific academic year.
+    """
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='staff_subjects'
+    )
+    subject = models.ForeignKey(
+        'academics.Subject',
+        on_delete=models.CASCADE,
+        related_name='teaching_staff'
+    )
+    classroom = models.ForeignKey(
+        'academics.Class',
+        on_delete=models.CASCADE,
+        related_name='subject_teachers',
+        help_text='The classroom where this subject is taught by this teacher'
+    )
+    academic_year = models.ForeignKey(
+        'academics.AcademicYear',
+        on_delete=models.CASCADE,
+        related_name='staff_subject_assignments'
+    )
+
+    # Metadata
+    assigned_at = models.DateTimeField(auto_now_add=True)
+    assigned_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name='staff_subject_assignments_created'
+    )
+
+    class Meta:
+        db_table = 'staff_subjects'
+        unique_together = ['employee', 'subject', 'classroom', 'academic_year']
+        verbose_name = 'Staff Subject Assignment'
+        verbose_name_plural = 'Staff Subject Assignments'
+        ordering = ['academic_year', 'subject', 'classroom']
+
     def __str__(self):
-        return f"{self.employee.first_name} {self.employee.last_name} - {self.student.full_name} ({self.relationship})"
+        return f"{self.employee.full_name} - {self.subject.name} ({self.classroom.name})"

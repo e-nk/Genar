@@ -1,7 +1,7 @@
 from asyncio.log import logger
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
-from .models import Employee, EmployeeStudent
+from .models import Employee, EmployeeStudent, StaffSubject
 from apps.roles.models import StaffRole
 
 User = get_user_model()
@@ -320,3 +320,22 @@ class LinkStudentToEmployeeSerializer(serializers.Serializer):
     is_emergency_contact = serializers.BooleanField(default=False)
     is_notifiable = serializers.BooleanField(default=True)
     notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class StaffSubjectSerializer(serializers.ModelSerializer):
+    """Serializer for staff subject assignments."""
+    subject_name = serializers.CharField(source='subject.name', read_only=True)
+    subject_code = serializers.CharField(source='subject.code', read_only=True)
+    subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
+    classroom_name = serializers.CharField(source='classroom.name', read_only=True)
+    classroom_code = serializers.CharField(source='classroom.code', read_only=True)
+    academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
+
+    class Meta:
+        model = StaffSubject
+        fields = [
+            'id', 'employee', 'subject', 'subject_name', 'subject_code',
+            'subject_abbreviation', 'classroom', 'classroom_name', 'classroom_code',
+            'academic_year', 'academic_year_name', 'assigned_at'
+        ]
+        read_only_fields = ['id', 'assigned_at']

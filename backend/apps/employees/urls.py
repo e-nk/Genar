@@ -1,7 +1,9 @@
 from django.urls import path
 from . import views
 from .views import (
-    AssignClassroomsView, AvailableClassroomsView, EmployeeStudentLinksView, LinkStudentToEmployeeView, ReactivateEmployeeView, UnassignClassroomView, UnlinkStudentFromEmployeeView, UpdateEmployeeStudentLinkView,
+    AssignClassroomsView, AvailableClassroomsView, EmployeeStudentLinksView, LinkStudentToEmployeeView, ReactivateEmployeeView,
+    StaffSubjectsListView, StaffSubjectAssignView, StaffSubjectRemoveView,
+    UnassignClassroomView, UnlinkStudentFromEmployeeView, UpdateEmployeeStudentLinkView,
 )
 
 app_name = 'employees'
@@ -35,6 +37,11 @@ urlpatterns = [
     path('<int:employee_id>/students/link/', LinkStudentToEmployeeView.as_view(), name='link-student'),
     path('<int:employee_id>/students/<int:link_id>/', UnlinkStudentFromEmployeeView.as_view(), name='unlink-student'),
     path('<int:employee_id>/students/<int:link_id>/update/', UpdateEmployeeStudentLinkView.as_view(), name='update-student-link'),
+
+	# Staff Subjects
+    path('<int:employee_id>/subjects/', StaffSubjectsListView.as_view(), name='staff-subjects'),
+    path('<int:employee_id>/subjects/assign/', StaffSubjectAssignView.as_view(), name='assign-subject'),
+    path('<int:employee_id>/subjects/<int:assignment_id>/', StaffSubjectRemoveView.as_view(), name='remove-subject'),
 
 	# Batch Actions
     path('send-login-mail/', views.SendLoginMailView.as_view(), name='send-login-mail'),

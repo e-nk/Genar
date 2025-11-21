@@ -9,7 +9,7 @@ from django.utils import timezone
 
 import logging
 
-from .models import Employee, EmployeeStudent
+from .models import Employee, EmployeeStudent, StaffSubject
 from .serializers import (
     EmployeeListSerializer, EmployeeDetailSerializer,
     EmployeeCreateSerializer, EmployeeUpdateSerializer,
@@ -1145,4 +1145,178 @@ class NextSerialNumberView(APIView):
             logger.error(f"Error generating next serial number: {str(e)}")
             return Response({
                 'error': 'Failed to generate next serial number'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StaffSubjectsListView(APIView):
+    """List staff subject assignments for an employee."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, employee_id):
+        """Get all subject assignments for an employee."""
+        try:
+            # Get active branch
+            branch = getattr(request, 'active_branch', None)
+            if not branch:
+                return Response({
+                    'error': 'No active branch found'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get employee
+            employee = Employee.objects.get(id=employee_id, branch=branch)
+
+            # Get academic year filter (optional)
+            academic_year_id = request.query_params.get('academic_year')
+
+            # Build queryset
+            queryset = StaffSubject.objects.filter(
+                employee=employee
+            ).select_related('subject', 'classroom', 'academic_year')
+
+            if academic_year_id:
+                queryset = queryset.filter(academic_year_id=academic_year_id)
+            else:
+                # Default to current academic year
+                from apps.academics.models import AcademicYear
+                current_year = AcademicYear.objects.filter(
+                    branch=branch,
+                    is_current=True
+                ).first()
+                if current_year:
+                    queryset = queryset.filter(academic_year=current_year)
+
+            from .serializers import StaffSubjectSerializer
+            serializer = StaffSubjectSerializer(queryset, many=True)
+
+            return Response({
+                'subjects': serializer.data,
+                'count': queryset.count()
+            })
+
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error fetching staff subjects: {str(e)}")
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StaffSubjectAssignView(APIView):
+    """Assign subjects to staff."""
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, employee_id):
+        """Assign a subject to a staff member for specific classroom(s)."""
+        try:
+            # Get active branch
+            branch = getattr(request, 'active_branch', None)
+            if not branch:
+                return Response({
+                    'error': 'No active branch found'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get employee
+            employee = Employee.objects.get(id=employee_id, branch=branch)
+
+            # Get request data
+            subject_id = request.data.get('subject_id')
+            classroom_ids = request.data.get('classroom_ids', [])  # Can assign to multiple classrooms
+            academic_year_id = request.data.get('academic_year_id')
+
+            if not subject_id or not classroom_ids or not academic_year_id:
+                return Response({
+                    'error': 'subject_id, classroom_ids, and academic_year_id are required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Validate inputs
+            from apps.academics.models import Subject, Class, AcademicYear
+            subject = Subject.objects.get(id=subject_id)
+            academic_year = AcademicYear.objects.get(id=academic_year_id, branch=branch)
+            classrooms = Class.objects.filter(id__in=classroom_ids, branch=branch)
+
+            if classrooms.count() != len(classroom_ids):
+                return Response({
+                    'error': 'Some classrooms not found'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Create staff subject assignments
+            created_assignments = []
+            for classroom in classrooms:
+                assignment, created = StaffSubject.objects.get_or_create(
+                    employee=employee,
+                    subject=subject,
+                    classroom=classroom,
+                    academic_year=academic_year,
+                    defaults={'assigned_by': request.user}
+                )
+                if created:
+                    created_assignments.append(assignment)
+
+            from .serializers import StaffSubjectSerializer
+            serializer = StaffSubjectSerializer(created_assignments, many=True)
+
+            return Response({
+                'success': True,
+                'message': f'Assigned {subject.name} to {len(created_assignments)} classroom(s)',
+                'assignments': serializer.data
+            }, status=status.HTTP_201_CREATED)
+
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error assigning subject: {str(e)}")
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class StaffSubjectRemoveView(APIView):
+    """Remove a subject assignment from staff."""
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def delete(self, request, employee_id, assignment_id):
+        """Remove a staff subject assignment."""
+        try:
+            # Get active branch
+            branch = getattr(request, 'active_branch', None)
+            if not branch:
+                return Response({
+                    'error': 'No active branch found'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get employee
+            employee = Employee.objects.get(id=employee_id, branch=branch)
+
+            # Get assignment
+            assignment = StaffSubject.objects.get(
+                id=assignment_id,
+                employee=employee
+            )
+
+            assignment.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Subject assignment removed successfully'
+            })
+
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except StaffSubject.DoesNotExist:
+            return Response({
+                'error': 'Assignment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            logger.error(f"Error removing subject assignment: {str(e)}")
+            return Response({
+                'error': str(e)
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

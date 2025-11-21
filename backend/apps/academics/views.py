@@ -4790,7 +4790,7 @@ class SubjectAnalysisView(APIView):
                 subject_gradings = SubjectGrading.objects.filter(
                     grading_preset=assessment.grading_preset,
                     subject=subject
-                ).select_related('grade').order_by('-min_score')
+                ).order_by('-min_score')
 
                 # Initialize grade counts using abbreviation
                 grade_counts = {grade.abbreviation: 0 for grade in grades}
@@ -4816,7 +4816,7 @@ class SubjectAnalysisView(APIView):
                         student_grade_abbrev = None
                         for grading in subject_gradings:
                             if float(grading.min_score) <= total_score <= float(grading.max_score):
-                                student_grade_abbrev = grading.grade.abbreviation
+                                student_grade_abbrev = grading.grade
                                 break
 
                         # Increment grade count if valid grade found
@@ -4834,7 +4834,7 @@ class SubjectAnalysisView(APIView):
                 if mean_score > 0:
                     for grading in subject_gradings:
                         if float(grading.min_score) <= mean_score <= float(grading.max_score):
-                            mean_grade = grading.grade.abbreviation
+                            mean_grade = grading.grade
                             break
 
                 subjects_data.append({
@@ -4857,11 +4857,11 @@ class SubjectAnalysisView(APIView):
                 subject_gradings = SubjectGrading.objects.filter(
                     grading_preset=assessment.grading_preset,
                     subject=first_subject
-                ).select_related('grade').order_by('-min_score')
+                ).order_by('-min_score')
 
                 for grading in subject_gradings:
                     if float(grading.min_score) <= overall_mean <= float(grading.max_score):
-                        overall_grade = grading.grade.abbreviation
+                        overall_grade = grading.grade
                         break
 
             # Build response

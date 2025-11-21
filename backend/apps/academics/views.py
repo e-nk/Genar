@@ -4974,6 +4974,138 @@ class SubjectAnalysisView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class MarkSheetsView(APIView):
+    """Get mark sheets for all students in a classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get mark sheets data for a classroom."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classroom (required)
+            classroom_id = request.query_params.get('classroom_id')
+            if not classroom_id:
+                return Response({
+                    'error': 'classroom_id is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Get all students enrolled in this assessment for this classroom
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                classroom=classroom
+            ).select_related('student', 'classroom__stream').order_by('student__first_name', 'student__last_name')
+
+            # Get all subjects/papers in this assessment
+            assessment_papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject').order_by('subject__name')
+
+            # Build student mark sheets
+            students_data = []
+
+            for enrollment in enrolled_students:
+                # Get subject scores
+                subjects_list = []
+                total_score = 0
+                subject_count = 0
+
+                for paper in assessment_papers:
+                    # Get result for this paper
+                    try:
+                        result = AssessmentResult.objects.get(
+                            assessment_student=enrollment,
+                            assessment_paper=paper
+                        )
+                        score = float(result.score) if result.score and result.status == 'present' else '-'
+                        if isinstance(score, float):
+                            total_score += score
+                            subject_count += 1
+                    except AssessmentResult.DoesNotExist:
+                        score = '-'
+
+                    subjects_list.append({
+                        'subject_name': paper.subject.name,
+                        'subject_abbreviation': paper.subject.abbreviation,
+                        'score': score
+                    })
+
+                students_data.append({
+                    'admission_number': enrollment.student.admission_number,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'gender': enrollment.student.gender,
+                    'stream': classroom.stream.abbreviation if classroom.stream else '-',
+                    'subjects': subjects_list,
+                    'total': round(total_score, 1),
+                    'position': None  # Will be calculated after sorting
+                })
+
+            # Sort by total score (descending) and assign positions
+            if assessment.show_ranking:
+                students_data = sorted(students_data, key=lambda x: x['total'], reverse=True)
+                for idx, student in enumerate(students_data):
+                    student['position'] = idx + 1
+            else:
+                # No ranking, keep alphabetical order
+                for student in students_data:
+                    student['position'] = '-'
+
+            # Build response
+            response_data = {
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name,
+                    'is_combined': assessment.is_combined
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': classroom.full_name
+                },
+                'students': students_data
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching mark sheets: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch mark sheets'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

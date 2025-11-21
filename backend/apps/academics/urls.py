@@ -114,6 +114,7 @@ urlpatterns = [
 	path('assessments/<int:assessment_id>/classrooms/<int:classroom_id>/results/', views.ClassroomResultsView.as_view(), name='classroom-results'),
 	path('assessments/<int:assessment_id>/overall-results/', views.OverallStudentResultsView.as_view(), name='overall-results'),
 	path('assessments/<int:assessment_id>/grade-distribution/', views.GradeDistributionView.as_view(), name='grade-distribution'),
+	path('assessments/<int:assessment_id>/subject-ranking/', views.SubjectRankingView.as_view(), name='subject-ranking'),
 
 	# ===== ASSESSMENT RESULTS =====
 	path('assessments/<int:assessment_id>/results/', views.AssessmentResultsOverviewView.as_view(), name='assessment-results-overview'),

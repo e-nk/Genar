@@ -4566,6 +4566,147 @@ class GradeDistributionView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class SubjectRankingView(APIView):
+    """Get subject ranking for students - overall or by classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get subject ranking data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        subject_id = request.query_params.get('subject_id')
+        classroom_id = request.query_params.get('classroom_id')
+
+        if not subject_id:
+            return Response({
+                'error': 'Subject ID is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get subject
+            subject = Subject.objects.get(id=subject_id)
+
+            # Get classroom if specified
+            classroom = None
+            view_type = 'overall'
+            if classroom_id:
+                classroom = Class.objects.get(id=classroom_id, curriculum_level__curriculum__branch=branch)
+                view_type = 'classroom'
+
+            # Base query for enrolled students
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom')
+
+            # Filter by classroom if specified
+            if classroom:
+                enrolled_students = enrolled_students.filter(classroom=classroom)
+
+            # Build rankings list
+            rankings = []
+
+            for enrollment in enrolled_students:
+                # Get results for this student for the specified subject
+                results = AssessmentResult.objects.filter(
+                    assessment_student=enrollment,
+                    assessment_paper__subject=subject,
+                    status='present'
+                ).select_related('assessment_paper')
+
+                if not results.exists():
+                    continue
+
+                # Calculate average score for this subject (if multiple papers)
+                scores = []
+                grades = []
+                for result in results:
+                    if result.score:
+                        scores.append(float(result.score))
+                    if result.grade and result.grade != '-':
+                        grades.append(result.grade)
+
+                if not scores:
+                    continue
+
+                avg_score = sum(scores) / len(scores)
+                student_grade = grades[0] if grades else '-'
+
+                rankings.append({
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'classroom_name': enrollment.classroom.curriculum_level.abbreviation + ' ' + enrollment.classroom.name if enrollment.classroom else '',
+                    'score': round(avg_score, 0),
+                    'grade': student_grade
+                })
+
+            # Sort by score descending and assign ranks
+            rankings = sorted(rankings, key=lambda x: x['score'], reverse=True)
+            for idx, student in enumerate(rankings):
+                student['rank'] = idx + 1
+
+            return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                },
+                'subject': {
+                    'id': subject.id,
+                    'name': subject.name,
+                    'abbreviation': subject.abbreviation
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                } if classroom else None,
+                'view_type': view_type,
+                'rankings': rankings,
+                'total_students': len(rankings)
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching subject ranking: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch subject ranking'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

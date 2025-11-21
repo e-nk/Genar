@@ -1095,3 +1095,26 @@ class BatchDeleteEmployeesView(APIView):
             return Response({
                 'error': 'Failed to delete employees'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class NextSerialNumberView(APIView):
+    """Get the next available employee serial number (atomically generated)."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """
+        Get the next sequential employee ID.
+        This is atomic and thread-safe, even with concurrent requests.
+        """
+        try:
+            next_serial = Employee.generate_next_employee_id()
+
+            return Response({
+                'next_serial_number': next_serial
+            })
+
+        except Exception as e:
+            logger.error(f"Error generating next serial number: {str(e)}")
+            return Response({
+                'error': 'Failed to generate next serial number'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

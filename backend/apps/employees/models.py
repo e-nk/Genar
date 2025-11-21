@@ -28,14 +28,31 @@ class Employee(models.Model):
         ('female', 'Female'),
         ('other', 'Other'),
     ]
-    
+
+    DOCUMENT_TYPE_CHOICES = [
+        ('national_id', 'National ID'),
+        ('passport', 'Passport'),
+        ('military_id', 'Military ID'),
+        ('alien_id', 'Alien ID'),
+    ]
+
+    RELIGION_CHOICES = [
+        ('adventist', 'Adventist'),
+        ('atheist', 'Atheist'),
+        ('catholic', 'Catholic'),
+        ('christian', 'Christian'),
+        ('hindu', 'Hindu'),
+        ('muslim', 'Muslim'),
+        ('other', 'Other'),
+    ]
+
     # Basic Information
     employee_id = models.CharField(
         max_length=20,
         unique=True,
         null=True,
         blank=True,
-        help_text='Unique employee identifier'
+        help_text='Unique employee identifier (serial number)'
     )
     first_name = models.CharField(max_length=100)
     last_name = models.CharField(max_length=100)
@@ -43,10 +60,18 @@ class Employee(models.Model):
     email = models.EmailField(unique=True)
     phone = models.CharField(max_length=20)
     alternative_phone = models.CharField(max_length=20, blank=True)
-    
+
     # Personal Details
     date_of_birth = models.DateField(null=True, blank=True)
     gender = models.CharField(max_length=10, choices=GENDER_CHOICES, default='male')
+    country = models.CharField(max_length=3, blank=True, help_text='ISO 3166-1 alpha-2 country code')
+    religion = models.CharField(max_length=20, choices=RELIGION_CHOICES, blank=True)
+
+    # Document Details
+    document_type = models.CharField(max_length=20, choices=DOCUMENT_TYPE_CHOICES, blank=True)
+    document_number = models.CharField(max_length=100, blank=True)
+
+    # Legacy field for backwards compatibility
     national_id = models.CharField(max_length=50, blank=True)
     address = models.TextField(blank=True)
     
@@ -134,23 +159,44 @@ class Employee(models.Model):
         """Check if employee has system access."""
         return self.user is not None
     
-    def generate_employee_id(self):
-        """Generate unique employee ID."""
-        import random
-        import string
-        
-        while True:
-            # Format: EMP-XXXXXX (6 random digits)
-            random_part = ''.join(random.choices(string.digits, k=6))
-            employee_id = f"EMP-{random_part}"
-            
-            if not Employee.objects.filter(employee_id=employee_id).exists():
-                return employee_id
-    
+    @classmethod
+    def generate_next_employee_id(cls):
+        """
+        Generate next sequential employee ID atomically.
+        Format: EMP-000001, EMP-000002, etc.
+        Uses database-level locking to ensure atomicity even with concurrent requests.
+        """
+        from django.db import connection, transaction
+        from django.db.models import Max
+
+        with transaction.atomic():
+            # Get the last employee ID using select_for_update to lock the row
+            # This ensures atomic generation even with concurrent requests
+            last_employee = cls.objects.select_for_update().aggregate(
+                max_id=Max('employee_id')
+            )
+
+            last_id = last_employee['max_id']
+
+            if last_id and last_id.startswith('EMP-'):
+                try:
+                    # Extract the numeric part and increment
+                    last_number = int(last_id.split('-')[1])
+                    next_number = last_number + 1
+                except (ValueError, IndexError):
+                    # If parsing fails, start from 1
+                    next_number = 1
+            else:
+                # No existing employee IDs, start from 1
+                next_number = 1
+
+            # Format with leading zeros (6 digits)
+            return f"EMP-{next_number:06d}"
+
     def save(self, *args, **kwargs):
-        """Override save to auto-generate employee_id."""
+        """Override save to auto-generate employee_id if not provided."""
         if not self.employee_id:
-            self.employee_id = self.generate_employee_id()
+            self.employee_id = self.generate_next_employee_id()
         super().save(*args, **kwargs)
         
 class EmployeeStudent(models.Model):

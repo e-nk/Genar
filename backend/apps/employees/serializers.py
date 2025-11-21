@@ -11,24 +11,36 @@ class EmployeeListSerializer(serializers.ModelSerializer):
     """Serializer for employee list view."""
     branch_name = serializers.CharField(source='branch.name', read_only=True)
     has_user_account = serializers.SerializerMethodField()
+    has_system_access = serializers.SerializerMethodField()
     classroom_count = serializers.SerializerMethodField()
-    
+    roles = serializers.SerializerMethodField()
+
     class Meta:
         model = Employee
         fields = [
             'id', 'employee_id', 'first_name', 'middle_name', 'last_name',
-            'full_name',
+            'full_name', 'gender',
             'email', 'phone', 'job_title', 'department', 'branch', 'branch_name',
             'employment_type', 'employment_status', 'date_of_joining',
-            'is_active', 'has_user_account', 'classroom_count', 'photo'
+            'is_active', 'has_user_account', 'has_system_access', 'classroom_count', 'photo', 'roles'
         ]
-    
+
     def get_has_user_account(self, obj):
         return obj.user is not None
-    
+
+    def get_has_system_access(self, obj):
+        return obj.user is not None
+
     def get_classroom_count(self, obj):
         """Count classrooms assigned to this teacher."""
         return obj.classes_taught.filter(is_active=True).count()
+
+    def get_roles(self, obj):
+        """Get assigned roles."""
+        if obj.user:
+            staff_roles = StaffRole.objects.filter(user=obj.user).select_related('role')
+            return [{'id': sr.role.id, 'name': sr.role.name} for sr in staff_roles]
+        return []
 
 
 class EmployeeDetailSerializer(serializers.ModelSerializer):
@@ -42,7 +54,8 @@ class EmployeeDetailSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'employee_id', 'first_name', 'last_name', 'middle_name',
             'full_name', 'email', 'phone', 'alternative_phone',
-            'date_of_birth', 'gender', 'national_id', 'address',
+            'date_of_birth', 'gender', 'national_id', 'country', 'religion',
+            'document_type', 'document_number', 'address',
             'branch', 'branch_name', 'employment_type', 'employment_status',
             'date_of_joining', 'date_of_leaving', 'job_title', 'department',
             'photo', 'emergency_contact_name', 'emergency_contact_phone',
@@ -101,6 +114,7 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
         fields = [
             'first_name', 'last_name', 'middle_name', 'email', 'phone',
             'alternative_phone', 'date_of_birth', 'gender', 'national_id',
+            'country', 'religion', 'document_type', 'document_number',
             'address', 'branch', 'employment_type', 'employment_status',
             'date_of_joining', 'job_title', 'department', 'photo',
             'emergency_contact_name', 'emergency_contact_phone',
@@ -199,6 +213,7 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
         fields = [
             'first_name', 'last_name', 'middle_name', 'phone',
             'alternative_phone', 'date_of_birth', 'gender', 'national_id',
+            'country', 'religion', 'document_type', 'document_number',
             'address', 'branch', 'employment_type', 'employment_status',
             'date_of_joining', 'date_of_leaving', 'job_title', 'department',
             'photo', 'emergency_contact_name', 'emergency_contact_phone',

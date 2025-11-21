@@ -40,4 +40,7 @@ urlpatterns = [
     path('send-login-mail/', views.SendLoginMailView.as_view(), name='send-login-mail'),
     path('cross-branch-assign/', views.CrossBranchAssignView.as_view(), name='cross-branch-assign'),
     path('batch-delete/', views.BatchDeleteEmployeesView.as_view(), name='batch-delete'),
+
+    # Serial Number
+    path('next-serial-number/', views.NextSerialNumberView.as_view(), name='next-serial-number'),
 ]

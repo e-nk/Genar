@@ -60,7 +60,7 @@ class PermissionListView(APIView):
 class RoleListView(APIView):
     """List all roles."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request):
         """Get all roles."""
         # Check permission
@@ -68,10 +68,14 @@ class RoleListView(APIView):
             return Response({
                 'error': 'Permission denied'
             }, status=status.HTTP_403_FORBIDDEN)
-        
-        roles = Role.objects.all().prefetch_related('permissions')
+
+        from django.db.models import Count
+
+        roles = Role.objects.all().prefetch_related('permissions').annotate(
+            permission_count=Count('permissions')
+        )
         serializer = RoleSerializer(roles, many=True)
-        
+
         return Response({
             'roles': serializer.data,
             'count': roles.count()

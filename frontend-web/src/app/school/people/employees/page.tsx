@@ -6,6 +6,7 @@ import { Users, Plus, UserCheck, UserX, Eye, Zap, ChevronDown, Mail, GitBranch, 
 import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
+import AddStaffModal from '@/components/school/AddStaffModal';
 
 interface Employee {
   id: number;
@@ -50,6 +51,7 @@ export default function EmployeesPage() {
   const [selectAll, setSelectAll] = useState(false);
 
   // Modals
+  const [showAddStaffModal, setShowAddStaffModal] = useState(false);
   const [showBatchMenu, setShowBatchMenu] = useState(false);
   const [showCrossBranchModal, setShowCrossBranchModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -90,6 +92,12 @@ export default function EmployeesPage() {
     } catch (error) {
       console.error('Failed to load branches');
     }
+  };
+
+  const handleEmployeeAdded = (employeeId: number) => {
+    setShowAddStaffModal(false);
+    // Redirect to employee profile
+    router.push(`/school/people/employees/${employeeId}`);
   };
 
   const toggleSelectAll = () => {
@@ -186,17 +194,9 @@ export default function EmployeesPage() {
       case 'active': return 'bg-green-100 text-green-700';
       case 'on_leave': return 'bg-yellow-100 text-yellow-700';
       case 'suspended': return 'bg-red-100 text-red-700';
+      case 'blocked': return 'bg-red-100 text-red-700';
+      case 'inactive': return 'bg-gray-100 text-gray-700';
       case 'terminated': return 'bg-gray-100 text-gray-700';
-      default: return 'bg-gray-100 text-gray-700';
-    }
-  };
-
-  const getEmploymentTypeColor = (type: string) => {
-    switch (type) {
-      case 'full_time': return 'bg-blue-100 text-blue-700';
-      case 'part_time': return 'bg-purple-100 text-purple-700';
-      case 'contract': return 'bg-orange-100 text-orange-700';
-      case 'intern': return 'bg-pink-100 text-pink-700';
       default: return 'bg-gray-100 text-gray-700';
     }
   };
@@ -216,425 +216,417 @@ export default function EmployeesPage() {
 
   return (
     <A4Container>
-      <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Employees</h1>
-          <p className="text-gray-600">Manage staff and employee information</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {/* Batch Actions - show when employees are selected */}
-          {selectedEmployees.length > 0 && (
-            <div className="relative">
-              <button
-                onClick={() => setShowBatchMenu(!showBatchMenu)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm"
-              >
-                <Zap className="w-4 h-4" />
-                Batch Action ({selectedEmployees.length})
-                <ChevronDown className="w-4 h-4" />
-              </button>
-
-              {/* Dropdown Menu */}
-              {showBatchMenu && (
-                <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
-                  <div className="p-2">
-                    <button
-                      onClick={() => {
-                        handleSendLoginMail();
-                        setShowBatchMenu(false);
-                      }}
-                      disabled={submitting}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
-                    >
-                      <Mail className="w-4 h-4" />
-                      <span>Send Login Mail</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        setShowCrossBranchModal(true);
-                        setShowBatchMenu(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left"
-                    >
-                      <GitBranch className="w-4 h-4" />
-                      <span>Assign Across Branch</span>
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleDeleteSelected();
-                        setShowBatchMenu(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-red-600"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      <span>Delete Selected</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
-
-          <button
-            onClick={() => router.push('/school/people/employees/create')}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity bg-school-primary-blue"
-          >
-            <Plus className="w-5 h-5" />
-            Add Employee
-          </button>
-        </div>
-      </div>
-
-      {/* Statistics Cards - Compact */}
-      {stats && (
-        <div className="grid grid-cols-4 gap-3">
-          <div className="bg-white rounded-lg p-3 border border-gray-200">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-blue-100 rounded">
-                <Users className="w-4 h-4 text-blue-600" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-600">Total</p>
-                <p className="text-lg font-bold text-gray-900">{stats.total}</p>
-              </div>
-            </div>
+      <div className="space-y-4">
+        {/* Header - Compact */}
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Staff</h1>
+            <p className="text-sm text-gray-600">Manage staff and employee information</p>
           </div>
+          <div className="flex items-center gap-2">
+            {/* Batch Actions */}
+            {selectedEmployees.length > 0 && (
+              <div className="relative">
+                <button
+                  onClick={() => setShowBatchMenu(!showBatchMenu)}
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm"
+                >
+                  <Zap className="w-4 h-4" />
+                  Batch ({selectedEmployees.length})
+                  <ChevronDown className="w-4 h-4" />
+                </button>
 
-          <div className="bg-white rounded-lg p-3 border border-gray-200">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-green-100 rounded">
-                <UserCheck className="w-4 h-4 text-green-600" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-600">Active</p>
-                <p className="text-lg font-bold text-green-600">{stats.active}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-3 border border-gray-200">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-yellow-100 rounded">
-                <UserX className="w-4 h-4 text-yellow-600" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-600">On Leave</p>
-                <p className="text-lg font-bold text-yellow-600">{stats.on_leave}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-3 border border-gray-200">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-purple-100 rounded">
-                <UserCheck className="w-4 h-4 text-purple-600" />
-              </div>
-              <div>
-                <p className="text-xs text-gray-600">System Access</p>
-                <p className="text-lg font-bold text-purple-600">{stats.with_system_access}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Employees Table */}
-      <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead style={{ backgroundColor: '#D0E76A' }}>
-              <tr>
-                <th className="px-4 py-3 text-left">
-                  <input
-                    type="checkbox"
-                    checked={selectAll}
-                    onChange={toggleSelectAll}
-                    className="w-4 h-4 rounded border-gray-300 cursor-pointer"
-                  />
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Employee
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Role
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Gender
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Phone
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Email
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Status
-                </th>
-                <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">
-                  Action
-                </th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-gray-100">
-              {employees.map((employee) => (
-                <tr key={employee.id} className={`hover:bg-gray-50 transition-colors ${
-                  selectedEmployees.includes(employee.id) ? 'bg-blue-50' : ''
-                }`}>
-                  <td className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={selectedEmployees.includes(employee.id)}
-                      onChange={() => toggleEmployeeSelection(employee.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      className="w-4 h-4 rounded border-gray-300 cursor-pointer"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-3">
-                      {employee.photo ? (
-                        <img
-                          src={employee.photo}
-                          alt={employee.full_name}
-                          className="w-9 h-9 rounded-full object-cover flex-shrink-0"
-                        />
-                      ) : (
-                        <div className="w-9 h-9 rounded-full flex items-center justify-center text-white font-semibold text-sm flex-shrink-0" style={{ backgroundColor: '#1E293B' }}>
-                          <span>
-                            {employee.first_name[0]}{employee.last_name[0]}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-sm font-medium text-gray-900">{employee.full_name}</p>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3">
-										{employee.has_system_access && employee.roles && employee.roles.length > 0 ? (
-											<div className="flex flex-wrap gap-1">
-												{employee.roles.slice(0, 2).map(role => (
-													<span key={role.id} className="px-2 py-1 bg-blue-100 text-blue-700 text-xs rounded">
-														{role.name}
-													</span>
-												))}
-												{employee.roles.length > 2 && (
-													<span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs rounded">
-														+{employee.roles.length - 2}
-													</span>
-												)}
-											</div>
-										) : (
-											<span className="text-xs text-gray-500">No access</span>
-										)}
-									</td>
-                  <td className="px-4 py-3">
-                    <span className="text-sm text-gray-900 capitalize">{employee.gender || '-'}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-sm text-gray-900">{employee.phone || '-'}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className="text-sm text-gray-600">{employee.email || '-'}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={`px-2 py-1 text-xs font-medium rounded-full ${getStatusColor(employee.employment_status)}`}>
-                      {employee.employment_status.replace('_', ' ')}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end">
+                {showBatchMenu && (
+                  <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                    <div className="p-2">
                       <button
-                        onClick={() => router.push(`/school/people/employees/${employee.id}`)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-sm font-medium rounded-lg hover:bg-gray-100 transition-colors"
-                        style={{ color: '#1E293B' }}
+                        onClick={() => {
+                          handleSendLoginMail();
+                          setShowBatchMenu(false);
+                        }}
+                        disabled={submitting}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm disabled:opacity-50"
                       >
-                        <Eye className="w-4 h-4" />
-                        View
+                        <Mail className="w-4 h-4" />
+                        Send Login Mail
+                      </button>
+                      <button
+                        onClick={() => {
+                          setShowCrossBranchModal(true);
+                          setShowBatchMenu(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm"
+                      >
+                        <GitBranch className="w-4 h-4" />
+                        Assign Across Branch
+                      </button>
+                      <button
+                        onClick={() => {
+                          handleDeleteSelected();
+                          setShowBatchMenu(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete Selected
                       </button>
                     </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                  </div>
+                )}
+              </div>
+            )}
 
-        {employees.length === 0 && (
-          <div className="text-center py-12">
-            <div
-              className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
-              <Users className="w-8 h-8 text-gray-800" />
-            </div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">No Employees Found</h3>
-            <p className="text-gray-600 mb-6 max-w-md mx-auto">
-              Get started by adding your first employee
-            </p>
             <button
-              onClick={() => router.push('/school/people/employees/create')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
-              style={{ backgroundColor: '#1E293B' }}
+              onClick={() => setShowAddStaffModal(true)}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity bg-school-primary-blue text-sm"
             >
               <Plus className="w-4 h-4" />
-              Add Your First Employee
+              Add Staff
             </button>
           </div>
-        )}
-      </div>
+        </div>
 
-      {/* Cross-Branch Assign Modal */}
-      {showCrossBranchModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => !submitting && setShowCrossBranchModal(false)}
-          ></div>
-
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col">
-            {/* Header */}
-            <div
-              className="px-4 py-3 flex items-center justify-between"
-              style={{ backgroundColor: '#D0E76A' }}
-            >
-              <h2 className="text-base font-semibold text-gray-900">Cross-Branch Assign</h2>
-              <button
-                type="button"
-                onClick={() => !submitting && setShowCrossBranchModal(false)}
-                disabled={submitting}
-                className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
-              >
-                <X className="w-4 h-4 text-gray-800" />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-6">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Target Branch <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={targetBranch?.toString() || ''}
-                  onChange={(e) => setTargetBranch(e.target.value ? parseInt(e.target.value) : null)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
-                >
-                  <option value="">Select target branch...</option>
-                  {branches.map((branch) => (
-                    <option key={branch.id} value={branch.id}>
-                      {branch.name}
-                    </option>
-                  ))}
-                </select>
+        {/* Statistics Cards - Compact */}
+        {stats && (
+          <div className="grid grid-cols-4 gap-3">
+            <div className="bg-white rounded-lg p-3 border border-gray-200">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-blue-100 rounded">
+                  <Users className="w-4 h-4 text-blue-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-600">Total</p>
+                  <p className="text-lg font-bold text-gray-900">{stats.total}</p>
+                </div>
               </div>
             </div>
 
-            {/* Footer */}
-            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowCrossBranchModal(false)}
-                disabled={submitting}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+            <div className="bg-white rounded-lg p-3 border border-gray-200">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-green-100 rounded">
+                  <UserCheck className="w-4 h-4 text-green-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-600">Active</p>
+                  <p className="text-lg font-bold text-green-600">{stats.active}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg p-3 border border-gray-200">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-yellow-100 rounded">
+                  <UserX className="w-4 h-4 text-yellow-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-600">On Leave</p>
+                  <p className="text-lg font-bold text-yellow-600">{stats.on_leave}</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-lg p-3 border border-gray-200">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 bg-purple-100 rounded">
+                  <UserCheck className="w-4 h-4 text-purple-600" />
+                </div>
+                <div>
+                  <p className="text-xs text-gray-600">System Access</p>
+                  <p className="text-lg font-bold text-purple-600">{stats.with_system_access}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Employees Table - Compact */}
+        <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead style={{ backgroundColor: '#D0E76A' }}>
+                <tr>
+                  <th className="px-3 py-2 text-left">
+                    <input
+                      type="checkbox"
+                      checked={selectAll}
+                      onChange={toggleSelectAll}
+                      className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                    />
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Name
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Serial #
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Role
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Gender
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Phone
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Email
+                  </th>
+                  <th className="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Status
+                  </th>
+                  <th className="px-3 py-2 text-right text-xs font-medium text-gray-700 uppercase tracking-wider">
+                    Action
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-100">
+                {employees.map((employee) => (
+                  <tr key={employee.id} className={`hover:bg-gray-50 transition-colors ${
+                    selectedEmployees.includes(employee.id) ? 'bg-blue-50' : ''
+                  }`}>
+                    <td className="px-3 py-2">
+                      <input
+                        type="checkbox"
+                        checked={selectedEmployees.includes(employee.id)}
+                        onChange={() => toggleEmployeeSelection(employee.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-4 h-4 rounded border-gray-300 cursor-pointer"
+                      />
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="text-sm font-medium text-gray-900">{employee.full_name}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="text-sm text-gray-700">{employee.employee_id}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      {employee.has_system_access && employee.roles && employee.roles.length > 0 ? (
+                        <div className="flex flex-wrap gap-1">
+                          {employee.roles.slice(0, 2).map(role => (
+                            <span key={role.id} className="px-2 py-0.5 bg-blue-100 text-blue-700 text-xs rounded">
+                              {role.name}
+                            </span>
+                          ))}
+                          {employee.roles.length > 2 && (
+                            <span className="px-2 py-0.5 bg-gray-100 text-gray-700 text-xs rounded">
+                              +{employee.roles.length - 2}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-gray-500">No access</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="text-sm text-gray-900 capitalize">{employee.gender || '-'}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="text-sm text-gray-900">{employee.phone || '-'}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className="text-sm text-gray-600">{employee.email || '-'}</span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${getStatusColor(employee.employment_status)}`}>
+                        {employee.employment_status.replace('_', ' ')}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center justify-end">
+                        <button
+                          onClick={() => router.push(`/school/people/employees/${employee.id}`)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-lg hover:bg-gray-100 transition-colors"
+                          style={{ color: '#1E293B' }}
+                        >
+                          <Eye className="w-3 h-3" />
+                          View
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {employees.length === 0 && (
+            <div className="text-center py-12">
+              <div
+                className="w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4"
+                style={{ backgroundColor: '#D0E76A' }}
               >
-                Cancel
-              </button>
+                <Users className="w-8 h-8 text-gray-800" />
+              </div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No Employees Found</h3>
+              <p className="text-gray-600 mb-6 max-w-md mx-auto">
+                Get started by adding your first employee
+              </p>
               <button
-                type="button"
-                onClick={handleCrossBranchAssign}
-                disabled={submitting}
-                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                onClick={() => setShowAddStaffModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: '#1E293B' }}
               >
-                {submitting ? (
-                  <>
-                    <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
-                    Processing...
-                  </>
-                ) : (
-                  'Submit'
-                )}
+                <Plus className="w-4 h-4" />
+                Add Your First Employee
               </button>
             </div>
-          </div>
+          )}
         </div>
-      )}
 
-      {/* Delete Confirmation Modal */}
-      {showDeleteModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => !deleting && setShowDeleteModal(false)}
-          ></div>
+        {/* Add Staff Modal */}
+        {showAddStaffModal && (
+          <AddStaffModal
+            onClose={() => setShowAddStaffModal(false)}
+            onSuccess={handleEmployeeAdded}
+          />
+        )}
 
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden flex flex-col">
-            {/* Header */}
-            <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-red-100 rounded-lg">
-                  <AlertTriangle className="w-4 h-4 text-red-600" />
+        {/* Cross-Branch Assign Modal */}
+        {showCrossBranchModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              onClick={() => !submitting && setShowCrossBranchModal(false)}
+            ></div>
+
+            <div className="relative bg-white rounded-lg shadow-xl w-full max-w-xl overflow-hidden flex flex-col">
+              <div
+                className="px-4 py-3 flex items-center justify-between"
+                style={{ backgroundColor: '#D0E76A' }}
+              >
+                <h2 className="text-base font-semibold text-gray-900">Cross-Branch Assign</h2>
+                <button
+                  type="button"
+                  onClick={() => !submitting && setShowCrossBranchModal(false)}
+                  disabled={submitting}
+                  className="p-1 hover:bg-lime-200 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  <X className="w-4 h-4 text-gray-800" />
+                </button>
+              </div>
+
+              <div className="p-6">
+                <div>
+                  <label className="block text-xs font-medium text-gray-700 mb-1">
+                    Target Branch <span className="text-red-500">*</span>
+                  </label>
+                  <select
+                    value={targetBranch?.toString() || ''}
+                    onChange={(e) => setTargetBranch(e.target.value ? parseInt(e.target.value) : null)}
+                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
+                  >
+                    <option value="">Select target branch...</option>
+                    {branches.map((branch) => (
+                      <option key={branch.id} value={branch.id}>
+                        {branch.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <h2 className="text-base font-semibold text-gray-900">Delete Employees?</h2>
               </div>
-              <button
-                type="button"
-                onClick={() => !deleting && setShowDeleteModal(false)}
-                disabled={deleting}
-                className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
-              >
-                <X className="w-4 h-4 text-gray-800" />
-              </button>
-            </div>
 
-            {/* Content */}
-            <div className="p-4 space-y-3">
-              <p className="text-sm text-gray-700">
-                You are about to delete <strong>{selectedEmployees.length}</strong> employee{selectedEmployees.length !== 1 ? 's' : ''}. This action will:
-              </p>
-              <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
-                <li>Remove selected employees from the system</li>
-                <li>Affect all data associated with these employees</li>
-              </ul>
-              <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-                <p className="text-sm font-semibold text-red-900">
-                  This action cannot be undone. Are you sure you want to proceed?
-                </p>
+              <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCrossBranchModal(false)}
+                  disabled={submitting}
+                  className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCrossBranchAssign}
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+                  style={{ backgroundColor: '#1E293B' }}
+                >
+                  {submitting ? (
+                    <>
+                      <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
+                      Processing...
+                    </>
+                  ) : (
+                    'Submit'
+                  )}
+                </button>
               </div>
-            </div>
-
-            {/* Footer */}
-            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowDeleteModal(false)}
-                disabled={deleting}
-                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteConfirm}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
-              >
-                {deleting ? (
-                  <>
-                    <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
-                    Deleting...
-                  </>
-                ) : (
-                  <>
-                    <Trash2 className="inline-block w-4 h-4 mr-2" />
-                    Yes, Delete
-                  </>
-                )}
-              </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        {/* Delete Confirmation Modal */}
+        {showDeleteModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div
+              className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+              onClick={() => !deleting && setShowDeleteModal(false)}
+            ></div>
+
+            <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden flex flex-col">
+              <div className="px-4 py-3 flex items-center justify-between bg-red-50 border-b border-red-100">
+                <div className="flex items-center gap-2">
+                  <div className="p-1.5 bg-red-100 rounded-lg">
+                    <AlertTriangle className="w-4 h-4 text-red-600" />
+                  </div>
+                  <h2 className="text-base font-semibold text-gray-900">Delete Employees?</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !deleting && setShowDeleteModal(false)}
+                  disabled={deleting}
+                  className="p-1 hover:bg-red-100 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  <X className="w-4 h-4 text-gray-800" />
+                </button>
+              </div>
+
+              <div className="p-4 space-y-3">
+                <p className="text-sm text-gray-700">
+                  You are about to delete <strong>{selectedEmployees.length}</strong> employee{selectedEmployees.length !== 1 ? 's' : ''}. This action will:
+                </p>
+                <ul className="list-disc list-inside space-y-1 text-sm text-gray-600 pl-2">
+                  <li>Remove selected employees from the system</li>
+                  <li>Affect all data associated with these employees</li>
+                </ul>
+                <div className="bg-red-50 border border-red-200 rounded-lg p-3">
+                  <p className="text-sm font-semibold text-red-900">
+                    This action cannot be undone. Are you sure you want to proceed?
+                  </p>
+                </div>
+              </div>
+
+              <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteModal(false)}
+                  disabled={deleting}
+                  className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteConfirm}
+                  disabled={deleting}
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity disabled:opacity-50 bg-red-600"
+                >
+                  {deleting ? (
+                    <>
+                      <Loader2 className="inline-block w-4 h-4 mr-2 animate-spin" />
+                      Deleting...
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="inline-block w-4 h-4 mr-2" />
+                      Yes, Delete
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </A4Container>
   );

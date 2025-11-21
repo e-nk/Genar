@@ -167,10 +167,20 @@ export default function EmployeeDetailPage() {
     setUploadingPhoto(true);
 
     try {
+      // Upload photo to R2
       const formData = new FormData();
       formData.append('photo', selectedPhoto);
+      formData.append('entity_type', 'employees');
 
-      await api.patch(`/api/school/employees/${employeeId}`, formData);
+      const photoResponse = await api.upload<{ photo_url: string }>(
+        '/api/school/students/upload-photo',
+        formData
+      );
+
+      // Update employee with new photo URL
+      await api.patch(`/api/school/employees/${employeeId}`, {
+        photo: photoResponse.photo_url
+      });
 
       toast.success('Photo uploaded successfully');
       setShowPhotoModal(false);

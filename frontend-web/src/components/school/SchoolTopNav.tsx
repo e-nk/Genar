@@ -63,8 +63,8 @@ const sidebarMenus: Record<string, MenuSection> = {
   dashboard: {
     label: 'Dashboard',
     icon: LayoutDashboard,
-    permissions: [],
-    items: [{ label: 'Home', href: '/school/home', permissions: [] }],
+    permissions: ['view_dashboard'],
+    items: [{ label: 'Home', href: '/school/home', permissions: ['view_dashboard'] }],
   },
   academics: {
     label: 'Academics',
@@ -103,9 +103,9 @@ const sidebarMenus: Record<string, MenuSection> = {
   settings: {
     label: 'Settings',
     icon: Settings,
-    permissions: [],
+    permissions: ['view_settings', 'view_branch', 'view_role'],
     items: [
-      { label: 'School Settings', href: '/school/settings', permissions: [] },
+      { label: 'School Settings', href: '/school/settings', permissions: ['view_settings'] },
       { label: 'Branches', href: '/school/branches', permissions: ['view_branch', 'create_branch'] },
       { label: 'Roles & Permissions', href: '/school/settings/roles', permissions: ['view_role', 'manage_role'] },
     ],
@@ -437,8 +437,8 @@ export default function SchoolTopNav() {
 
           {/* Right Side Actions */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Branch Selector - Hidden on mobile */}
-            {isMultiBranch && activeBranch && (
+            {/* Branch Selector - Hidden on mobile, only visible to admins */}
+            {isSuperAdmin && isMultiBranch && activeBranch && (
               <div className="relative hidden md:block">
                 <button
                   onClick={() => setShowBranchMenu(!showBranchMenu)}

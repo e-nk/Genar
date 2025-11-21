@@ -95,11 +95,6 @@ class Role(models.Model):
     
     def __str__(self):
         return self.name
-    
-    @property
-    def permission_count(self):
-        """Get count of permissions."""
-        return self.permissions.count()
 
 
 class BranchRoleOverride(models.Model):

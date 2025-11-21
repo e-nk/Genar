@@ -38,17 +38,25 @@ class EmployeeListView(APIView):
 
         branch = getattr(request, 'active_branch', None)
 
-        if not branch:
-            return Response({
-                'error': 'No active branch found'
-            }, status=status.HTTP_400_BAD_REQUEST)
-
         # Get query parameters
         employment_status = request.query_params.get('status')
         search = request.query_params.get('search')
 
-        # Base queryset filtered by active branch
-        queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
+        # Super admins see all employees across all branches if no branch is set
+        # Regular users must have an active branch
+        if request.user.is_staff:
+            # Super admin - can see all employees or filter by branch
+            if branch:
+                queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
+            else:
+                queryset = Employee.objects.all().select_related('branch', 'user')
+        else:
+            # Regular staff - must have active branch
+            if not branch:
+                return Response({
+                    'error': 'No active branch found'
+                }, status=status.HTTP_400_BAD_REQUEST)
+            queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
 
         # Apply additional filters
         if employment_status:
@@ -66,13 +74,23 @@ class EmployeeListView(APIView):
 
         serializer = EmployeeListSerializer(queryset, many=True)
 
-        # Get statistics for active branch only
-        stats = {
-            'total': Employee.objects.filter(branch=branch).count(),
-            'active': Employee.objects.filter(branch=branch, employment_status='active').count(),
-            'on_leave': Employee.objects.filter(branch=branch, employment_status='on_leave').count(),
-            'with_system_access': Employee.objects.filter(branch=branch, user__isnull=False).count(),
-        }
+        # Get statistics based on user type
+        if request.user.is_staff and not branch:
+            # Super admin with no branch - stats for all employees
+            stats = {
+                'total': Employee.objects.all().count(),
+                'active': Employee.objects.filter(employment_status='active').count(),
+                'on_leave': Employee.objects.filter(employment_status='on_leave').count(),
+                'with_system_access': Employee.objects.filter(user__isnull=False).count(),
+            }
+        else:
+            # Stats for active branch
+            stats = {
+                'total': Employee.objects.filter(branch=branch).count(),
+                'active': Employee.objects.filter(branch=branch, employment_status='active').count(),
+                'on_leave': Employee.objects.filter(branch=branch, employment_status='on_leave').count(),
+                'with_system_access': Employee.objects.filter(branch=branch, user__isnull=False).count(),
+            }
 
         return Response({
             'employees': serializer.data,

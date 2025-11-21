@@ -4740,7 +4740,11 @@ class SubjectAnalysisView(APIView):
             # Get classroom if specified
             classroom = None
             if classroom_id:
-                classroom = Class.objects.get(id=classroom_id, branch=branch)
+                classroom = Class.objects.select_related(
+                    'academic_year',
+                    'curriculum_level',
+                    'stream'
+                ).get(id=classroom_id, branch=branch)
 
             # Get comparison assessment if specified
             compare_with = None
@@ -4946,7 +4950,7 @@ class SubjectAnalysisView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': classroom.full_name
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
                 } if classroom else None,
                 'compare_with': {
                     'id': compare_with.id,
@@ -5007,7 +5011,11 @@ class MarkSheetsView(APIView):
                     'error': 'classroom_id is required'
                 }, status=status.HTTP_400_BAD_REQUEST)
 
-            classroom = Class.objects.get(id=classroom_id, branch=branch)
+            classroom = Class.objects.select_related(
+                'academic_year',
+                'curriculum_level',
+                'stream'
+            ).get(id=classroom_id, branch=branch)
 
             # Get all students enrolled in this assessment for this classroom
             enrolled_students = AssessmentStudent.objects.filter(
@@ -5082,7 +5090,7 @@ class MarkSheetsView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': classroom.full_name
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
                 },
                 'students': students_data
             }

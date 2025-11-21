@@ -5114,6 +5114,161 @@ class MarkSheetsView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class TopBottomPerformersView(APIView):
+    """Get top and bottom 5 performers for an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get top and bottom performers data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classroom filter (optional)
+            classroom_id = request.query_params.get('classroom_id')
+            classroom = None
+            view_type = 'overall'
+
+            if classroom_id:
+                classroom = Class.objects.select_related(
+                    'academic_year',
+                    'curriculum_level',
+                    'stream'
+                ).get(id=classroom_id, branch=branch)
+                view_type = 'classroom'
+
+            # Get enrolled students
+            enrolled_query = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom')
+
+            if classroom:
+                enrolled_query = enrolled_query.filter(classroom=classroom)
+
+            enrolled_students = enrolled_query.all()
+
+            # Get all papers
+            assessment_papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject').order_by('subject__name')
+
+            # Build student data with scores
+            students_data = []
+
+            for enrollment in enrolled_students:
+                subjects_list = []
+                total_score = 0
+                subject_count = 0
+
+                for paper in assessment_papers:
+                    try:
+                        result = AssessmentResult.objects.get(
+                            assessment_student=enrollment,
+                            assessment_paper=paper
+                        )
+                        score = float(result.score) if result.score and result.status == 'present' else 0
+                        if result.status == 'present' and result.score:
+                            total_score += score
+                            subject_count += 1
+                    except AssessmentResult.DoesNotExist:
+                        score = '-'
+
+                    subjects_list.append({
+                        'subject_abbreviation': paper.subject.abbreviation,
+                        'score': score
+                    })
+
+                # Calculate mean
+                mean_score = total_score / subject_count if subject_count > 0 else 0
+
+                # Get mean grade using subject grading
+                mean_grade = '-'
+                if mean_score > 0 and assessment_papers.exists():
+                    first_paper = assessment_papers.first()
+                    subject_gradings = SubjectGrading.objects.filter(
+                        grading_preset=assessment.grading_preset,
+                        subject=first_paper.subject
+                    ).order_by('-min_score')
+
+                    for grading in subject_gradings:
+                        min_val = float(grading.min_score)
+                        max_val = float(grading.max_score)
+                        if min_val <= mean_score <= max_val:
+                            mean_grade = grading.grade
+                            break
+
+                students_data.append({
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'subjects': subjects_list,
+                    'total': round(total_score, 1),
+                    'mean': mean_score,
+                    'grade': mean_grade
+                })
+
+            # Sort by mean score descending
+            students_data_sorted = sorted(students_data, key=lambda x: x['mean'], reverse=True)
+
+            # Get top 5 and bottom 5
+            top_5 = students_data_sorted[:5]
+            bottom_5 = students_data_sorted[-5:][::-1]  # Reverse to show lowest first
+
+            # Build response
+            response_data = {
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name,
+                    'is_combined': assessment.is_combined
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                } if classroom else None,
+                'view_type': view_type,
+                'top_performers': top_5,
+                'bottom_performers': bottom_5
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching top/bottom performers: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch performers'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

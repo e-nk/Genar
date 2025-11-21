@@ -47,16 +47,16 @@ class EmployeeListView(APIView):
         if request.user.is_staff:
             # Super admin - can see all employees or filter by branch
             if branch:
-                queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
+                queryset = Employee.objects.filter(branch=branch, is_active=True).select_related('branch', 'user')
             else:
-                queryset = Employee.objects.all().select_related('branch', 'user')
+                queryset = Employee.objects.filter(is_active=True).select_related('branch', 'user')
         else:
             # Regular staff - must have active branch
             if not branch:
                 return Response({
                     'error': 'No active branch found'
                 }, status=status.HTTP_400_BAD_REQUEST)
-            queryset = Employee.objects.filter(branch=branch).select_related('branch', 'user')
+            queryset = Employee.objects.filter(branch=branch, is_active=True).select_related('branch', 'user')
 
         # Apply additional filters
         if employment_status:
@@ -256,10 +256,20 @@ class EmployeeDetailView(APIView):
             employee.is_active = False
             employee.employment_status = 'terminated'
             employee.date_of_leaving = timezone.now().date()
-            
-            # Optionally deactivate user account
+
+            # Append timestamp to email to allow reuse
+            # Format: original@example.com becomes original@example.com_deleted_1234567890
+            import time
+            timestamp = int(time.time())
+            if not employee.email.endswith(f'_deleted_{timestamp}'):
+                employee.email = f"{employee.email}_deleted_{timestamp}"
+
+            # Deactivate user account
             if employee.user:
                 employee.user.is_active = False
+                # Also update user email to match
+                employee.user.email = employee.email
+                employee.user.username = employee.email  # Keep username in sync
                 employee.user.save()
 
                 # Delete auth token

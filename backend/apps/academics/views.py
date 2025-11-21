@@ -4755,15 +4755,13 @@ class SubjectAnalysisView(APIView):
                     grading_preset__curriculum__branch=branch
                 )
 
-            # Get all grades from grading preset (ordered by points descending)
+            # Get all grades from curriculum (ordered by points descending)
             grades = Grade.objects.filter(
-                grading_preset=assessment.grading_preset
+                curriculum=assessment.grading_preset.curriculum
             ).order_by('-points')
 
             grades_data = [{
-                'grade': grade.grade,
-                'min_score': float(grade.min_score),
-                'max_score': float(grade.max_score),
+                'grade': grade.name,
                 'points': grade.points
             } for grade in grades]
 
@@ -4785,7 +4783,7 @@ class SubjectAnalysisView(APIView):
 
             # Build subject statistics
             subjects_data = []
-            overall_grade_counts = {grade.grade: 0 for grade in grades}
+            overall_grade_counts = {grade.name: 0 for grade in grades}
             overall_total_score = 0
             overall_student_count = 0
 
@@ -4796,7 +4794,13 @@ class SubjectAnalysisView(APIView):
                     subject=subject
                 )
 
-                subject_grade_counts = {grade.grade: 0 for grade in grades}
+                # Get grading ranges for this subject
+                subject_gradings = SubjectGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    subject=subject
+                ).order_by('-min_score')
+
+                subject_grade_counts = {grade.name: 0 for grade in grades}
                 subject_total_score = 0
                 subject_student_count = 0
 
@@ -4817,11 +4821,11 @@ class SubjectAnalysisView(APIView):
                             subject_total_score += avg_score
                             subject_student_count += 1
 
-                            # Determine grade for this score
+                            # Determine grade for this score using subject-specific grading
                             student_grade = '-'
-                            for grade in grades:
-                                if grade.min_score <= avg_score <= grade.max_score:
-                                    student_grade = grade.grade
+                            for grading in subject_gradings:
+                                if grading.min_score <= avg_score <= grading.max_score:
+                                    student_grade = grading.grade
                                     break
 
                             # Increment grade count
@@ -4834,11 +4838,11 @@ class SubjectAnalysisView(APIView):
                 overall_total_score += subject_total_score
                 overall_student_count += subject_student_count
 
-                # Determine mean grade
+                # Determine mean grade using subject-specific grading
                 mean_grade = '-'
-                for grade in grades:
-                    if grade.min_score <= mean_score <= grade.max_score:
-                        mean_grade = grade.grade
+                for grading in subject_gradings:
+                    if grading.min_score <= mean_score <= grading.max_score:
+                        mean_grade = grading.grade
                         break
 
                 subjects_data.append({
@@ -4854,9 +4858,15 @@ class SubjectAnalysisView(APIView):
             # Calculate overall stats
             overall_mean_score = overall_total_score / overall_student_count if overall_student_count > 0 else 0
             overall_mean_grade = '-'
-            for grade in grades:
-                if grade.min_score <= overall_mean_score <= grade.max_score:
-                    overall_mean_grade = grade.grade
+
+            # Use grading criteria to determine overall mean grade
+            grading_criteria = GradingCriteria.objects.filter(
+                grading_preset=assessment.grading_preset
+            ).order_by('-min_score')
+
+            for criteria in grading_criteria:
+                if criteria.min_score <= overall_mean_score <= criteria.max_score:
+                    overall_mean_grade = criteria.mean_grade
                     break
 
             # Build response

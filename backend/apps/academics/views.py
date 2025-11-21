@@ -4370,6 +4370,202 @@ class OverallStudentResultsView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class GradeDistributionView(APIView):
+    """Get grade distribution for an assessment, optionally filtered by classroom and/or subject."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get grade distribution data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        classroom_id = request.query_params.get('classroom_id')
+        subject_id = request.query_params.get('subject_id')
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Base query for enrolled students
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom')
+
+            # Filter by classroom if provided
+            classroom = None
+            if classroom_id:
+                classroom = Class.objects.get(id=classroom_id, curriculum_level__curriculum__branch=branch)
+                enrolled_students = enrolled_students.filter(classroom=classroom)
+            else:
+                # Default to first classroom if none specified
+                first_enrollment = enrolled_students.first()
+                if first_enrollment and first_enrollment.classroom:
+                    classroom = first_enrollment.classroom
+                    enrolled_students = enrolled_students.filter(classroom=classroom)
+
+            # Get subject if provided
+            subject = None
+            if subject_id:
+                subject = Subject.objects.get(id=subject_id)
+
+            # Build grade distribution
+            grade_distribution = {}
+            total_students = 0
+
+            for enrollment in enrolled_students:
+                # Get results for this student
+                results = AssessmentResult.objects.filter(
+                    assessment_student=enrollment,
+                    status='present'
+                ).select_related('assessment_paper', 'assessment_paper__subject')
+
+                # Filter by subject if provided
+                if subject:
+                    results = results.filter(assessment_paper__subject=subject)
+
+                # Calculate grade for this student
+                if subject:
+                    # For specific subject - get average grade for that subject
+                    subject_results = results.filter(assessment_paper__subject=subject)
+                    if subject_results.exists():
+                        # Get all grades for this subject
+                        grades = [r.grade for r in subject_results if r.grade and r.grade != '-']
+                        if grades:
+                            student_grade = grades[0]  # Use first grade (could be most common)
+                        else:
+                            continue
+                    else:
+                        continue
+                else:
+                    # For overall - use mean grade
+                    # Group by subject first
+                    subject_results = {}
+                    for result in results:
+                        subject_id_key = result.assessment_paper.subject.id
+                        if subject_id_key not in subject_results:
+                            subject_results[subject_id_key] = {'scores': [], 'grades': []}
+
+                        if result.score:
+                            subject_results[subject_id_key]['scores'].append(float(result.score))
+                        if result.grade and result.grade != '-':
+                            subject_results[subject_id_key]['grades'].append(result.grade)
+
+                    # Calculate mean score
+                    total_score = 0
+                    subject_count = 0
+                    for subj_data in subject_results.values():
+                        if subj_data['scores']:
+                            avg_score = sum(subj_data['scores']) / len(subj_data['scores'])
+                            total_score += avg_score
+                            subject_count += 1
+
+                    if subject_count == 0:
+                        continue
+
+                    mean_score = total_score / subject_count
+
+                    # Get grade for mean score
+                    from apps.academics.models import SubjectGrading
+                    # Use first subject's grading (assuming consistent grading)
+                    if subject_results:
+                        first_subject_id = list(subject_results.keys())[0]
+                        first_subject = Subject.objects.get(id=first_subject_id)
+
+                        subject_gradings = SubjectGrading.objects.filter(
+                            grading_preset=assessment.grading_preset,
+                            subject=first_subject
+                        ).order_by('-min_score')
+
+                        student_grade = '-'
+                        for sg in subject_gradings:
+                            min_score = float(sg.min_score)
+                            max_score = float(sg.max_score)
+                            if min_score <= mean_score <= max_score:
+                                student_grade = sg.grade
+                                break
+
+                        if student_grade == '-':
+                            continue
+                    else:
+                        continue
+
+                # Add to distribution
+                if student_grade not in grade_distribution:
+                    grade_distribution[student_grade] = []
+
+                grade_distribution[student_grade].append({
+                    'admission_number': enrollment.student.admission_number,
+                    'name': f"{enrollment.student.first_name} {enrollment.student.last_name}"
+                })
+                total_students += 1
+
+            # Convert to list format
+            distribution_list = []
+            for grade in sorted(grade_distribution.keys()):
+                students = grade_distribution[grade]
+                distribution_list.append({
+                    'grade': grade,
+                    'count': len(students),
+                    'students': students
+                })
+
+            return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                } if classroom else None,
+                'subject': {
+                    'id': subject.id,
+                    'name': subject.name,
+                    'abbreviation': subject.abbreviation
+                } if subject else None,
+                'distribution': distribution_list,
+                'total_students': total_students
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching grade distribution: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch grade distribution'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

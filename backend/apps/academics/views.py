@@ -1470,34 +1470,45 @@ class SubjectGradingCreateView(APIView):
             return Response({'error': 'Preset not found'}, status=404)
     
     def update_preset_status(self, preset):
-        """Check if all subjects have grading ranges and update preset status."""
-        # Get all subjects in the preset
-        preset_subjects = preset.preset_subjects.all()
-        total_subjects = preset_subjects.count()
-        
-        if total_subjects == 0:
+        """Check if all subjects (including Overall) have grading and update preset status."""
+        from apps.academics.models import Grade
+
+        # Get all curriculum grades count
+        curriculum_grades = Grade.objects.filter(curriculum=preset.curriculum)
+        total_grades = curriculum_grades.count()
+
+        if total_grades == 0:
             preset.status = 'incomplete'
             preset.save()
             return
-        
-        # Check if all subjects have at least one grading range
-        subjects_with_grading = 0
+
+        # Get all preset subjects (excluding Overall)
+        preset_subjects = preset.preset_subjects.filter(is_overall=False)
+        total_subjects = preset_subjects.count()
+
+        # Check regular subjects
+        subjects_complete = 0
         for ps in preset_subjects:
-            has_grading = SubjectGrading.objects.filter(
-                grading_preset=preset,
-                subject=ps.subject
-            ).exists()
-            if has_grading:
-                subjects_with_grading += 1
-        
-        # If all subjects have grading, mark as complete
-        if subjects_with_grading == total_subjects:
+            if ps.subject:
+                gradings_count = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                ).count()
+                if gradings_count == total_grades:
+                    subjects_complete += 1
+
+        # Check Overall grading
+        overall_gradings_count = OverallGrading.objects.filter(grading_preset=preset).count()
+        overall_complete = overall_gradings_count == total_grades
+
+        # Preset is complete if all subjects AND overall are complete
+        if subjects_complete == total_subjects and overall_complete:
             preset.status = 'complete'
             logger.info(f"✅ Preset {preset.name} marked as COMPLETE")
         else:
             preset.status = 'incomplete'
-            logger.info(f"⏳ Preset {preset.name} is INCOMPLETE: {subjects_with_grading}/{total_subjects} subjects have grading")
-        
+            logger.info(f"⏳ Preset {preset.name} is INCOMPLETE: {subjects_complete}/{total_subjects} subjects, Overall: {overall_complete}")
+
         preset.save()
 
 
@@ -1566,32 +1577,43 @@ class SubjectGradingDetailView(APIView):
             return Response({'error': 'Grading not found'}, status=404)
     
     def update_preset_status(self, preset):
-        """Check if all subjects have grading ranges and update preset status."""
-        # Get all subjects in the preset
-        preset_subjects = preset.preset_subjects.all()
-        total_subjects = preset_subjects.count()
-        
-        if total_subjects == 0:
+        """Check if all subjects (including Overall) have grading and update preset status."""
+        from apps.academics.models import Grade
+
+        # Get all curriculum grades count
+        curriculum_grades = Grade.objects.filter(curriculum=preset.curriculum)
+        total_grades = curriculum_grades.count()
+
+        if total_grades == 0:
             preset.status = 'incomplete'
             preset.save()
             return
-        
-        # Check if all subjects have at least one grading range
-        subjects_with_grading = 0
+
+        # Get all preset subjects (excluding Overall)
+        preset_subjects = preset.preset_subjects.filter(is_overall=False)
+        total_subjects = preset_subjects.count()
+
+        # Check regular subjects
+        subjects_complete = 0
         for ps in preset_subjects:
-            has_grading = SubjectGrading.objects.filter(
-                grading_preset=preset,
-                subject=ps.subject
-            ).exists()
-            if has_grading:
-                subjects_with_grading += 1
-        
-        # If all subjects have grading, mark as complete
-        if subjects_with_grading == total_subjects:
+            if ps.subject:
+                gradings_count = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                ).count()
+                if gradings_count == total_grades:
+                    subjects_complete += 1
+
+        # Check Overall grading
+        overall_gradings_count = OverallGrading.objects.filter(grading_preset=preset).count()
+        overall_complete = overall_gradings_count == total_grades
+
+        # Preset is complete if all subjects AND overall are complete
+        if subjects_complete == total_subjects and overall_complete:
             preset.status = 'complete'
         else:
             preset.status = 'incomplete'
-        
+
         preset.save()
 
 
@@ -1721,6 +1743,9 @@ class OverallGradingCreateView(APIView):
                 head_teacher_remarks=request.data.get('head_teacher_remarks', ''),
             )
 
+            # Update preset status after adding overall grading
+            self.update_preset_status(preset)
+
             return Response({
                 'success': True,
                 'grading': {
@@ -1735,6 +1760,48 @@ class OverallGradingCreateView(APIView):
             }, status=201)
         except GradingPreset.DoesNotExist:
             return Response({'error': 'Preset not found'}, status=404)
+
+    def update_preset_status(self, preset):
+        """Check if all subjects (including Overall) have grading and update preset status."""
+        from apps.academics.models import Grade
+
+        # Get all curriculum grades count
+        curriculum_grades = Grade.objects.filter(curriculum=preset.curriculum)
+        total_grades = curriculum_grades.count()
+
+        if total_grades == 0:
+            preset.status = 'incomplete'
+            preset.save()
+            return
+
+        # Get all preset subjects (excluding Overall)
+        preset_subjects = preset.preset_subjects.filter(is_overall=False)
+        total_subjects = preset_subjects.count()
+
+        # Check regular subjects
+        subjects_complete = 0
+        for ps in preset_subjects:
+            if ps.subject:
+                gradings_count = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                ).count()
+                if gradings_count == total_grades:
+                    subjects_complete += 1
+
+        # Check Overall grading
+        overall_gradings_count = OverallGrading.objects.filter(grading_preset=preset).count()
+        overall_complete = overall_gradings_count == total_grades
+
+        # Preset is complete if all subjects AND overall are complete
+        if subjects_complete == total_subjects and overall_complete:
+            preset.status = 'complete'
+            logger.info(f"✅ Preset {preset.name} marked as COMPLETE")
+        else:
+            preset.status = 'incomplete'
+            logger.info(f"⏳ Preset {preset.name} is INCOMPLETE: {subjects_complete}/{total_subjects} subjects, Overall: {overall_complete}")
+
+        preset.save()
 
 
 class OverallGradingDetailView(APIView):
@@ -1795,10 +1862,57 @@ class OverallGradingDetailView(APIView):
                 grading_preset__curriculum__branch=request.active_branch
             )
 
+            preset = grading.grading_preset
             grading.delete()
+
+            # Recalculate preset status after deletion
+            self.update_preset_status(preset)
+
             return Response({'success': True})
         except OverallGrading.DoesNotExist:
             return Response({'error': 'Grading not found'}, status=404)
+
+    def update_preset_status(self, preset):
+        """Check if all subjects (including Overall) have grading and update preset status."""
+        from apps.academics.models import Grade
+
+        # Get all curriculum grades count
+        curriculum_grades = Grade.objects.filter(curriculum=preset.curriculum)
+        total_grades = curriculum_grades.count()
+
+        if total_grades == 0:
+            preset.status = 'incomplete'
+            preset.save()
+            return
+
+        # Get all preset subjects (excluding Overall)
+        preset_subjects = preset.preset_subjects.filter(is_overall=False)
+        total_subjects = preset_subjects.count()
+
+        # Check regular subjects
+        subjects_complete = 0
+        for ps in preset_subjects:
+            if ps.subject:
+                gradings_count = SubjectGrading.objects.filter(
+                    grading_preset=preset,
+                    subject=ps.subject
+                ).count()
+                if gradings_count == total_grades:
+                    subjects_complete += 1
+
+        # Check Overall grading
+        overall_gradings_count = OverallGrading.objects.filter(grading_preset=preset).count()
+        overall_complete = overall_gradings_count == total_grades
+
+        # Preset is complete if all subjects AND overall are complete
+        if subjects_complete == total_subjects and overall_complete:
+            preset.status = 'complete'
+            logger.info(f"✅ Preset {preset.name} marked as COMPLETE")
+        else:
+            preset.status = 'incomplete'
+            logger.info(f"⏳ Preset {preset.name} is INCOMPLETE: {subjects_complete}/{total_subjects} subjects, Overall: {overall_complete}")
+
+        preset.save()
 
 
 # ===== CLASSROOMS =====

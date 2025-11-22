@@ -656,6 +656,12 @@ class GradingPresetSubject(models.Model):
     """
     Subjects included in a grading preset with priority.
     """
+    STATUS_CHOICES = [
+        ('pending', 'Pending'),
+        ('in_progress', 'In Progress'),
+        ('complete', 'Complete'),
+    ]
+
     grading_preset = models.ForeignKey(
         GradingPreset,
         on_delete=models.CASCADE,
@@ -663,23 +669,36 @@ class GradingPresetSubject(models.Model):
     )
     subject = models.ForeignKey(
         Subject,
-        on_delete=models.CASCADE
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        help_text='Null for Overall grading entry'
     )
     priority = models.IntegerField(
         default=1,
         help_text='Priority for mean grade calculation'
     )
-    
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default='pending'
+    )
+    is_overall = models.BooleanField(
+        default=False,
+        help_text='True for Overall grading entry (mean score grading)'
+    )
+
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)
-    
+
     class Meta:
         db_table = 'grading_preset_subjects'
-        unique_together = ['grading_preset', 'subject']
-        ordering = ['priority']
-    
+        ordering = ['is_overall', 'priority']  # Overall always at the bottom
+
     def __str__(self):
-        return f"{self.grading_preset.name} - {self.subject.name}"
+        if self.is_overall:
+            return f"{self.grading_preset.name} - Overall"
+        return f"{self.grading_preset.name} - {self.subject.name if self.subject else 'Unknown'}"
 
 
 class GradingCriteria(models.Model):
@@ -847,6 +866,63 @@ class SubjectGrading(models.Model):
     
     def __str__(self):
         return f"{self.subject.name} - {self.grade} ({self.min_score}-{self.max_score})"
+
+
+class OverallGrading(models.Model):
+    """
+    Overall grading for mean scores in a grading preset.
+    This determines the mean grade based on the calculated mean score.
+    Also stores Class Teacher and Head Teacher remarks for each grade level.
+    """
+    grading_preset = models.ForeignKey(
+        GradingPreset,
+        on_delete=models.CASCADE,
+        related_name='overall_gradings'
+    )
+
+    # Grading ranges (same as SubjectGrading)
+    min_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text='Minimum mean score for this grade'
+    )
+    max_score = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        help_text='Maximum mean score for this grade'
+    )
+    grade = models.CharField(
+        max_length=10,
+        help_text='Grade letter (A, B+, C, etc.)'
+    )
+    remarks = models.CharField(
+        max_length=100,
+        help_text='Remarks for this grade (EXCELLENT, GOOD, etc.)'
+    )
+
+    # Teacher Remarks - unique to OverallGrading
+    class_teacher_remarks = models.TextField(
+        blank=True,
+        default='',
+        help_text='Class teacher remarks for this grade level'
+    )
+    head_teacher_remarks = models.TextField(
+        blank=True,
+        default='',
+        help_text='Head teacher/Principal remarks for this grade level'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'overall_gradings'
+        ordering = ['grading_preset', '-min_score']
+        unique_together = ['grading_preset', 'grade']
+
+    def __str__(self):
+        return f"Overall - {self.grade} ({self.min_score}-{self.max_score})"
 
 
 class StudentClassroom(models.Model):

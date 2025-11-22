@@ -9,7 +9,7 @@ from django.core.cache import cache
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
-    AssessmentType, SubjectGrading, Term, Stream, Assessment, AssessmentPaper,
+    AssessmentType, SubjectGrading, OverallGrading, Term, Stream, Assessment, AssessmentPaper,
     AssessmentStudent, AssessmentClassroom, AssessmentResult
 )
 from apps.students.models import Student
@@ -19,7 +19,7 @@ from .serializers import (
     GradingPresetSerializer, GradingPresetSubjectSerializer, GradingCriteriaSerializer,
     AssessmentTypeSerializer, ClassroomSerializer, TermSerializer, StreamSerializer,
     AssessmentSerializer, AssessmentPaperSerializer, AssessmentStudentSerializer,
-    AssessmentResultSerializer
+    AssessmentResultSerializer, OverallGradingSerializer
 )
 
 import logging
@@ -808,6 +808,15 @@ class GradingPresetCreateView(APIView):
             
             if serializer.is_valid():
                 preset = serializer.save()
+
+                # Auto-create "Overall" entry for the grading preset
+                GradingPresetSubject.objects.create(
+                    grading_preset=preset,
+                    subject=None,  # Overall has no specific subject
+                    status='complete',
+                    is_overall=True
+                )
+
                 return Response({
                     'success': True,
                     'message': 'Grading preset created successfully',
@@ -1652,6 +1661,144 @@ class SubjectGradingCopyView(APIView):
 
         except GradingPresetSubject.DoesNotExist:
             return Response({'error': 'Subject not found in preset'}, status=404)
+
+
+# ===== OVERALL GRADING =====
+
+class OverallGradingListView(APIView):
+    """List all overall grading ranges for a preset."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, curriculum_id, preset_id):
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+
+            gradings = OverallGrading.objects.filter(
+                grading_preset=preset
+            ).order_by('-min_score')
+
+            return Response({
+                'gradings': [{
+                    'id': g.id,
+                    'min_score': float(g.min_score),
+                    'max_score': float(g.max_score),
+                    'grade': g.grade,
+                    'remarks': g.remarks,
+                    'class_teacher_remarks': g.class_teacher_remarks,
+                    'head_teacher_remarks': g.head_teacher_remarks,
+                } for g in gradings]
+            })
+        except GradingPreset.DoesNotExist:
+            return Response({'error': 'Preset not found'}, status=404)
+
+
+class OverallGradingCreateView(APIView):
+    """Add overall grading range for a preset."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, curriculum_id, preset_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+
+        try:
+            preset = GradingPreset.objects.get(
+                id=preset_id,
+                curriculum_id=curriculum_id,
+                curriculum__branch=request.active_branch
+            )
+
+            grading = OverallGrading.objects.create(
+                grading_preset=preset,
+                min_score=request.data.get('min_score'),
+                max_score=request.data.get('max_score'),
+                grade=request.data.get('grade'),
+                remarks=request.data.get('remarks', ''),
+                class_teacher_remarks=request.data.get('class_teacher_remarks', ''),
+                head_teacher_remarks=request.data.get('head_teacher_remarks', ''),
+            )
+
+            return Response({
+                'success': True,
+                'grading': {
+                    'id': grading.id,
+                    'min_score': float(grading.min_score),
+                    'max_score': float(grading.max_score),
+                    'grade': grading.grade,
+                    'remarks': grading.remarks,
+                    'class_teacher_remarks': grading.class_teacher_remarks,
+                    'head_teacher_remarks': grading.head_teacher_remarks,
+                }
+            }, status=201)
+        except GradingPreset.DoesNotExist:
+            return Response({'error': 'Preset not found'}, status=404)
+
+
+class OverallGradingDetailView(APIView):
+    """Update or delete an overall grading range."""
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, curriculum_id, preset_id, grading_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+
+        try:
+            grading = OverallGrading.objects.get(
+                id=grading_id,
+                grading_preset_id=preset_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            if 'min_score' in request.data:
+                grading.min_score = request.data['min_score']
+            if 'max_score' in request.data:
+                grading.max_score = request.data['max_score']
+            if 'grade' in request.data:
+                grading.grade = request.data['grade']
+            if 'remarks' in request.data:
+                grading.remarks = request.data['remarks']
+            if 'class_teacher_remarks' in request.data:
+                grading.class_teacher_remarks = request.data['class_teacher_remarks']
+            if 'head_teacher_remarks' in request.data:
+                grading.head_teacher_remarks = request.data['head_teacher_remarks']
+
+            grading.save()
+
+            return Response({
+                'success': True,
+                'grading': {
+                    'id': grading.id,
+                    'min_score': float(grading.min_score),
+                    'max_score': float(grading.max_score),
+                    'grade': grading.grade,
+                    'remarks': grading.remarks,
+                    'class_teacher_remarks': grading.class_teacher_remarks,
+                    'head_teacher_remarks': grading.head_teacher_remarks,
+                }
+            })
+        except OverallGrading.DoesNotExist:
+            return Response({'error': 'Grading not found'}, status=404)
+
+    def delete(self, request, curriculum_id, preset_id, grading_id):
+        if not request.user.is_staff:
+            return Response({'error': 'Admin only'}, status=403)
+
+        try:
+            grading = OverallGrading.objects.get(
+                id=grading_id,
+                grading_preset_id=preset_id,
+                grading_preset__curriculum_id=curriculum_id,
+                grading_preset__curriculum__branch=request.active_branch
+            )
+
+            grading.delete()
+            return Response({'success': True})
+        except OverallGrading.DoesNotExist:
+            return Response({'error': 'Grading not found'}, status=404)
 
 
 # ===== CLASSROOMS =====

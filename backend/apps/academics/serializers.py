@@ -3,7 +3,7 @@ from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
     AssessmentType, Assessment, AssessmentPaper, AssessmentStudent, AssessmentResult,
-    Term, SubjectGrading, Stream
+    Term, SubjectGrading, OverallGrading, Stream
 )
 
 class AcademicYearSerializer(serializers.ModelSerializer):
@@ -158,21 +158,50 @@ class GradeSerializer(serializers.ModelSerializer):
 
 class GradingPresetSubjectSerializer(serializers.ModelSerializer):
     """Serializer for grading preset subjects."""
-    subject_name = serializers.CharField(source='subject.name', read_only=True)
-    subject_code = serializers.CharField(source='subject.code', read_only=True)
-    subject_abbreviation = serializers.CharField(source='subject.abbreviation', read_only=True)
+    subject_name = serializers.SerializerMethodField()
+    subject_code = serializers.SerializerMethodField()
+    subject_abbreviation = serializers.SerializerMethodField()
     has_grading = serializers.SerializerMethodField()
 
     class Meta:
         model = GradingPresetSubject
         fields = [
             'id', 'subject', 'subject_name', 'subject_code',
-            'subject_abbreviation', 'priority', 'has_grading'
+            'subject_abbreviation', 'priority', 'status', 'is_overall', 'has_grading'
         ]
+
+    def get_subject_name(self, obj):
+        """Return subject name or 'Overall' for overall grading."""
+        if obj.is_overall:
+            return 'Overall'
+        return obj.subject.name if obj.subject else None
+
+    def get_subject_code(self, obj):
+        """Return subject code or 'ALL' for overall grading."""
+        if obj.is_overall:
+            return 'ALL'
+        return obj.subject.code if obj.subject else None
+
+    def get_subject_abbreviation(self, obj):
+        """Return subject abbreviation or 'ALL' for overall grading."""
+        if obj.is_overall:
+            return 'ALL'
+        return obj.subject.abbreviation if obj.subject else None
 
     def get_has_grading(self, obj):
         """Check if subject has complete grading (all curriculum grades defined)."""
-        from apps.academics.models import AssessmentStudent, SubjectGrading, Grade
+        from apps.academics.models import SubjectGrading, OverallGrading, Grade
+
+        # For overall grading, check OverallGrading table
+        if obj.is_overall:
+            overall_gradings = OverallGrading.objects.filter(
+                grading_preset=obj.grading_preset
+            )
+            curriculum_grades = Grade.objects.filter(curriculum=obj.grading_preset.curriculum)
+            return overall_gradings.count() == curriculum_grades.count()
+
+        if not obj.subject:
+            return False
 
         # Get all grades for this curriculum
         curriculum_grades = Grade.objects.filter(curriculum=obj.grading_preset.curriculum)
@@ -333,6 +362,19 @@ class SubjectGradingSerializer(serializers.ModelSerializer):
             'id', 'grading_preset', 'subject', 'subject_name',
             'min_score', 'max_score', 'grade',
             'remarks', 'is_complete', 'created_at', 'updated_at'
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+
+class OverallGradingSerializer(serializers.ModelSerializer):
+    """Serializer for overall grading (mean score grading)."""
+
+    class Meta:
+        model = OverallGrading
+        fields = [
+            'id', 'grading_preset', 'min_score', 'max_score', 'grade',
+            'remarks', 'class_teacher_remarks', 'head_teacher_remarks',
+            'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 

@@ -68,6 +68,11 @@ urlpatterns = [
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/copy/', views.SubjectGradingCopyView.as_view(), name='subject-grading-copy'),
 		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/subjects/<int:subject_id>/gradings/<int:grading_id>/', views.SubjectGradingDetailView.as_view(), name='subject-grading-detail'),
 
+		# ===== OVERALL GRADING =====
+		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/overall-gradings/', views.OverallGradingListView.as_view(), name='overall-grading-list'),
+		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/overall-gradings/create/', views.OverallGradingCreateView.as_view(), name='overall-grading-create'),
+		path('curricula/<int:curriculum_id>/grading-presets/<int:preset_id>/overall-gradings/<int:grading_id>/', views.OverallGradingDetailView.as_view(), name='overall-grading-detail'),
+
 
 		# ===== STREAMS =====
 		path('streams/', views.StreamListView.as_view(), name='stream-list'),

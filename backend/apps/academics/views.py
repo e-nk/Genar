@@ -6403,9 +6403,9 @@ class SubjectResultsSubmissionView(APIView):
 
                 # Calculate total grade if all papers have scores
                 if all_papers_entered and student_data['status'] == 'present':
-                    student_data['total_score'] = total_score
                     # Calculate percentage and get grade
                     percentage = (total_score / total_max_score) * 100 if total_max_score > 0 else 0
+                    student_data['total_score'] = round(percentage)  # Store percentage, not raw total
                     grade_info = self._get_grade_for_percentage(assessment, subject, percentage)
                     student_data['total_grade'] = grade_info.get('grade', '')
                     student_data['total_points'] = grade_info.get('points')

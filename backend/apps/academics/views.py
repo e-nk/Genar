@@ -740,37 +740,44 @@ class GradingPresetListView(APIView):
             ).prefetch_related('preset_subjects__subject')
             
             logger.info(f"📊 Found {presets.count()} grading presets for curriculum {curriculum.name}")
-            
+
             # Auto-update statuses before returning
             for preset in presets:
                 old_status = preset.status
-                
-                preset_subjects = preset.preset_subjects.all()
-                total_subjects = preset_subjects.count()
-                
-                if total_subjects == 0:
+
+                # Get total grades defined in curriculum
+                total_grades = Grade.objects.filter(curriculum=preset.curriculum).count()
+
+                if total_grades == 0:
                     preset.status = 'incomplete'
                 else:
-                    subjects_with_grading = 0
+                    # Check regular subjects (excluding Overall)
+                    preset_subjects = preset.preset_subjects.filter(is_overall=False)
+                    all_subjects_complete = True
+
                     for ps in preset_subjects:
-                        has_grading = SubjectGrading.objects.filter(
-                            grading_preset=preset,
-                            subject=ps.subject
-                        ).exists()
-                        if has_grading:
-                            subjects_with_grading += 1
-                    
-                    # Update status
-                    if subjects_with_grading == total_subjects:
+                        if ps.subject:
+                            grading_count = SubjectGrading.objects.filter(
+                                grading_preset=preset,
+                                subject=ps.subject
+                            ).count()
+                            if grading_count < total_grades:
+                                all_subjects_complete = False
+                                break
+
+                    # Check Overall grading
+                    overall_count = OverallGrading.objects.filter(grading_preset=preset).count()
+                    overall_complete = overall_count >= total_grades
+
+                    # Update status - complete only if ALL subjects AND Overall have ALL grades
+                    if all_subjects_complete and overall_complete:
                         preset.status = 'complete'
                     else:
                         preset.status = 'incomplete'
-                
+
                 if old_status != preset.status:
                     preset.save()
                     logger.info(f"🔄 Updated {preset.name}: {old_status} → {preset.status}")
-                
-                logger.info(f"  - {preset.name}: Status={preset.status}, Subjects={total_subjects}")
             
             serializer = GradingPresetSerializer(presets, many=True)
             

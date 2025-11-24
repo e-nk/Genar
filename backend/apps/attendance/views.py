@@ -323,48 +323,48 @@ class BulkAttendanceMarkView(APIView):
 class StudentAttendanceHistoryView(APIView):
     """Get attendance history for a student."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request, student_id):
         """Get student's attendance records."""
         branch = getattr(request, 'active_branch', None)
-        
+
         if not branch:
             return Response({
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         try:
             student = Student.objects.get(id=student_id, branch=branch)
         except Student.DoesNotExist:
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
         # Get records
         records = AttendanceRecord.objects.filter(
             student=student
         ).select_related('session', 'session__classroom').order_by('-session__date')
-        
+
         # Apply date filters
         date_from = request.query_params.get('date_from')
         if date_from:
             records = records.filter(session__date__gte=date_from)
-        
+
         date_to = request.query_params.get('date_to')
         if date_to:
             records = records.filter(session__date__lte=date_to)
-        
+
         # Calculate statistics
         total_days = records.count()
         present_days = records.filter(status='present').count()
         late_days = records.filter(status='late').count()
         absent_days = records.filter(status='absent').count()
         excused_days = records.filter(status='excused').count()
-        
+
         attendance_rate = 0
         if total_days > 0:
             attendance_rate = round(((present_days + late_days) / total_days) * 100, 1)
-        
+
         return Response({
             'student': {
                 'id': student.id,
@@ -380,4 +380,236 @@ class StudentAttendanceHistoryView(APIView):
                 'attendance_rate': attendance_rate
             },
             'records': AttendanceRecordSerializer(records[:30], many=True).data  # Last 30 records
+        })
+
+
+class ClassroomsAttendanceView(APIView):
+    """Get all classrooms with their attendance status for a specific date."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get all classrooms with today's attendance status."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get date from query params or default to today
+        date_str = request.query_params.get('date')
+        if date_str:
+            try:
+                target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+            except ValueError:
+                target_date = timezone.now().date()
+        else:
+            target_date = timezone.now().date()
+
+        # Get all active classrooms
+        classrooms = Class.objects.filter(
+            branch=branch,
+            is_active=True
+        ).select_related(
+            'academic_year', 'curriculum_level', 'stream', 'class_teacher'
+        ).prefetch_related('students')
+
+        # Get attendance sessions for the target date
+        sessions = AttendanceSession.objects.filter(
+            branch=branch,
+            date=target_date
+        ).select_related('marked_by')
+
+        # Create a dict for quick lookup
+        session_map = {s.classroom_id: s for s in sessions}
+
+        # Build classroom data
+        classroom_data = []
+        total_students = 0
+        total_present = 0
+        total_absent = 0
+        total_late = 0
+        total_excused = 0
+        marked_count = 0
+
+        for classroom in classrooms:
+            student_count = classroom.students.filter(status='active').count()
+            total_students += student_count
+
+            session = session_map.get(classroom.id)
+
+            if session:
+                marked_count += 1
+                total_present += session.present_count
+                total_absent += session.absent_count
+                total_late += session.late_count
+                total_excused += session.excused_count
+
+                attendance_rate = 0
+                if session.total_students > 0:
+                    attendance_rate = round(
+                        ((session.present_count + session.late_count) / session.total_students) * 100, 1
+                    )
+
+                classroom_data.append({
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'code': classroom.code,
+                    'level_name': classroom.curriculum_level.abbreviation if classroom.curriculum_level else None,
+                    'stream_name': classroom.stream.abbreviation if classroom.stream else None,
+                    'class_teacher': f"{classroom.class_teacher.first_name} {classroom.class_teacher.last_name}" if classroom.class_teacher else None,
+                    'student_count': student_count,
+                    'attendance_status': 'marked',
+                    'session_id': session.id,
+                    'session_status': session.status,
+                    'present_count': session.present_count,
+                    'absent_count': session.absent_count,
+                    'late_count': session.late_count,
+                    'excused_count': session.excused_count,
+                    'attendance_rate': attendance_rate,
+                    'marked_by': f"{session.marked_by.first_name} {session.marked_by.last_name}" if session.marked_by else None,
+                    'marked_at': session.updated_at,
+                })
+            else:
+                classroom_data.append({
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'code': classroom.code,
+                    'level_name': classroom.curriculum_level.abbreviation if classroom.curriculum_level else None,
+                    'stream_name': classroom.stream.abbreviation if classroom.stream else None,
+                    'class_teacher': f"{classroom.class_teacher.first_name} {classroom.class_teacher.last_name}" if classroom.class_teacher else None,
+                    'student_count': student_count,
+                    'attendance_status': 'not_marked',
+                    'session_id': None,
+                    'session_status': None,
+                    'present_count': 0,
+                    'absent_count': 0,
+                    'late_count': 0,
+                    'excused_count': 0,
+                    'attendance_rate': 0,
+                    'marked_by': None,
+                    'marked_at': None,
+                })
+
+        # Calculate overall attendance rate
+        overall_rate = 0
+        if total_present + total_absent + total_late + total_excused > 0:
+            overall_rate = round(
+                ((total_present + total_late) / (total_present + total_absent + total_late + total_excused)) * 100, 1
+            )
+
+        return Response({
+            'date': target_date,
+            'summary': {
+                'total_classrooms': len(classrooms),
+                'marked_classrooms': marked_count,
+                'pending_classrooms': len(classrooms) - marked_count,
+                'total_students': total_students,
+                'present_count': total_present,
+                'absent_count': total_absent,
+                'late_count': total_late,
+                'excused_count': total_excused,
+                'overall_rate': overall_rate,
+            },
+            'classrooms': classroom_data
+        })
+
+
+class AttendanceReportView(APIView):
+    """Generate attendance reports."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get attendance report for a date range."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Date range (default to last 30 days)
+        date_to_str = request.query_params.get('date_to')
+        date_from_str = request.query_params.get('date_from')
+
+        if date_to_str:
+            try:
+                date_to = datetime.strptime(date_to_str, '%Y-%m-%d').date()
+            except ValueError:
+                date_to = timezone.now().date()
+        else:
+            date_to = timezone.now().date()
+
+        if date_from_str:
+            try:
+                date_from = datetime.strptime(date_from_str, '%Y-%m-%d').date()
+            except ValueError:
+                date_from = date_to - timedelta(days=30)
+        else:
+            date_from = date_to - timedelta(days=30)
+
+        classroom_id = request.query_params.get('classroom')
+
+        # Get sessions in date range
+        sessions = AttendanceSession.objects.filter(
+            branch=branch,
+            date__gte=date_from,
+            date__lte=date_to,
+            status='completed'
+        ).select_related('classroom')
+
+        if classroom_id:
+            sessions = sessions.filter(classroom_id=classroom_id)
+
+        # Daily breakdown
+        daily_data = []
+        current_date = date_from
+        while current_date <= date_to:
+            day_sessions = [s for s in sessions if s.date == current_date]
+            total = sum(s.total_students for s in day_sessions)
+            present = sum(s.present_count for s in day_sessions)
+            absent = sum(s.absent_count for s in day_sessions)
+            late = sum(s.late_count for s in day_sessions)
+            excused = sum(s.excused_count for s in day_sessions)
+
+            rate = 0
+            if total > 0:
+                rate = round(((present + late) / total) * 100, 1)
+
+            daily_data.append({
+                'date': current_date,
+                'total_students': total,
+                'present_count': present,
+                'absent_count': absent,
+                'late_count': late,
+                'excused_count': excused,
+                'attendance_rate': rate,
+                'sessions_count': len(day_sessions)
+            })
+            current_date += timedelta(days=1)
+
+        # Overall statistics
+        total_records = sum(d['total_students'] for d in daily_data)
+        total_present = sum(d['present_count'] for d in daily_data)
+        total_late = sum(d['late_count'] for d in daily_data)
+        total_absent = sum(d['absent_count'] for d in daily_data)
+        total_excused = sum(d['excused_count'] for d in daily_data)
+
+        overall_rate = 0
+        if total_records > 0:
+            overall_rate = round(((total_present + total_late) / total_records) * 100, 1)
+
+        return Response({
+            'date_from': date_from,
+            'date_to': date_to,
+            'summary': {
+                'total_days': len(daily_data),
+                'total_records': total_records,
+                'present_count': total_present,
+                'absent_count': total_absent,
+                'late_count': total_late,
+                'excused_count': total_excused,
+                'overall_rate': overall_rate
+            },
+            'daily_breakdown': daily_data
         })

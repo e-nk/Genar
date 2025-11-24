@@ -4075,8 +4075,16 @@ class AssessmentClassroomStatsView(APIView):
             else:
                 overall_status = 'pending'
 
-            # Calculate overall grade
-            overall_grade = self._get_grade_from_score(float(avg_mean_score)) if avg_mean_score else '-'
+            # Calculate overall grade using OverallGrading
+            overall_grade = '-'
+            if avg_mean_score and assessment.grading_preset:
+                overall_grading = OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    min_score__lte=float(avg_mean_score),
+                    max_score__gte=float(avg_mean_score)
+                ).first()
+                if overall_grading:
+                    overall_grade = overall_grading.grade
 
             overall_stats = {
                 'mean_grade': overall_grade,
@@ -4097,21 +4105,6 @@ class AssessmentClassroomStatsView(APIView):
             return Response({
                 'error': 'Assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
-
-    def _get_grade_from_score(self, score):
-        """Get grade from score - placeholder logic."""
-        # TODO: Use actual grading preset configuration
-        if score >= 80:
-            return 'A'
-        elif score >= 70:
-            return 'B'
-        elif score >= 60:
-            return 'C'
-        elif score >= 50:
-            return 'D'
-        elif score > 0:
-            return 'E'
-        return '-'
 
 
 class ClassroomResultsView(APIView):
@@ -5574,7 +5567,18 @@ class StudentAssessmentReportView(APIView):
 
             mean_score = total_score / subject_count if subject_count > 0 else 0
             mean_points = total_points / subject_count if subject_count > 0 else 0
-            mean_grade = grades[0] if grades else '-'
+
+            # Determine mean grade using OverallGrading based on mean_score
+            mean_grade = '-'
+            overall_grading_entry = None
+            if assessment.grading_preset:
+                overall_grading_entry = OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    min_score__lte=mean_score,
+                    max_score__gte=mean_score
+                ).first()
+                if overall_grading_entry:
+                    mean_grade = overall_grading_entry.grade
 
             # Get class position and overall position
             # TODO: Implement actual ranking calculation
@@ -5733,41 +5737,47 @@ class StudentAssessmentReportView(APIView):
                     'assessments': assessments
                 })
 
-            # Generate dynamic remarks based on performance
-            def generate_remarks(mean_grade, mean_points):
-                """Generate remarks based on performance."""
-                # Define grade categories
-                if mean_points >= 10:  # A to A-  (12-10 points)
-                    category = 'excellent'
-                elif mean_points >= 7:  # B+ to B (9-7 points)
-                    category = 'good'
-                elif mean_points >= 5:  # B- to C+ (6-5 points)
-                    category = 'fair'
-                else:  # C and below
-                    category = 'poor'
+            # Get class teacher and head teacher remarks from OverallGrading
+            class_teacher_remarks = ''
+            principal_remarks = ''
 
-                # Teacher remarks
-                teacher_remarks = {
-                    'excellent': "Excellent work! Keep up the outstanding performance.",
-                    'good': "Good performance. Keep working hard to maintain and improve.",
-                    'fair': "Fair performance. You can do better with more effort and focus.",
-                    'poor': "More effort needed. Please work harder to improve your grades."
-                }
+            if overall_grading_entry:
+                # Use the remarks from OverallGrading entry that matches the mean score
+                class_teacher_remarks = overall_grading_entry.class_teacher_remarks or ''
+                principal_remarks = overall_grading_entry.head_teacher_remarks or ''
 
-                # Principal remarks
-                principal_remarks = {
-                    'excellent': "Congratulations on your excellent performance. Continue excelling!",
-                    'good': "Well done. Keep up the good work and aim even higher.",
-                    'fair': "You have potential. Focus more on your studies to improve.",
-                    'poor': "You need to work much harder. Seek help from teachers when needed."
-                }
+            # Fallback to generic remarks if OverallGrading doesn't have remarks
+            if not class_teacher_remarks or not principal_remarks:
+                def generate_fallback_remarks(mean_points):
+                    """Generate fallback remarks based on performance."""
+                    if mean_points >= 10:
+                        category = 'excellent'
+                    elif mean_points >= 7:
+                        category = 'good'
+                    elif mean_points >= 5:
+                        category = 'fair'
+                    else:
+                        category = 'poor'
 
-                return teacher_remarks.get(category, ''), principal_remarks.get(category, '')
+                    teacher_remarks = {
+                        'excellent': "Excellent work! Keep up the outstanding performance.",
+                        'good': "Good performance. Keep working hard to maintain and improve.",
+                        'fair': "Fair performance. You can do better with more effort and focus.",
+                        'poor': "More effort needed. Please work harder to improve your grades."
+                    }
+                    principal_remarks_dict = {
+                        'excellent': "Congratulations on your excellent performance. Continue excelling!",
+                        'good': "Well done. Keep up the good work and aim even higher.",
+                        'fair': "You have potential. Focus more on your studies to improve.",
+                        'poor': "You need to work much harder. Seek help from teachers when needed."
+                    }
+                    return teacher_remarks.get(category, ''), principal_remarks_dict.get(category, '')
 
-            class_teacher_remarks, principal_remarks = generate_remarks(
-                current_performance['mean_grade'],
-                current_performance['mean_points']
-            )
+                fallback_teacher, fallback_principal = generate_fallback_remarks(current_performance['mean_points'])
+                if not class_teacher_remarks:
+                    class_teacher_remarks = fallback_teacher
+                if not principal_remarks:
+                    principal_remarks = fallback_principal
 
             return Response({
                 'assessment': {

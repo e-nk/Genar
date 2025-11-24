@@ -1399,8 +1399,8 @@ class AssessmentClassroom(models.Model):
         if completed_students.exists():
             avg_score = completed_students.aggregate(avg=Avg('mean_score'))['avg']
             self.mean_score = avg_score
-            # TODO: Get grade from grading preset
-            self.mean_grade = self._calculate_grade(float(avg_score))
+            # Get grade from OverallGrading using the grading preset
+            self.mean_grade = self._calculate_grade_from_overall(float(avg_score))
         else:
             self.mean_score = None
             self.mean_grade = ''
@@ -1415,19 +1415,17 @@ class AssessmentClassroom(models.Model):
 
         self.save()
 
-    def _calculate_grade(self, score):
-        """Calculate grade from score - placeholder."""
-        # TODO: Use actual grading preset
-        if score >= 80:
-            return 'A'
-        elif score >= 70:
-            return 'B'
-        elif score >= 60:
-            return 'C'
-        elif score >= 50:
-            return 'D'
-        elif score > 0:
-            return 'E'
+    def _calculate_grade_from_overall(self, score):
+        """Calculate grade from score using OverallGrading."""
+        # Use OverallGrading from the assessment's grading preset
+        if self.assessment and self.assessment.grading_preset:
+            overall_grading = OverallGrading.objects.filter(
+                grading_preset=self.assessment.grading_preset,
+                min_score__lte=score,
+                max_score__gte=score
+            ).first()
+            if overall_grading:
+                return overall_grading.grade
         return '-'
 
 

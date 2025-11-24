@@ -8,6 +8,8 @@ class AcademicYear(models.Model):
     Academic Year (e.g., 2025).
     Branch-aware for multi-branch schools.
     Linked to a specific curriculum.
+
+    Note: is_current is now computed from dates, not manually set.
     """
     branch = models.ForeignKey(
         'branches.Branch',
@@ -33,10 +35,11 @@ class AcademicYear(models.Model):
         help_text='Auto-calculated as start_date + 1 year - 1 day'
     )
 
-    # Status
+    # Status - DEPRECATED: is_current is now computed from dates
+    # Kept for backwards compatibility but ignored in favor of computed property
     is_current = models.BooleanField(
         default=False,
-        help_text='Is this the current active academic year?'
+        help_text='DEPRECATED: Now auto-computed from dates'
     )
     is_active = models.BooleanField(default=True)
 
@@ -52,6 +55,28 @@ class AcademicYear(models.Model):
     def __str__(self):
         return f"{self.name} - {self.curriculum.name}"
 
+    @property
+    def computed_is_current(self):
+        """
+        Determine if this is the current academic year based on today's date.
+        Current = today falls between start_date and end_date (inclusive).
+        """
+        today = timezone.now().date()
+        return self.start_date <= today <= self.end_date
+
+    @property
+    def status(self):
+        """
+        Return the status of this academic year: 'current', 'upcoming', or 'past'.
+        """
+        today = timezone.now().date()
+        if self.start_date <= today <= self.end_date:
+            return 'current'
+        elif today < self.start_date:
+            return 'upcoming'
+        else:
+            return 'past'
+
     def save(self, *args, **kwargs):
         # Auto-generate name from start_date year
         if self.start_date:
@@ -63,13 +88,7 @@ class AcademicYear(models.Model):
             # Add 1 year minus 1 day
             self.end_date = self.start_date.replace(year=self.start_date.year + 1) - timedelta(days=1)
 
-        # If this is set as current, unset all others for this branch + curriculum
-        if self.is_current:
-            AcademicYear.objects.filter(
-                branch=self.branch,
-                curriculum=self.curriculum,
-                is_current=True
-            ).exclude(pk=self.pk).update(is_current=False)
+        # No longer manage is_current manually - it's computed from dates
         super().save(*args, **kwargs)
 
 
@@ -78,6 +97,8 @@ class Term(models.Model):
     Academic Term/Session (e.g., Term 1, Semester 1).
     Belongs to an Academic Year.
     Name is auto-generated from curriculum session_name + term_number.
+
+    Note: is_current is now computed from dates, not manually set.
     """
     academic_year = models.ForeignKey(
         AcademicYear,
@@ -99,10 +120,11 @@ class Term(models.Model):
     start_date = models.DateField()
     end_date = models.DateField()
 
-    # Status
+    # Status - DEPRECATED: is_current is now computed from dates
+    # Kept for backwards compatibility but ignored in favor of computed property
     is_current = models.BooleanField(
         default=False,
-        help_text='Is this the current active term?'
+        help_text='DEPRECATED: Now auto-computed from dates'
     )
     is_active = models.BooleanField(default=True)
 
@@ -117,6 +139,28 @@ class Term(models.Model):
 
     def __str__(self):
         return f"{self.academic_year.name} - {self.name}"
+
+    @property
+    def computed_is_current(self):
+        """
+        Determine if this is the current term/session based on today's date.
+        Current = today falls between start_date and end_date (inclusive).
+        """
+        today = timezone.now().date()
+        return self.start_date <= today <= self.end_date
+
+    @property
+    def status(self):
+        """
+        Return the status of this term: 'current', 'upcoming', or 'past'.
+        """
+        today = timezone.now().date()
+        if self.start_date <= today <= self.end_date:
+            return 'current'
+        elif today < self.start_date:
+            return 'upcoming'
+        else:
+            return 'past'
 
     @property
     def abbreviation(self):
@@ -144,12 +188,7 @@ class Term(models.Model):
                 # Fallback if no curriculum is linked
                 self.name = f"Term {self.term_number}"
 
-        # If this is set as current, unset all others for this branch
-        if self.is_current:
-            Term.objects.filter(
-                academic_year__branch=self.academic_year.branch,
-                is_current=True
-            ).exclude(pk=self.pk).update(is_current=False)
+        # No longer manage is_current manually - it's computed from dates
         super().save(*args, **kwargs)
 
 

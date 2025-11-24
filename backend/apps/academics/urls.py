@@ -131,6 +131,7 @@ urlpatterns = [
 
 	# Subject-based results submission (groups all papers for a subject)
 	path('assessments/<int:assessment_id>/subjects/<int:subject_id>/results/', views.SubjectResultsSubmissionView.as_view(), name='subject-results-submission'),
+	path('assessments/<int:assessment_id>/subjects/<int:subject_id>/calculate-grade/', views.SubjectGradeCalculationView.as_view(), name='subject-grade-calculation'),
 
 	# ===== STUDENT REPORTS =====
 	path('assessments/<int:assessment_id>/students/<int:student_id>/report/', views.StudentAssessmentReportView.as_view(), name='student-assessment-report'),

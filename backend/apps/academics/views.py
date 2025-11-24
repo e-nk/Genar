@@ -6595,6 +6595,101 @@ class SubjectResultsSubmissionView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
+class SubjectGradeCalculationView(APIView):
+    """
+    Calculate grade for a subject based on total score across all papers.
+    Used for real-time grade calculation in the frontend.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id, subject_id):
+        """Calculate grade for a total score."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'grading_preset'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get subject
+            subject = Subject.objects.get(id=subject_id)
+
+            # Get total score from request
+            total_score = request.data.get('total_score')
+            if total_score is None:
+                return Response({
+                    'error': 'total_score is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                total_score = float(total_score)
+            except (ValueError, TypeError):
+                return Response({
+                    'error': 'Invalid total_score value'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get total max score for this subject in the assessment
+            total_max_score = AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=subject
+            ).aggregate(total=models.Sum('max_score'))['total'] or 0
+
+            if total_max_score == 0:
+                return Response({
+                    'grade': '',
+                    'points': None,
+                    'remarks': ''
+                })
+
+            # Calculate percentage
+            percentage = (total_score / float(total_max_score)) * 100
+
+            # Get grade from SubjectGrading
+            grading = SubjectGrading.objects.filter(
+                grading_preset=assessment.grading_preset,
+                subject=subject,
+                min_score__lte=percentage,
+                max_score__gte=percentage
+            ).first()
+
+            if grading:
+                # Get points from Grade model
+                grade_obj = Grade.objects.filter(
+                    curriculum=assessment.grading_preset.curriculum,
+                    abbreviation=grading.grade
+                ).first()
+
+                return Response({
+                    'grade': grading.grade,
+                    'points': grade_obj.points if grade_obj else 0,
+                    'remarks': grading.remarks or ''
+                })
+
+            return Response({
+                'grade': '',
+                'points': None,
+                'remarks': ''
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Subject.DoesNotExist:
+            return Response({
+                'error': 'Subject not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 class AssessmentStatisticsView(APIView):
     """
     Get comprehensive statistics for an assessment dashboard.

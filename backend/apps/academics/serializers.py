@@ -245,14 +245,16 @@ class GradingPresetSerializer(serializers.ModelSerializer):
     preset_subjects = GradingPresetSubjectSerializer(many=True, read_only=True)
     grading_criteria = serializers.SerializerMethodField()
     subject_count = serializers.SerializerMethodField()
-    subjects_with_grading = serializers.SerializerMethodField()  # NEW
+    subjects_with_grading = serializers.SerializerMethodField()
+    grade_tag_name = serializers.CharField(source='grade_tag.name', read_only=True)
 
     class Meta:
         model = GradingPreset
         fields = [
             'id', 'curriculum', 'name', 'status', 'best_pick_count',
+            'grade_tag', 'grade_tag_name',
             'subject_count', 'subjects_with_grading', 'preset_subjects',
-            'grading_criteria',  # Added grading_criteria
+            'grading_criteria',
             'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']

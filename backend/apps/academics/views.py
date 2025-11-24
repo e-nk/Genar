@@ -460,24 +460,31 @@ class SubjectDetailView(APIView):
 class GradeListView(APIView):
     """List all grades for a curriculum."""
     permission_classes = [IsAuthenticated]
-    
+
     def get(self, request, curriculum_id):
-        """Get all grades for curriculum."""
+        """Get all grades for curriculum. Optionally filter by tag."""
         try:
             curriculum = Curriculum.objects.get(
                 id=curriculum_id,
                 branch=request.active_branch
             )
-            
+
             grades = Grade.objects.filter(
                 curriculum=curriculum
-            ).order_by('-points')  # Highest points first
-            
+            )
+
+            # Filter by tag if provided
+            tag_id = request.query_params.get('tag')
+            if tag_id:
+                grades = grades.filter(tag_id=tag_id)
+
+            grades = grades.order_by('-points')  # Highest points first
+
             serializer = GradeSerializer(grades, many=True)
             return Response({
                 'grades': serializer.data
             })
-            
+
         except Curriculum.DoesNotExist:
             return Response({
                 'error': 'Curriculum not found'

@@ -655,15 +655,24 @@ class GradingPreset(models.Model):
         ('complete', 'Complete'),
         ('incomplete', 'Incomplete'),
     ]
-    
+
     curriculum = models.ForeignKey(
         Curriculum,
         on_delete=models.CASCADE,
         null=True,
-    		blank=True,
+        blank=True,
         related_name='grading_presets'
     )
-    
+
+    grade_tag = models.ForeignKey(
+        GradeTag,
+        on_delete=models.SET_NULL,
+        related_name='grading_presets',
+        null=True,
+        blank=True,
+        help_text='Grade tag to use for this preset (filters available grades)'
+    )
+
     # Preset Info
     name = models.CharField(max_length=200, help_text='Preset name (e.g., CLASS 8)')
     status = models.CharField(

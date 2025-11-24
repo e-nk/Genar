@@ -14,11 +14,13 @@ import A4Container from '@/components/A4Container';
 
 interface PresetSubject {
   id: number;
-  subject: number;
+  subject: number | null;
   subject_name: string;
   subject_code: string;
   subject_abbreviation: string;
   has_grading: boolean;
+  is_overall: boolean;
+  status: string;
 }
 
 interface GradingCriteria {
@@ -234,7 +236,10 @@ export default function GradingPresetDetailPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {preset.preset_subjects.map((subject) => (
+                    {/* Regular subjects first, then Overall at the end */}
+                    {preset.preset_subjects
+                      .filter(s => !s.is_overall)
+                      .map((subject) => (
                       <tr key={subject.id} className="border-b border-gray-100 hover:bg-gray-50">
                         <td className="py-2 px-2 border border-gray-200">
                           <p className="text-sm font-medium text-gray-900">{subject.subject_name}</p>
@@ -260,6 +265,45 @@ export default function GradingPresetDetailPage() {
                           <button
                             onClick={() => router.push(
                               `/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/${subject.subject}/grading`
+                            )}
+                            className="text-xs text-school-primary-navy hover:underline font-medium"
+                          >
+                            View Grading
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {/* Overall entry - always at the bottom */}
+                    {preset.preset_subjects
+                      .filter(s => s.is_overall)
+                      .map((subject) => (
+                      <tr key={subject.id} className="border-b border-gray-100 hover:bg-gray-50 bg-blue-50/30">
+                        <td className="py-2 px-2 border border-gray-200">
+                          <p className="text-sm font-bold text-gray-900">{subject.subject_name}</p>
+                        </td>
+                        <td className="py-2 px-2 border border-gray-200">
+                          <p className="text-sm text-gray-700">{subject.subject_code}</p>
+                        </td>
+                        <td className="py-2 px-2 border border-gray-200">
+                          <p className="text-sm text-gray-700">{subject.subject_abbreviation}</p>
+                        </td>
+                        <td className="py-2 px-2 border border-gray-200">
+                          {subject.has_grading ? (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-green-100 text-green-700">
+                              Complete
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-700">
+                              Pending
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-right border border-gray-200 space-x-2">
+                          <span className="text-xs text-gray-500">Class & Head Teacher Remarks</span>
+                          <span className="mx-1.5 text-gray-300">|</span>
+                          <button
+                            onClick={() => router.push(
+                              `/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/overall-grading`
                             )}
                             className="text-xs text-school-primary-navy hover:underline font-medium"
                           >

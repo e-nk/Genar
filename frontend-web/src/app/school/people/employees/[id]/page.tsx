@@ -1022,10 +1022,12 @@ export default function EmployeeDetailPage() {
                 </select>
               </div>
 
-              {employee?.role_name && (
+              {employee?.roles && employee.roles.length > 0 && (
                 <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                  <p className="text-xs text-gray-600">Current Role:</p>
-                  <p className="text-sm font-medium text-gray-900">{employee.role_name}</p>
+                  <p className="text-xs text-gray-600">Current Roles:</p>
+                  <p className="text-sm font-medium text-gray-900">
+                    {employee.roles.map(r => r.role_name).join(', ')}
+                  </p>
                 </div>
               )}
             </div>

@@ -8,48 +8,68 @@ logger = logging.getLogger(__name__)
 class BranchContextMiddleware(MiddlewareMixin):
     """
     Middleware to set active branch context.
+    Priority order:
+    1. X-Branch header (from frontend localStorage)
+    2. Session
+    3. Cache
+    4. User's default branch (employee branch or main branch)
     """
-    
+
     def process_request(self, request):
         """Add active branch to request."""
         logger.info(f"BranchContextMiddleware - Path: {request.path}, User: {request.user}")
-        
+
         request.active_branch = None
-        
+
         if not request.user.is_authenticated:
             logger.info("User not authenticated, skipping branch context")
             return
-        
+
         logger.info(f"Processing branch for user: {request.user.email}")
-        
-        # Try to get active branch from session first
+
+        # PRIORITY 1: Check X-Branch header from frontend (most reliable on fresh browsers)
+        x_branch_id = request.headers.get('X-Branch')
+        if x_branch_id:
+            try:
+                from apps.branches.models import Branch
+                branch = Branch.objects.get(id=int(x_branch_id), is_active=True)
+                request.active_branch = branch
+                # Also update session and cache to stay in sync
+                request.session['active_branch_id'] = branch.id
+                cache.set(f'user_branch_{request.user.id}', branch.id, timeout=None)
+                logger.info(f"✅ Active branch from X-Branch header: {branch.name}")
+                return
+            except (Branch.DoesNotExist, ValueError, TypeError):
+                logger.warning(f"❌ X-Branch header invalid: {x_branch_id}")
+
+        # PRIORITY 2: Try to get active branch from session
         active_branch_id = request.session.get('active_branch_id')
         logger.info(f"Session branch ID: {active_branch_id}")
-        
-        # If not in session, try cache
+
+        # PRIORITY 3: If not in session, try cache
         if not active_branch_id:
             active_branch_id = cache.get(f'user_branch_{request.user.id}')
             logger.info(f"Cache branch ID: {active_branch_id}")
             if active_branch_id:
                 # Save to session
                 request.session['active_branch_id'] = active_branch_id
-        
+
         if active_branch_id:
             try:
                 from apps.branches.models import Branch
                 request.active_branch = Branch.objects.get(
-                    id=active_branch_id, 
+                    id=active_branch_id,
                     is_active=True
                 )
                 logger.info(f"✅ Active branch set: {request.active_branch.name}")
                 return
             except Branch.DoesNotExist:
                 logger.warning(f"❌ Branch ID {active_branch_id} not found")
-        
-        # If no session/cache branch, get user's default branch
+
+        # PRIORITY 4: If no session/cache branch, get user's default branch
         logger.info("Attempting to get default branch")
         request.active_branch = self.get_user_default_branch(request.user)
-        
+
         if request.active_branch:
             # Save to session and cache for next time
             request.session['active_branch_id'] = request.active_branch.id

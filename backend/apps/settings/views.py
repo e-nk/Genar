@@ -600,22 +600,25 @@ class SchoolBranchesView(APIView):
 class SwitchBranchView(APIView):
     """Switch user's active branch (for multi-branch schools)."""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request):
         branch_id = request.data.get('branch_id')
-        
+
         if not branch_id:
             return Response({
                 'error': 'Branch ID required'
             }, status=status.HTTP_400_BAD_REQUEST)
-        
+
         try:
             from apps.branches.models import Branch
+            from django.core.cache import cache
+
             branch = Branch.objects.get(id=branch_id, is_active=True)
-            
-            # Update user's current branch in session
+
+            # Update user's current branch in session AND cache
             request.session['active_branch_id'] = branch.id
-            
+            cache.set(f'user_branch_{request.user.id}', branch.id, timeout=None)
+
             return Response({
                 'success': True,
                 'branch': {
@@ -625,7 +628,7 @@ class SwitchBranchView(APIView):
                     'is_main': branch.is_main,
                 }
             })
-            
+
         except Branch.DoesNotExist:
             return Response({
                 'error': 'Branch not found'

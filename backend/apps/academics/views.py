@@ -5841,12 +5841,12 @@ class StudentAssessmentReportView(APIView):
 class AssessmentResultsOverviewView(APIView):
     """
     Get overview of results submission for an assessment.
-    Lists all subject-classroom combinations with submission status.
+    Lists subjects (grouped) with classroom combinations and submission status.
     """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
-        """Get results overview showing subject-classroom combinations."""
+        """Get results overview showing subject-classroom combinations (grouped by subject)."""
         branch = getattr(request, 'active_branch', None)
 
         if not branch:
@@ -5870,62 +5870,88 @@ class AssessmentResultsOverviewView(APIView):
                 assessment=assessment
             ).select_related('classroom')
 
-            # Get all papers for this assessment
+            # Get all papers for this assessment, grouped by subject
             papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject')
+            ).select_related('subject').order_by('subject__name', 'paper_number')
+
+            # Group papers by subject
+            subjects_map = {}
+            for paper in papers:
+                subject_id = paper.subject.id
+                if subject_id not in subjects_map:
+                    subjects_map[subject_id] = {
+                        'subject': paper.subject,
+                        'papers': [],
+                        'total_max_score': 0,
+                    }
+                subjects_map[subject_id]['papers'].append(paper)
+                subjects_map[subject_id]['total_max_score'] += paper.max_score
 
             # Build subject-classroom combinations
             results_data = []
-            
-            for paper in papers:
-                subject = paper.subject
-                
+            from apps.academics.models import StudentSubject
+
+            for subject_id, subject_data in subjects_map.items():
+                subject = subject_data['subject']
+                subject_papers = subject_data['papers']
+                total_max_score = subject_data['total_max_score']
+                paper_count = len(subject_papers)
+
                 for assessment_classroom in assessment_classrooms:
                     classroom = assessment_classroom.classroom
-                    
+
                     # Count students in this classroom taking this subject
-                    from apps.academics.models import StudentSubject
                     students_taking_subject = StudentSubject.objects.filter(
                         classroom=classroom,
                         subject=subject
                     ).count()
-                    
+
                     if students_taking_subject == 0:
                         continue  # Skip if no students in this classroom take this subject
-                    
-                    # Count submitted results for this paper-classroom combo
-                    submitted_count = AssessmentResult.objects.filter(
-                        assessment_paper=paper,
-                        assessment_student__classroom=classroom,
-                        score__isnull=False
-                    ).count()
-                    
+
+                    # Count submitted results across ALL papers for this subject
+                    # A student is "submitted" if they have scores for ALL papers of the subject
+                    total_paper_results = 0
+                    for paper in subject_papers:
+                        paper_submitted = AssessmentResult.objects.filter(
+                            assessment_paper=paper,
+                            assessment_student__classroom=classroom,
+                            score__isnull=False
+                        ).count()
+                        total_paper_results += paper_submitted
+
+                    # Expected total = students * papers
+                    expected_total = students_taking_subject * paper_count
+
+                    # Calculate how many students are fully submitted (all papers)
+                    # For simplicity, we'll show paper completion ratio
+                    submitted_students = total_paper_results // paper_count if paper_count > 0 else 0
+
                     # Determine status
-                    if submitted_count == 0:
+                    if total_paper_results == 0:
                         submission_status = 'pending'
-                    elif submitted_count < students_taking_subject:
+                    elif total_paper_results < expected_total:
                         submission_status = 'partial'
                     else:
                         submission_status = 'complete'
-                    
+
                     results_data.append({
-                        'id': f"{paper.id}_{classroom.id}",  # Composite ID
                         'subject_id': subject.id,
                         'subject_code': subject.code,
                         'subject_name': subject.name,
-                        'paper_id': paper.id,
-                        'paper_code': paper.code,
-                        'paper_name': paper.paper_name,
+                        'paper_count': paper_count,
+                        'total_max_score': float(total_max_score),
                         'classroom_id': classroom.id,
-                        'classroom_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                        'classroom_name': classroom.name,
                         'classroom_full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
-                        'submissions': f"{submitted_count}/{students_taking_subject}",
-                        'submitted_count': submitted_count,
                         'total_students': students_taking_subject,
+                        'submitted_count': submitted_students,
                         'status': submission_status,
-                        'max_marks': paper.max_score,
                     })
+
+            # Sort by subject name, then classroom
+            results_data.sort(key=lambda x: (x['subject_name'], x['classroom_name']))
 
             return Response({
                 'results': results_data

@@ -6255,6 +6255,320 @@ class AssessmentResultsCalculateGradeView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class SubjectResultsSubmissionView(APIView):
+    """
+    Subject-based results submission.
+    Groups all papers for a subject and allows entering all scores at once.
+    Calculates total score and grade automatically.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id, subject_id):
+        """
+        Get results form for a subject with all its papers.
+        Returns students with columns for each paper.
+        """
+        branch = getattr(request, 'active_branch', None)
+        classroom_id = request.query_params.get('classroom')
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not classroom_id:
+            return Response({
+                'error': 'Classroom ID is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'grading_preset', 'academic_year', 'term', 'curriculum_level', 'assessment_type'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get subject
+            subject = Subject.objects.get(id=subject_id)
+
+            # Get all papers for this subject in this assessment (ordered by paper_number)
+            papers = AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=subject
+            ).order_by('paper_number')
+
+            if not papers.exists():
+                return Response({
+                    'error': 'No papers found for this subject in this assessment'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Get students who take this subject in this classroom
+            from apps.academics.models import StudentSubject
+            student_subjects = StudentSubject.objects.filter(
+                classroom=classroom,
+                subject=subject
+            ).select_related('student')
+
+            # Get enrolled students in assessment from this classroom
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                classroom=classroom,
+                student__in=[ss.student for ss in student_subjects]
+            ).select_related('student').order_by('student__admission_number')
+
+            # Calculate total max score for the subject
+            total_max_score = sum(p.max_score for p in papers)
+
+            # Build papers info
+            papers_info = [{
+                'id': p.id,
+                'paper_number': p.paper_number,
+                'code': p.code,
+                'name': p.paper_name,
+                'abbreviation': p.abbreviation,
+                'max_score': float(p.max_score),
+            } for p in papers]
+
+            # Build results data for each student
+            results_data = []
+            for enrollment in enrolled_students:
+                student_data = {
+                    'enrollment_id': enrollment.id,
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'papers': {},
+                    'total_score': None,
+                    'total_grade': '',
+                    'total_points': None,
+                    'status': 'present',
+                }
+
+                # Get results for each paper
+                total_score = 0
+                all_papers_entered = True
+
+                for paper in papers:
+                    existing_result = AssessmentResult.objects.filter(
+                        assessment_student=enrollment,
+                        assessment_paper=paper
+                    ).first()
+
+                    if existing_result and existing_result.score is not None:
+                        student_data['papers'][paper.id] = {
+                            'score': float(existing_result.score),
+                            'grade': existing_result.grade,
+                            'status': existing_result.status,
+                        }
+                        total_score += float(existing_result.score)
+                        if existing_result.status in ['absent', 'irregularity']:
+                            student_data['status'] = existing_result.status
+                    else:
+                        student_data['papers'][paper.id] = {
+                            'score': None,
+                            'grade': '',
+                            'status': 'present',
+                        }
+                        all_papers_entered = False
+
+                # Calculate total grade if all papers have scores
+                if all_papers_entered and student_data['status'] == 'present':
+                    student_data['total_score'] = total_score
+                    # Calculate percentage and get grade
+                    percentage = (total_score / total_max_score) * 100 if total_max_score > 0 else 0
+                    grade_info = self._get_grade_for_percentage(assessment, subject, percentage)
+                    student_data['total_grade'] = grade_info.get('grade', '')
+                    student_data['total_points'] = grade_info.get('points')
+
+                results_data.append(student_data)
+
+            return Response({
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name,
+                },
+                'subject': {
+                    'id': subject.id,
+                    'name': subject.name,
+                    'code': subject.code,
+                    'abbreviation': subject.abbreviation,
+                },
+                'papers': papers_info,
+                'total_max_score': float(total_max_score),
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                },
+                'results': results_data
+            })
+
+        except (Assessment.DoesNotExist, Subject.DoesNotExist, Class.DoesNotExist) as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def _get_grade_for_percentage(self, assessment, subject, percentage):
+        """Get grade info for a percentage score."""
+        try:
+            grading = SubjectGrading.objects.filter(
+                grading_preset=assessment.grading_preset,
+                subject=subject,
+                min_score__lte=percentage,
+                max_score__gte=percentage
+            ).first()
+
+            if grading:
+                # Get points from Grade model
+                grade_obj = Grade.objects.filter(
+                    curriculum=assessment.grading_preset.curriculum,
+                    abbreviation=grading.grade
+                ).first()
+
+                return {
+                    'grade': grading.grade,
+                    'points': grade_obj.points if grade_obj else 0,
+                    'remarks': grading.remarks
+                }
+        except Exception:
+            pass
+
+        return {'grade': '', 'points': None, 'remarks': ''}
+
+    def post(self, request, assessment_id, subject_id):
+        """
+        Submit results for all papers of a subject at once.
+
+        Expects:
+        {
+            "results": [
+                {
+                    "enrollment_id": 123,
+                    "papers": {
+                        "paper_id_1": {"score": 10, "status": "present"},
+                        "paper_id_2": {"score": 23, "status": "present"},
+                        "paper_id_3": {"score": 35, "status": "present"}
+                    },
+                    "remarks": "optional"
+                }
+            ]
+        }
+        """
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get subject
+            subject = Subject.objects.get(id=subject_id)
+
+            # Get all papers for this subject
+            papers = {
+                str(p.id): p for p in AssessmentPaper.objects.filter(
+                    assessment=assessment,
+                    subject=subject
+                )
+            }
+
+            if not papers:
+                return Response({
+                    'error': 'No papers found for this subject'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            # Get teacher
+            teacher = None
+            if request.user.is_staff and hasattr(request.user, 'employee_profile'):
+                teacher = request.user.employee_profile
+
+            results_data = request.data.get('results', [])
+            if not results_data:
+                return Response({
+                    'error': 'No results data provided'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            total_created = 0
+            total_updated = 0
+
+            for result_entry in results_data:
+                enrollment_id = result_entry.get('enrollment_id')
+                papers_scores = result_entry.get('papers', {})
+                remarks = result_entry.get('remarks', '')
+
+                try:
+                    enrollment = AssessmentStudent.objects.get(id=enrollment_id)
+
+                    # Save each paper's score
+                    for paper_id_str, paper_data in papers_scores.items():
+                        paper = papers.get(paper_id_str)
+                        if not paper:
+                            continue
+
+                        score = paper_data.get('score')
+                        result_status = paper_data.get('status', 'present')
+
+                        # Parse score
+                        parsed_score = None
+                        if score is not None and score != '' and score != 'null':
+                            try:
+                                from decimal import Decimal
+                                parsed_score = Decimal(str(score))
+                                if parsed_score > paper.max_score:
+                                    parsed_score = Decimal(str(paper.max_score))
+                                elif parsed_score < 0:
+                                    parsed_score = Decimal('0')
+                            except (ValueError, TypeError):
+                                parsed_score = None
+
+                        # Create or update result
+                        result, created = AssessmentResult.objects.update_or_create(
+                            assessment_student=enrollment,
+                            assessment_paper=paper,
+                            defaults={
+                                'score': parsed_score,
+                                'status': result_status,
+                                'remarks': remarks,
+                                'submitted_by': teacher,
+                            }
+                        )
+
+                        if not created:
+                            result.save()  # Recalculate grade
+
+                        if created:
+                            total_created += 1
+                        else:
+                            total_updated += 1
+
+                except AssessmentStudent.DoesNotExist:
+                    continue
+
+            return Response({
+                'message': f'Successfully saved results. Created: {total_created}, Updated: {total_updated}',
+                'created': total_created,
+                'updated': total_updated
+            })
+
+        except (Assessment.DoesNotExist, Subject.DoesNotExist) as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 class AssessmentStatisticsView(APIView):
     """
     Get comprehensive statistics for an assessment dashboard.

@@ -6638,10 +6638,11 @@ class SubjectGradeCalculationView(APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             # Get total max score for this subject in the assessment
+            from django.db.models import Sum
             total_max_score = AssessmentPaper.objects.filter(
                 assessment=assessment,
                 subject=subject
-            ).aggregate(total=models.Sum('max_score'))['total'] or 0
+            ).aggregate(total=Sum('max_score'))['total'] or 0
 
             if total_max_score == 0:
                 return Response({

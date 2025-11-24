@@ -462,7 +462,7 @@ class GradeListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, curriculum_id):
-        """Get all grades for curriculum. Optionally filter by tag."""
+        """Get all grades for curriculum. Filter by tag or untagged."""
         try:
             curriculum = Curriculum.objects.get(
                 id=curriculum_id,
@@ -473,10 +473,16 @@ class GradeListView(APIView):
                 curriculum=curriculum
             )
 
-            # Filter by tag if provided
+            # Filter by tag if provided, or filter for untagged grades
             tag_id = request.query_params.get('tag')
+            untagged = request.query_params.get('untagged')
+
             if tag_id:
+                # Filter by specific tag
                 grades = grades.filter(tag_id=tag_id)
+            elif untagged == 'true':
+                # Filter for untagged grades only (tag is null)
+                grades = grades.filter(tag__isnull=True)
 
             grades = grades.order_by('-points')  # Highest points first
 

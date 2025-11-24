@@ -214,6 +214,7 @@ CORS_ALLOW_HEADERS = [
     'x-csrftoken',
     'x-requested-with',
     'x-tenant',
+    'x-branch',
 ]
 # REST Framework
 REST_FRAMEWORK = {

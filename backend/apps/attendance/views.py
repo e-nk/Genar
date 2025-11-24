@@ -684,9 +684,9 @@ class AttendanceExportView(APIView):
 
         # Get classrooms
         if classroom_id:
-            classrooms = Class.objects.filter(id=classroom_id, branch=branch, is_active=True)
+            classrooms = list(Class.objects.filter(id=classroom_id, branch=branch, is_active=True))
         else:
-            classrooms = Class.objects.filter(branch=branch, is_active=True).order_by('name')
+            classrooms = list(Class.objects.filter(branch=branch, is_active=True).order_by('name'))
 
         # Remove default sheet
         wb.remove(wb.active)
@@ -696,19 +696,19 @@ class AttendanceExportView(APIView):
             ws = wb.create_sheet(title=classroom.name[:31])  # Excel sheet name limit
 
             # Get sessions for this classroom in date range
-            sessions = AttendanceSession.objects.filter(
+            sessions = list(AttendanceSession.objects.filter(
                 classroom=classroom,
                 date__gte=date_from,
                 date__lte=date_to
-            ).order_by('date').prefetch_related('attendance_records__student')
+            ).order_by('date').prefetch_related('attendance_records__student'))
 
             # Get all students in classroom
-            students = Student.objects.filter(
+            students = list(Student.objects.filter(
                 current_class=classroom,
                 status='active'
-            ).order_by('admission_number')
+            ).order_by('admission_number'))
 
-            if not students.exists():
+            if not students:
                 ws['A1'] = f"No active students in {classroom.name}"
                 continue
 
@@ -807,7 +807,8 @@ class AttendanceExportView(APIView):
                 rate_cell.alignment = Alignment(horizontal='center')
 
             # Add summary row at bottom
-            summary_row = len(students) + 3
+            student_count = len(students)
+            summary_row = student_count + 3
             ws.cell(row=summary_row, column=1, value='TOTALS').font = Font(bold=True)
 
         # If no classrooms, create empty sheet

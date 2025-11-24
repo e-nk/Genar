@@ -5,8 +5,10 @@ from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
 from django.core.cache import cache
 from django.utils import timezone
+from django.http import HttpResponse
 from datetime import datetime, timedelta
 import logging
+import io
 
 from .models import AttendanceSession, AttendanceRecord
 from apps.academics.models import Class
@@ -613,3 +615,216 @@ class AttendanceReportView(APIView):
             },
             'daily_breakdown': daily_data
         })
+
+
+class AttendanceExportView(APIView):
+    """Export attendance data to Excel."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Export attendance report as Excel file."""
+        try:
+            import openpyxl
+            from openpyxl.styles import Font, Alignment, PatternFill, Border, Side
+            from openpyxl.utils import get_column_letter
+        except ImportError:
+            return Response({
+                'error': 'openpyxl is required for Excel export'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Parse parameters
+        date_to_str = request.query_params.get('date_to')
+        date_from_str = request.query_params.get('date_from')
+        classroom_id = request.query_params.get('classroom')
+
+        if date_to_str:
+            try:
+                date_to = datetime.strptime(date_to_str, '%Y-%m-%d').date()
+            except ValueError:
+                date_to = timezone.now().date()
+        else:
+            date_to = timezone.now().date()
+
+        if date_from_str:
+            try:
+                date_from = datetime.strptime(date_from_str, '%Y-%m-%d').date()
+            except ValueError:
+                date_from = date_to - timedelta(days=30)
+        else:
+            date_from = date_to - timedelta(days=30)
+
+        # Create workbook
+        wb = openpyxl.Workbook()
+
+        # Styles
+        header_font = Font(bold=True, color='FFFFFF')
+        header_fill = PatternFill(start_color='1E293B', end_color='1E293B', fill_type='solid')
+        header_alignment = Alignment(horizontal='center', vertical='center')
+        thin_border = Border(
+            left=Side(style='thin'),
+            right=Side(style='thin'),
+            top=Side(style='thin'),
+            bottom=Side(style='thin')
+        )
+
+        # Status colors
+        status_fills = {
+            'present': PatternFill(start_color='DCFCE7', end_color='DCFCE7', fill_type='solid'),
+            'absent': PatternFill(start_color='FEE2E2', end_color='FEE2E2', fill_type='solid'),
+            'late': PatternFill(start_color='FEF3C7', end_color='FEF3C7', fill_type='solid'),
+            'excused': PatternFill(start_color='DBEAFE', end_color='DBEAFE', fill_type='solid'),
+        }
+
+        # Get classrooms
+        if classroom_id:
+            classrooms = Class.objects.filter(id=classroom_id, branch=branch, is_active=True)
+        else:
+            classrooms = Class.objects.filter(branch=branch, is_active=True).order_by('name')
+
+        # Remove default sheet
+        wb.remove(wb.active)
+
+        for classroom in classrooms:
+            # Create sheet for each classroom
+            ws = wb.create_sheet(title=classroom.name[:31])  # Excel sheet name limit
+
+            # Get sessions for this classroom in date range
+            sessions = AttendanceSession.objects.filter(
+                classroom=classroom,
+                date__gte=date_from,
+                date__lte=date_to
+            ).order_by('date').prefetch_related('attendance_records__student')
+
+            # Get all students in classroom
+            students = Student.objects.filter(
+                current_class=classroom,
+                status='active'
+            ).order_by('admission_number')
+
+            if not students.exists():
+                ws['A1'] = f"No active students in {classroom.name}"
+                continue
+
+            # Build date columns
+            dates = []
+            current_date = date_from
+            while current_date <= date_to:
+                dates.append(current_date)
+                current_date += timedelta(days=1)
+
+            # Header row
+            ws['A1'] = 'Admission No.'
+            ws['B1'] = 'Student Name'
+
+            for col_idx, date in enumerate(dates, start=3):
+                cell = ws.cell(row=1, column=col_idx, value=date.strftime('%d/%m'))
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = header_alignment
+                cell.border = thin_border
+                ws.column_dimensions[get_column_letter(col_idx)].width = 8
+
+            # Summary columns
+            summary_start = len(dates) + 3
+            summary_headers = ['Present', 'Absent', 'Late', 'Excused', 'Rate %']
+            for idx, header in enumerate(summary_headers):
+                cell = ws.cell(row=1, column=summary_start + idx, value=header)
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = header_alignment
+                cell.border = thin_border
+
+            # Style first two header cells
+            for col in ['A', 'B']:
+                cell = ws[f'{col}1']
+                cell.font = header_font
+                cell.fill = header_fill
+                cell.alignment = header_alignment
+                cell.border = thin_border
+
+            ws.column_dimensions['A'].width = 15
+            ws.column_dimensions['B'].width = 25
+
+            # Build session lookup
+            session_records = {}
+            for session in sessions:
+                for record in session.attendance_records.all():
+                    key = (session.date, record.student_id)
+                    session_records[key] = record.status
+
+            # Data rows
+            for row_idx, student in enumerate(students, start=2):
+                ws.cell(row=row_idx, column=1, value=student.admission_number).border = thin_border
+                ws.cell(row=row_idx, column=2, value=student.full_name).border = thin_border
+
+                present_count = 0
+                absent_count = 0
+                late_count = 0
+                excused_count = 0
+
+                for col_idx, date in enumerate(dates, start=3):
+                    status_val = session_records.get((date, student.id), '-')
+                    cell = ws.cell(row=row_idx, column=col_idx)
+                    cell.border = thin_border
+                    cell.alignment = Alignment(horizontal='center')
+
+                    if status_val == 'present':
+                        cell.value = 'P'
+                        cell.fill = status_fills['present']
+                        present_count += 1
+                    elif status_val == 'absent':
+                        cell.value = 'A'
+                        cell.fill = status_fills['absent']
+                        absent_count += 1
+                    elif status_val == 'late':
+                        cell.value = 'L'
+                        cell.fill = status_fills['late']
+                        late_count += 1
+                    elif status_val == 'excused':
+                        cell.value = 'E'
+                        cell.fill = status_fills['excused']
+                        excused_count += 1
+                    else:
+                        cell.value = '-'
+
+                # Summary cells
+                total = present_count + absent_count + late_count + excused_count
+                rate = round(((present_count + late_count) / total) * 100, 1) if total > 0 else 0
+
+                ws.cell(row=row_idx, column=summary_start, value=present_count).border = thin_border
+                ws.cell(row=row_idx, column=summary_start + 1, value=absent_count).border = thin_border
+                ws.cell(row=row_idx, column=summary_start + 2, value=late_count).border = thin_border
+                ws.cell(row=row_idx, column=summary_start + 3, value=excused_count).border = thin_border
+                rate_cell = ws.cell(row=row_idx, column=summary_start + 4, value=f"{rate}%")
+                rate_cell.border = thin_border
+                rate_cell.alignment = Alignment(horizontal='center')
+
+            # Add summary row at bottom
+            summary_row = len(students) + 3
+            ws.cell(row=summary_row, column=1, value='TOTALS').font = Font(bold=True)
+
+        # If no classrooms, create empty sheet
+        if len(wb.sheetnames) == 0:
+            ws = wb.create_sheet(title='No Data')
+            ws['A1'] = 'No classrooms found for the selected criteria'
+
+        # Create response
+        output = io.BytesIO()
+        wb.save(output)
+        output.seek(0)
+
+        filename = f"attendance_report_{date_from}_{date_to}.xlsx"
+        response = HttpResponse(
+            output.read(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        )
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+
+        return response

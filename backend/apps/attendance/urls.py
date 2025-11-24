@@ -12,6 +12,7 @@ urlpatterns = [
 
     # Reports
     path('reports/', views.AttendanceReportView.as_view(), name='reports'),
+    path('export/', views.AttendanceExportView.as_view(), name='export'),
 
     # Sessions
     path('sessions/', views.AttendanceSessionListView.as_view(), name='session-list'),

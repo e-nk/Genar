@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Assessment Report - {{ student.full_name }}</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 10mm;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Helvetica', 'Arial', sans-serif;
+            font-size: 11px;
+            color: #1f2937;
+            line-height: 1.4;
+            background: #ffffff;
+        }
+
+        /* ===== HEADER SECTION ===== */
+        .header {
+            border-bottom: 2px solid #d1d5db;
+            padding-bottom: 12px;
+            margin-bottom: 12px;
+        }
+
+        .header-row {
+            width: 100%;
+        }
+
+        .header-row td {
+            vertical-align: top;
+        }
+
+        .school-logo {
+            width: 70px;
+            height: 70px;
+            object-fit: contain;
+        }
+
+        .logo-placeholder {
+            width: 70px;
+            height: 70px;
+            background: #f3f4f6;
+            border: 1px solid #d1d5db;
+            text-align: center;
+            line-height: 70px;
+            color: #9ca3af;
+            font-size: 24px;
+        }
+
+        .school-name {
+            font-size: 14px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #1f2937;
+            margin-bottom: 2px;
+        }
+
+        .school-address {
+            font-size: 10px;
+            color: #6b7280;
+        }
+
+        .report-title {
+            text-align: right;
+        }
+
+        .report-title h1 {
+            font-size: 14px;
+            font-weight: bold;
+            text-transform: uppercase;
+            color: #1f2937;
+            margin-bottom: 4px;
+        }
+
+        .report-title .assessment-info {
+            font-size: 11px;
+            color: #4b5563;
+            font-weight: 500;
+        }
+
+        /* ===== STUDENT DETAILS ===== */
+        .student-section {
+            background: #f9fafb;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #e5e7eb;
+        }
+
+        .student-row {
+            width: 100%;
+        }
+
+        .student-row td {
+            vertical-align: top;
+        }
+
+        .student-photo {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid #d1d5db;
+        }
+
+        .photo-placeholder {
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: #e5e7eb;
+            border: 2px solid #d1d5db;
+            text-align: center;
+            line-height: 65px;
+            font-size: 18px;
+            font-weight: bold;
+            color: #9ca3af;
+        }
+
+        .student-info-grid {
+            width: 100%;
+        }
+
+        .student-info-grid td {
+            padding: 4px 8px;
+            vertical-align: top;
+        }
+
+        .info-label {
+            font-size: 9px;
+            color: #6b7280;
+            text-transform: uppercase;
+            font-weight: 600;
+            margin-bottom: 2px;
+        }
+
+        .info-value {
+            font-size: 11px;
+            font-weight: bold;
+            color: #1f2937;
+        }
+
+        /* ===== TABLES ===== */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 12px;
+        }
+
+        th, td {
+            border: 1px solid #d1d5db;
+            padding: 6px 8px;
+            text-align: center;
+            font-size: 11px;
+        }
+
+        th {
+            background: #f3f4f6;
+            font-weight: bold;
+            color: #374151;
+        }
+
+        th.text-left, td.text-left {
+            text-align: left;
+        }
+
+        .th-two-line {
+            line-height: 1.2;
+        }
+
+        .th-sub {
+            font-weight: normal;
+            font-size: 9px;
+            color: #6b7280;
+        }
+
+        /* Performance Table */
+        .performance-table th:first-child {
+            text-align: left;
+        }
+
+        .performance-table td:first-child {
+            text-align: left;
+        }
+
+        .current-label {
+            font-weight: 600;
+        }
+
+        .grade-bold {
+            font-weight: 800;
+        }
+
+        /* Value Addition Colors */
+        .positive {
+            color: #059669;
+            font-weight: bold;
+        }
+
+        .negative {
+            color: #dc2626;
+            font-weight: bold;
+        }
+
+        .neutral {
+            color: #6b7280;
+        }
+
+        /* Subject Results */
+        .subject-table th {
+            font-size: 10px;
+            padding: 5px 4px;
+        }
+
+        .subject-table td {
+            font-size: 10px;
+            padding: 5px 4px;
+        }
+
+        .subject-code {
+            font-weight: 600;
+        }
+
+        .papers-cell {
+            text-align: left;
+            padding-left: 6px !important;
+        }
+
+        .paper-item {
+            display: inline-block;
+            margin-right: 8px;
+        }
+
+        .paper-code {
+            font-size: 8px;
+            color: #6b7280;
+            text-transform: uppercase;
+        }
+
+        .paper-score {
+            font-weight: 500;
+        }
+
+        .score-bold {
+            font-weight: 800;
+        }
+
+        .position-text {
+            color: #4b5563;
+        }
+
+        /* Results Overview */
+        .section-title {
+            font-size: 11px;
+            font-weight: bold;
+            color: #374151;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+
+        .overview-table {
+            width: auto;
+        }
+
+        .overview-table th, .overview-table td {
+            min-width: 50px;
+            padding: 4px 8px;
+        }
+
+        .overview-table th {
+            font-size: 10px;
+        }
+
+        .overview-header-sub {
+            font-weight: normal;
+            font-size: 8px;
+            color: #6b7280;
+        }
+
+        .row-label {
+            font-weight: bold;
+            background: #f9fafb;
+            text-align: left !important;
+        }
+
+        /* Remarks Section */
+        .remarks-section {
+            margin-top: 12px;
+        }
+
+        .remarks-row {
+            width: 100%;
+            margin-bottom: 12px;
+        }
+
+        .remarks-row td {
+            vertical-align: top;
+            padding: 4px 0;
+        }
+
+        .remarks-label {
+            font-size: 10px;
+            font-weight: bold;
+            color: #374151;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .remarks-content {
+            font-size: 11px;
+            color: #1f2937;
+            min-height: 18px;
+            border-bottom: 1px solid #d1d5db;
+            padding-bottom: 2px;
+        }
+
+        .signature-label {
+            font-size: 10px;
+            font-weight: bold;
+            color: #374151;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .signature-line {
+            height: 18px;
+            border-bottom: 1px solid #d1d5db;
+        }
+
+        /* Print Optimization */
+        .no-page-break {
+            page-break-inside: avoid;
+        }
+    </style>
+</head>
+<body>
+    <!-- Header -->
+    <div class="header">
+        <table class="header-row" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <td style="width: 80px;">
+                    {% if branch_logo_base64 %}
+                    <img src="{{ branch_logo_base64 }}" class="school-logo" alt="School Logo">
+                    {% else %}
+                    <div class="logo-placeholder">S</div>
+                    {% endif %}
+                </td>
+                <td style="padding-left: 10px;">
+                    <div class="school-name">{{ branch.name }}</div>
+                    <div class="school-address">{{ branch.address }}</div>
+                    <div class="school-address">Tel: {{ branch.phone }}</div>
+                </td>
+                <td class="report-title">
+                    <h1>Assessment Report</h1>
+                    <div class="assessment-info">
+                        {{ assessment.academic_year_name }} {{ assessment.level_name }} {{ assessment.term_name }}
+                        {% if assessment.is_combined %}Combined{% else %}{{ assessment.assessment_type_name }}{% endif %}
+                    </div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Student Details -->
+    <div class="student-section no-page-break">
+        <table class="student-row" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <td style="width: 75px;">
+                    {% if student_photo_base64 %}
+                    <img src="{{ student_photo_base64 }}" class="student-photo" alt="Student Photo">
+                    {% else %}
+                    <div class="photo-placeholder">{{ student.first_name|slice:":1" }}{{ student.last_name|slice:":1" }}</div>
+                    {% endif %}
+                </td>
+                <td style="padding-left: 12px;">
+                    <table class="student-info-grid" cellspacing="0" cellpadding="0" border="0">
+                        <tr>
+                            <td style="width: 33%;">
+                                <div class="info-label">Name</div>
+                                <div class="info-value">{{ student.full_name }}</div>
+                            </td>
+                            <td style="width: 33%;">
+                                <div class="info-label">Adm. No.</div>
+                                <div class="info-value">{{ student.admission_number }}</div>
+                            </td>
+                            <td style="width: 33%;">
+                                <div class="info-label">Attendance</div>
+                                <div class="info-value">-</div>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>
+                                <div class="info-label">Class</div>
+                                <div class="info-value">{{ student.classroom_name }}</div>
+                            </td>
+                            <td>
+                                <div class="info-label">Fee Balance</div>
+                                <div class="info-value">{{ branch.currency }} {{ student.fee_balance|floatformat:0 }}</div>
+                            </td>
+                            <td>
+                                <div class="info-label">Discipline</div>
+                                <div class="info-value">-</div>
+                            </td>
+                        </tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Assessment Performance -->
+    {% if current_performance %}
+    <table class="performance-table no-page-break">
+        <thead>
+            <tr>
+                <th class="text-left">Assessment Performance</th>
+                <th class="th-two-line">Total<br><span class="th-sub">Score</span></th>
+                <th class="th-two-line">Mean<br><span class="th-sub">Score</span></th>
+                <th class="th-two-line">Mean<br><span class="th-sub">Points</span></th>
+                <th class="th-two-line">Mean<br><span class="th-sub">Grade</span></th>
+                <th class="th-two-line">Class<br><span class="th-sub">Pos.</span></th>
+                <th class="th-two-line">Overall<br><span class="th-sub">Pos.</span></th>
+            </tr>
+        </thead>
+        <tbody>
+            <!-- Current Assessment -->
+            <tr>
+                <td class="text-left">
+                    <span class="current-label">Current:</span> {{ current_performance.assessment_name }}
+                </td>
+                <td>{{ current_performance.total_score }}</td>
+                <td>{{ current_performance.mean_score|floatformat:1 }}</td>
+                <td>{{ current_performance.mean_points|floatformat:1 }}</td>
+                <td class="grade-bold">{{ current_performance.mean_grade }}</td>
+                <td>{{ current_performance.class_position }}</td>
+                <td>{{ current_performance.overall_position }}</td>
+            </tr>
+
+            {% if not hide_previous_assessment %}
+            <!-- Previous Assessment -->
+            <tr>
+                <td class="text-left">
+                    <span class="current-label">Previous:</span> {% if previous_performance %}{{ previous_performance.assessment_name }}{% endif %}
+                </td>
+                <td>{% if previous_performance %}{{ previous_performance.total_score }}{% else %}-{% endif %}</td>
+                <td>{% if previous_performance %}{{ previous_performance.mean_score|floatformat:1 }}{% else %}-{% endif %}</td>
+                <td>{% if previous_performance %}{{ previous_performance.mean_points|floatformat:1 }}{% else %}-{% endif %}</td>
+                <td class="grade-bold">{% if previous_performance %}{{ previous_performance.mean_grade }}{% else %}-{% endif %}</td>
+                <td>{% if previous_performance %}{{ previous_performance.class_position }}{% else %}-{% endif %}</td>
+                <td>{% if previous_performance %}{{ previous_performance.overall_position }}{% else %}-{% endif %}</td>
+            </tr>
+
+            <!-- Value Addition -->
+            <tr style="background: #f9fafb;">
+                <td class="text-left"><strong>Value Addition</strong></td>
+                <td>
+                    {% if previous_performance %}
+                        {% if value_addition.total >= 0 %}
+                        <span class="positive">+{{ value_addition.total|floatformat:0 }}</span>
+                        {% else %}
+                        <span class="negative">{{ value_addition.total|floatformat:0 }}</span>
+                        {% endif %}
+                    {% else %}-{% endif %}
+                </td>
+                <td>
+                    {% if previous_performance %}
+                        {% if value_addition.mean_score >= 0 %}
+                        <span class="positive">+{{ value_addition.mean_score|floatformat:1 }}</span>
+                        {% else %}
+                        <span class="negative">{{ value_addition.mean_score|floatformat:1 }}</span>
+                        {% endif %}
+                    {% else %}-{% endif %}
+                </td>
+                <td>
+                    {% if previous_performance %}
+                        {% if value_addition.mean_points >= 0 %}
+                        <span class="positive">+{{ value_addition.mean_points|floatformat:1 }}</span>
+                        {% else %}
+                        <span class="negative">{{ value_addition.mean_points|floatformat:1 }}</span>
+                        {% endif %}
+                    {% else %}-{% endif %}
+                </td>
+                <td class="neutral">-</td>
+                <td class="neutral">-</td>
+                <td class="neutral">-</td>
+            </tr>
+            {% endif %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <!-- Subject Results -->
+    {% if subject_results %}
+    <table class="subject-table no-page-break">
+        <thead>
+            <tr>
+                <th>Code</th>
+                <th class="text-left">Subject</th>
+                {% if not hide_paper_results %}
+                <th class="text-left">Results</th>
+                {% endif %}
+                <th>Score</th>
+                <th>Grade</th>
+                <th>Pts</th>
+                <th>Pos.</th>
+                <th class="text-left">Remarks</th>
+                <th>Teacher</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for subject in subject_results %}
+            <tr>
+                <td class="subject-code">{{ subject.subject_code }}</td>
+                <td class="text-left">{{ subject.subject_name }}</td>
+                {% if not hide_paper_results %}
+                <td class="papers-cell">
+                    {% for paper in subject.papers %}
+                    <span class="paper-item">
+                        <span class="paper-code">{{ paper.paper_code }}</span>
+                        <span class="paper-score">{{ paper.score }}/{{ paper.max_score }}</span>
+                    </span>
+                    {% endfor %}
+                </td>
+                {% endif %}
+                <td class="score-bold">{{ subject.total_score }}</td>
+                <td class="score-bold">{{ subject.grade }}</td>
+                <td>{{ subject.points }}</td>
+                <td class="position-text">{{ subject.position }}</td>
+                <td class="text-left">{{ subject.remarks }}</td>
+                <td>{{ subject.teacher_initials }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+
+    <!-- Results Overview -->
+    {% if results_overview %}
+    <div class="no-page-break">
+        <div class="section-title">Results Overview</div>
+        <table class="overview-table">
+            <thead>
+                <tr>
+                    <th></th>
+                    {% for item in results_overview %}
+                    <th>
+                        {{ item.level_abbr }}<br>
+                        <span class="overview-header-sub">{{ item.assessment_abbr }}</span>
+                    </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="row-label">TOT</td>
+                    {% for item in results_overview %}
+                    <td>{{ item.total }}</td>
+                    {% endfor %}
+                </tr>
+                <tr>
+                    <td class="row-label">MG</td>
+                    {% for item in results_overview %}
+                    <td class="grade-bold">{{ item.mean_grade }}</td>
+                    {% endfor %}
+                </tr>
+                <tr>
+                    <td class="row-label">POS</td>
+                    {% for item in results_overview %}
+                    <td class="position-text">{{ item.position }}</td>
+                    {% endfor %}
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+
+    <!-- Remarks Section -->
+    <div class="remarks-section no-page-break">
+        <!-- Class Teacher Remarks -->
+        <table class="remarks-row" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <td style="width: 75%;">
+                    <div class="remarks-label">Class Teacher's Remarks</div>
+                    <div class="remarks-content">{{ class_teacher_remarks }}</div>
+                </td>
+                <td style="width: 25%; padding-left: 16px;">
+                    <div class="signature-label">Signature</div>
+                    <div class="signature-line"></div>
+                </td>
+            </tr>
+        </table>
+
+        <!-- Principal Remarks -->
+        <table class="remarks-row" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <td style="width: 75%;">
+                    <div class="remarks-label">Principal's Remarks</div>
+                    <div class="remarks-content">{{ principal_remarks }}</div>
+                </td>
+                <td style="width: 25%; padding-left: 16px;">
+                    <div class="signature-label">Signature</div>
+                    <div class="signature-line"></div>
+                </td>
+            </tr>
+        </table>
+
+        <!-- Parent/Guardian Remarks -->
+        {% if not hide_parent_remarks %}
+        <table class="remarks-row" cellspacing="0" cellpadding="0" border="0">
+            <tr>
+                <td style="width: 75%;">
+                    <div class="remarks-label">Parent/Guardian Remarks</div>
+                    <div class="signature-line"></div>
+                </td>
+                <td style="width: 25%; padding-left: 16px;">
+                    <div class="signature-label">Signature</div>
+                    <div class="signature-line"></div>
+                </td>
+            </tr>
+        </table>
+        {% endif %}
+    </div>
+</body>
+</html>

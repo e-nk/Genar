@@ -135,5 +135,6 @@ urlpatterns = [
 
 	# ===== STUDENT REPORTS =====
 	path('assessments/<int:assessment_id>/students/<int:student_id>/report/', views.StudentAssessmentReportView.as_view(), name='student-assessment-report'),
+	path('assessments/<int:assessment_id>/students/<int:student_id>/report/pdf/', views.StudentAssessmentReportPDFView.as_view(), name='student-assessment-report-pdf'),
 ]
 

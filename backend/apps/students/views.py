@@ -406,6 +406,12 @@ class StudentCrossBranchAssignView(APIView):
                 'error': 'Only school admins can assign students across branches'
             }, status=status.HTTP_403_FORBIDDEN)
 
+        source_branch = getattr(request, 'active_branch', None)
+        if not source_branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         student_ids = request.data.get('student_ids', [])
         target_branch_id = request.data.get('target_branch')
 
@@ -423,19 +429,21 @@ class StudentCrossBranchAssignView(APIView):
             from apps.branches.models import Branch
             target_branch = Branch.objects.get(id=target_branch_id)
 
-            # Get students
-            students = Student.objects.filter(id__in=student_ids)
+            # Get students - ONLY from the current active branch
+            students = Student.objects.filter(id__in=student_ids, branch=source_branch)
             count = students.count()
+
+            if count == 0:
+                return Response({
+                    'error': 'No valid students found in this branch'
+                }, status=status.HTTP_400_BAD_REQUEST)
 
             # Update students' branch
             students.update(branch=target_branch, current_class=None)
 
             # Invalidate cache for both branches
-            cache.delete(f'students_list_{request.active_branch.id}_')
+            cache.delete(f'students_list_{source_branch.id}_')
             cache.delete(f'students_list_{target_branch.id}_')
-            # Also clear all caches to ensure immediate update
-            from django.core.cache import cache as django_cache
-            django_cache.clear()
 
             logger.info(f"✅ Assigned {count} students to branch {target_branch.name}")
 
@@ -461,6 +469,12 @@ class StudentAllocateClassroomView(APIView):
                 'error': 'Only school admins can allocate students'
             }, status=status.HTTP_403_FORBIDDEN)
 
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         student_ids = request.data.get('student_ids', [])
         classroom_id = request.data.get('classroom')
         set_as_current = request.data.get('set_as_current', True)
@@ -477,11 +491,18 @@ class StudentAllocateClassroomView(APIView):
 
         try:
             from apps.academics.models import Class, StudentClassroom
-            classroom = Class.objects.get(id=classroom_id)
 
-            # Get students
-            students = Student.objects.filter(id__in=student_ids)
+            # Verify classroom belongs to the active branch
+            classroom = Class.objects.get(id=classroom_id, branch=branch)
+
+            # Get students - ONLY from the active branch
+            students = Student.objects.filter(id__in=student_ids, branch=branch)
             count = students.count()
+
+            if count == 0:
+                return Response({
+                    'error': 'No valid students found in this branch'
+                }, status=status.HTTP_400_BAD_REQUEST)
 
             already_assigned = []
             for student in students:
@@ -532,10 +553,8 @@ class StudentAllocateClassroomView(APIView):
                 else:
                     message = f'Successfully allocated {count} student(s) to {classroom.name}'
 
-            # Always invalidate cache after allocation
-            cache.delete(f'students_list_{request.active_branch.id}_')
-            from django.core.cache import cache as django_cache
-            django_cache.clear()
+            # Invalidate cache for this branch only
+            cache.delete(f'students_list_{branch.id}_')
 
             logger.info(f"✅ Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
 
@@ -561,6 +580,12 @@ class StudentBatchUpdateView(APIView):
                 'error': 'Only school admins can batch update students'
             }, status=status.HTTP_403_FORBIDDEN)
 
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         student_ids = request.data.get('student_ids', [])
         field = request.data.get('field')
         value = request.data.get('value')
@@ -583,23 +608,20 @@ class StudentBatchUpdateView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            # Get students
-            students = Student.objects.filter(id__in=student_ids)
+            # Get students - ONLY from the active branch
+            students = Student.objects.filter(id__in=student_ids, branch=branch)
             count = students.count()
+
+            if count == 0:
+                return Response({
+                    'error': 'No valid students found in this branch'
+                }, status=status.HTTP_400_BAD_REQUEST)
 
             # Update students
             students.update(**{field: value})
 
-            # Invalidate all student caches
-            branch = getattr(request, 'active_branch', None)
-            if branch:
-                # Delete all cached student queries for this branch
-                cache_pattern = f'students_list_{branch.id}_*'
-                # Simple approach: clear main cache
-                cache.delete(f'students_list_{branch.id}_')
-                # Also clear without filters
-                from django.core.cache import cache as django_cache
-                django_cache.clear()
+            # Invalidate cache for this branch only
+            cache.delete(f'students_list_{branch.id}_')
 
             logger.info(f"✅ Updated {count} students: {field}={value}")
 

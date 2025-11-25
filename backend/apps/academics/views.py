@@ -5616,7 +5616,11 @@ class StudentAssessmentReportView(APIView):
             class_position = "1/24"  # Placeholder
             overall_position = "42/95"  # Placeholder
 
+            # Build current assessment name
+            current_assessment_name = f"{assessment.academic_year.name} {assessment.curriculum_level.name} {assessment.term.name} {'Combined' if assessment.is_combined else (assessment.assessment_type.name if assessment.assessment_type else '')}"
+
             current_performance = {
+                'assessment_name': current_assessment_name,
                 'total_score': round(total_score, 2),
                 'mean_score': round(mean_score, 2),
                 'mean_points': round(mean_points, 2),
@@ -5625,8 +5629,78 @@ class StudentAssessmentReportView(APIView):
                 'overall_position': overall_position,
             }
 
-            # TODO: Get previous assessment performance
+            # Get previous assessment performance
+            # Find the most recent assessment before this one for the same student, level, and academic year
             previous_performance = None
+            previous_enrollment = AssessmentStudent.objects.filter(
+                student=student,
+                assessment__academic_year=assessment.academic_year,
+                assessment__curriculum_level=assessment.curriculum_level,
+                assessment__created_at__lt=assessment.created_at
+            ).select_related(
+                'assessment', 'assessment__academic_year', 'assessment__term',
+                'assessment__curriculum_level', 'assessment__assessment_type'
+            ).order_by('-assessment__created_at').first()
+
+            if previous_enrollment:
+                prev_assessment = previous_enrollment.assessment
+
+                # Calculate previous performance
+                prev_results = AssessmentResult.objects.filter(
+                    assessment_student=previous_enrollment,
+                    status='present'
+                ).select_related('assessment_paper', 'assessment_paper__subject')
+
+                prev_subject_scores = {}
+                for res in prev_results:
+                    if res.score:
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in prev_subject_scores:
+                            prev_subject_scores[subj_id] = {'scores': [], 'points': [], 'grades': []}
+                        prev_subject_scores[subj_id]['scores'].append(float(res.score))
+                        if res.points:
+                            prev_subject_scores[subj_id]['points'].append(float(res.points))
+                        if res.grade and res.grade != '-':
+                            prev_subject_scores[subj_id]['grades'].append(res.grade)
+
+                prev_total = 0
+                prev_points = 0
+                prev_subject_count = 0
+                for subj_data in prev_subject_scores.values():
+                    if subj_data['scores']:
+                        avg_score = sum(subj_data['scores']) / len(subj_data['scores'])
+                        prev_total += avg_score
+                        prev_subject_count += 1
+                        if subj_data['points']:
+                            avg_points = sum(subj_data['points']) / len(subj_data['points'])
+                            prev_points += avg_points
+
+                prev_mean_score = prev_total / prev_subject_count if prev_subject_count > 0 else 0
+                prev_mean_points = prev_points / prev_subject_count if prev_subject_count > 0 else 0
+
+                # Determine previous mean grade
+                prev_mean_grade = '-'
+                if prev_assessment.grading_preset:
+                    prev_overall_grading = OverallGrading.objects.filter(
+                        grading_preset=prev_assessment.grading_preset,
+                        min_score__lte=prev_mean_score,
+                        max_score__gte=prev_mean_score
+                    ).first()
+                    if prev_overall_grading:
+                        prev_mean_grade = prev_overall_grading.grade
+
+                # Build previous assessment name
+                prev_assessment_name = f"{prev_assessment.academic_year.name} {prev_assessment.curriculum_level.name} {prev_assessment.term.name} {'Combined' if prev_assessment.is_combined else (prev_assessment.assessment_type.name if prev_assessment.assessment_type else '')}"
+
+                previous_performance = {
+                    'assessment_name': prev_assessment_name,
+                    'total_score': round(prev_total, 2),
+                    'mean_score': round(prev_mean_score, 2),
+                    'mean_points': round(prev_mean_points, 2),
+                    'mean_grade': prev_mean_grade,
+                    'class_position': "1/24",  # TODO: Calculate actual
+                    'overall_position': "42/95",  # TODO: Calculate actual
+                }
 
             # Build subject results
             subject_results = []

@@ -428,7 +428,9 @@ class AssessmentSerializer(serializers.ModelSerializer):
             'curriculum_level', 'level_name', 'assessment_type', 'assessment_type_name',
             'grading_preset', 'grading_preset_name', 'grading_option', 'decimal_points',
             'start_date', 'end_date', 'show_ranking', 'is_combined', 'category',
-            'status', 'is_closed', 'mean_grade', 'created_at', 'updated_at'
+            'status', 'is_closed', 'mean_grade', 'created_at', 'updated_at',
+            # Report configuration options
+            'hide_parent_remarks', 'hide_paper_results', 'hide_previous_assessment'
         ]
         read_only_fields = ['id', 'mean_grade', 'created_at', 'updated_at']
 

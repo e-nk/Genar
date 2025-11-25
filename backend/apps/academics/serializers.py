@@ -527,10 +527,28 @@ class AssessmentPaperSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'assessment', 'subject', 'subject_name', 'subject_code',
             'subject_abbreviation', 'paper_name', 'paper_number', 'code',
-            'abbreviation', 'max_score', 'percentage_score', 'status',
-            'created_at', 'updated_at'
+            'abbreviation', 'max_score', 'percentage_score', 'percentage_manual',
+            'status', 'created_at', 'updated_at'
         ]
         read_only_fields = ['id', 'code', 'created_at', 'updated_at']
+
+    def create(self, validated_data):
+        """Create a paper and set percentage_manual based on whether percentage_score was provided."""
+        # If percentage_score is provided by user, mark it as manual
+        if 'percentage_score' in validated_data and validated_data['percentage_score'] is not None:
+            validated_data['percentage_manual'] = True
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        """Update a paper and handle percentage_manual flag."""
+        # If percentage_score is explicitly provided, mark as manual
+        if 'percentage_score' in validated_data:
+            if validated_data['percentage_score'] is not None:
+                validated_data['percentage_manual'] = True
+            else:
+                # If percentage_score is set to None, switch back to auto mode
+                validated_data['percentage_manual'] = False
+        return super().update(instance, validated_data)
 
 
 class AssessmentStudentSerializer(serializers.ModelSerializer):

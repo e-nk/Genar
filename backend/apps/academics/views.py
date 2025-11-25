@@ -3603,7 +3603,29 @@ class AssessmentPaperDetailView(APIView):
                 assessment_id=assessment_id,
                 assessment__grading_preset__curriculum__branch=branch
             )
+
+            # Store assessment and subject info before deletion
+            assessment = paper.assessment
+            subject = paper.subject
+
             paper.delete()
+
+            # Recalculate percentages for remaining papers of this subject
+            remaining_papers = list(AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=subject
+            ))
+
+            if remaining_papers:
+                total_max_score = sum(float(p.max_score) for p in remaining_papers)
+                if total_max_score > 0:
+                    for p in remaining_papers:
+                        if not p.percentage_manual:
+                            new_percentage = (float(p.max_score) / total_max_score) * 100
+                            AssessmentPaper.objects.filter(id=p.id).update(
+                                percentage_score=round(new_percentage, 2)
+                            )
+
             return Response(status=status.HTTP_204_NO_CONTENT)
         except AssessmentPaper.DoesNotExist:
             return Response({

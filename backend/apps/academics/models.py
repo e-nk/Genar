@@ -1219,6 +1219,10 @@ class AssessmentPaper(models.Model):
         validators=[MinValueValidator(0), MaxValueValidator(100)],
         help_text='Percentage contribution (leave empty for auto-calculation)'
     )
+    percentage_manual = models.BooleanField(
+        default=False,
+        help_text='True if percentage was manually set (not auto-calculated)'
+    )
     status = models.CharField(
         max_length=20,
         choices=STATUS_CHOICES,
@@ -1242,52 +1246,69 @@ class AssessmentPaper(models.Model):
         if not self.code:
             self.code = f"{self.subject.code}P{self.paper_number}"
 
+        # Check if this is a new record
+        is_new = self.pk is None
+
         # Auto-calculate percentage_score if not manually set
-        if self.percentage_score is None:
+        if not self.percentage_manual:
             self._calculate_percentage_score()
 
         super().save(*args, **kwargs)
 
-        # After saving, recalculate percentages for all papers of this subject
+        # After saving, recalculate percentages for all AUTO papers of this subject
         # (in case this is a new paper or max_score changed)
-        if self.percentage_score is None:
-            self._recalculate_subject_percentages()
+        self._recalculate_subject_percentages()
 
     def _calculate_percentage_score(self):
         """
-        Calculate percentage contribution for this paper.
-        If multiple papers exist for the same subject, distribute equally.
-        Example: 2 Biology papers with max_score 80 each -> 50% each
+        Calculate percentage contribution for this paper based on max_score ratio.
+        Example: PP1 (max: 30) + PP2 (max: 30) + PP3 (max: 40) = Total 100
+                 PP1 -> (30/100) * 100 = 30%
+                 PP2 -> (30/100) * 100 = 30%
+                 PP3 -> (40/100) * 100 = 40%
         """
-        # Get all papers for this subject in this assessment
-        papers = AssessmentPaper.objects.filter(
+        # Get all papers for this subject in this assessment (excluding self if updating)
+        other_papers = AssessmentPaper.objects.filter(
             assessment=self.assessment,
             subject=self.subject
-        ).exclude(id=self.id)  # Exclude current paper if updating
+        ).exclude(id=self.id)
 
-        # Count total papers (including this one if new)
-        total_papers = papers.count() + 1
+        # Calculate total max_score (including this paper)
+        total_max_score = sum(p.max_score for p in other_papers) + self.max_score
 
-        # Calculate equal distribution
-        self.percentage_score = 100 / total_papers
+        if total_max_score > 0:
+            # Calculate percentage based on max_score ratio
+            self.percentage_score = (float(self.max_score) / float(total_max_score)) * 100
+        else:
+            self.percentage_score = 100
 
     def _recalculate_subject_percentages(self):
         """
-        Recalculate percentages for all papers in this subject.
-        Only recalculates for papers that have percentage_score = None (auto mode).
+        Recalculate percentages for all papers in this subject based on max_score ratio.
+        Only recalculates for papers that are NOT manually set (percentage_manual=False).
         """
-        papers = AssessmentPaper.objects.filter(
+        # Get ALL papers for this subject to calculate total max_score
+        all_papers = list(AssessmentPaper.objects.filter(
             assessment=self.assessment,
-            subject=self.subject,
-            percentage_score__isnull=True  # Only auto-calculated papers
-        )
+            subject=self.subject
+        ))
 
-        if papers.exists():
-            total_papers = papers.count()
-            equal_percentage = 100 / total_papers
+        if not all_papers:
+            return
 
-            # Update all auto-calculated papers
-            papers.update(percentage_score=equal_percentage)
+        # Calculate total max_score from ALL papers
+        total_max_score = sum(float(p.max_score) for p in all_papers)
+
+        if total_max_score == 0:
+            return
+
+        # Update percentage scores ONLY for auto-calculated papers (percentage_manual=False)
+        for paper in all_papers:
+            if not paper.percentage_manual:
+                new_percentage = (float(paper.max_score) / total_max_score) * 100
+                AssessmentPaper.objects.filter(id=paper.id).update(
+                    percentage_score=round(new_percentage, 2)
+                )
 
 
 class AssessmentStudent(models.Model):

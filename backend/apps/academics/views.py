@@ -5611,10 +5611,65 @@ class StudentAssessmentReportView(APIView):
                 if overall_grading_entry:
                     mean_grade = overall_grading_entry.grade
 
-            # Get class position and overall position
-            # TODO: Implement actual ranking calculation
-            class_position = "1/24"  # Placeholder
-            overall_position = "42/95"  # Placeholder
+            # Calculate class position (within student's classroom/stream) and overall position (all streams in level)
+            # Get all students enrolled in this assessment
+            all_enrollments = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom')
+
+            # Calculate mean scores for all students
+            student_scores = []
+            for enroll in all_enrollments:
+                enroll_results = AssessmentResult.objects.filter(
+                    assessment_student=enroll,
+                    status='present'
+                ).select_related('assessment_paper__subject')
+
+                # Group by subject and calculate mean
+                enroll_subject_scores = {}
+                for res in enroll_results:
+                    if res.score:
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in enroll_subject_scores:
+                            enroll_subject_scores[subj_id] = []
+                        enroll_subject_scores[subj_id].append(float(res.score))
+
+                # Calculate total from subject averages
+                enroll_total = 0
+                for scores_list in enroll_subject_scores.values():
+                    if scores_list:
+                        enroll_total += sum(scores_list) / len(scores_list)
+
+                student_scores.append({
+                    'student_id': enroll.student.id,
+                    'classroom_id': enroll.classroom.id if enroll.classroom else None,
+                    'total_score': enroll_total
+                })
+
+            # Sort by total score descending (highest first)
+            student_scores.sort(key=lambda x: x['total_score'], reverse=True)
+
+            # Find current student's classroom
+            current_classroom_id = enrollment.classroom.id if enrollment.classroom else None
+
+            # Calculate overall position (all students in level)
+            overall_rank = 1
+            overall_total = len(student_scores)
+            for idx, s in enumerate(student_scores):
+                if s['student_id'] == student.id:
+                    overall_rank = idx + 1
+                    break
+            overall_position = f"{overall_rank}/{overall_total}"
+
+            # Calculate class position (students in same classroom only)
+            class_students = [s for s in student_scores if s['classroom_id'] == current_classroom_id]
+            class_rank = 1
+            class_total = len(class_students)
+            for idx, s in enumerate(class_students):
+                if s['student_id'] == student.id:
+                    class_rank = idx + 1
+                    break
+            class_position = f"{class_rank}/{class_total}"
 
             # Build current assessment name
             current_assessment_name = f"{assessment.academic_year.name} {assessment.curriculum_level.name} {assessment.term.name} {'Combined' if assessment.is_combined else (assessment.assessment_type.name if assessment.assessment_type else '')}"
@@ -5692,14 +5747,69 @@ class StudentAssessmentReportView(APIView):
                 # Build previous assessment name
                 prev_assessment_name = f"{prev_assessment.academic_year.name} {prev_assessment.curriculum_level.name} {prev_assessment.term.name} {'Combined' if prev_assessment.is_combined else (prev_assessment.assessment_type.name if prev_assessment.assessment_type else '')}"
 
+                # Calculate positions for previous assessment
+                prev_all_enrollments = AssessmentStudent.objects.filter(
+                    assessment=prev_assessment
+                ).select_related('student', 'classroom')
+
+                prev_student_scores = []
+                for prev_enroll in prev_all_enrollments:
+                    prev_enroll_results = AssessmentResult.objects.filter(
+                        assessment_student=prev_enroll,
+                        status='present'
+                    ).select_related('assessment_paper__subject')
+
+                    prev_enroll_subject_scores = {}
+                    for res in prev_enroll_results:
+                        if res.score:
+                            subj_id = res.assessment_paper.subject.id
+                            if subj_id not in prev_enroll_subject_scores:
+                                prev_enroll_subject_scores[subj_id] = []
+                            prev_enroll_subject_scores[subj_id].append(float(res.score))
+
+                    prev_enroll_total = 0
+                    for scores_list in prev_enroll_subject_scores.values():
+                        if scores_list:
+                            prev_enroll_total += sum(scores_list) / len(scores_list)
+
+                    prev_student_scores.append({
+                        'student_id': prev_enroll.student.id,
+                        'classroom_id': prev_enroll.classroom.id if prev_enroll.classroom else None,
+                        'total_score': prev_enroll_total
+                    })
+
+                prev_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
+
+                # Get student's classroom in previous assessment
+                prev_classroom_id = previous_enrollment.classroom.id if previous_enrollment.classroom else None
+
+                # Calculate previous overall position
+                prev_overall_rank = 1
+                prev_overall_total = len(prev_student_scores)
+                for idx, s in enumerate(prev_student_scores):
+                    if s['student_id'] == student.id:
+                        prev_overall_rank = idx + 1
+                        break
+                prev_overall_position = f"{prev_overall_rank}/{prev_overall_total}"
+
+                # Calculate previous class position
+                prev_class_students = [s for s in prev_student_scores if s['classroom_id'] == prev_classroom_id]
+                prev_class_rank = 1
+                prev_class_total = len(prev_class_students)
+                for idx, s in enumerate(prev_class_students):
+                    if s['student_id'] == student.id:
+                        prev_class_rank = idx + 1
+                        break
+                prev_class_position = f"{prev_class_rank}/{prev_class_total}"
+
                 previous_performance = {
                     'assessment_name': prev_assessment_name,
                     'total_score': round(prev_total, 2),
                     'mean_score': round(prev_mean_score, 2),
                     'mean_points': round(prev_mean_points, 2),
                     'mean_grade': prev_mean_grade,
-                    'class_position': "1/24",  # TODO: Calculate actual
-                    'overall_position': "42/95",  # TODO: Calculate actual
+                    'class_position': prev_class_position,
+                    'overall_position': prev_overall_position,
                 }
 
             # Build subject results

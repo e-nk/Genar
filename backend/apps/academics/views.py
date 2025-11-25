@@ -6131,7 +6131,10 @@ class StudentAssessmentReportView(APIView):
                     'level_name': assessment.curriculum_level.name,
                     'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
                     'is_combined': assessment.is_combined,
-                    'show_ranking': assessment.show_ranking
+                    'show_ranking': assessment.show_ranking,
+                    'hide_parent_remarks': assessment.hide_parent_remarks,
+                    'hide_paper_results': assessment.hide_paper_results,
+                    'hide_previous_assessment': assessment.hide_previous_assessment,
                 },
                 'student': {
                     'id': student.id,

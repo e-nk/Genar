@@ -1139,6 +1139,20 @@ class Assessment(models.Model):
         help_text='Is this a combined assessment?'
     )
 
+    # Report Configuration Options
+    hide_parent_remarks = models.BooleanField(
+        default=False,
+        help_text='Hide parent/guardian remarks section on student report'
+    )
+    hide_paper_results = models.BooleanField(
+        default=False,
+        help_text='Hide paper results column on student report'
+    )
+    hide_previous_assessment = models.BooleanField(
+        default=False,
+        help_text='Hide previous assessment row on student report'
+    )
+
     # Status
     category = models.CharField(
         max_length=20,

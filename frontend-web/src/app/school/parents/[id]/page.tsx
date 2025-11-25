@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
 import UpdateParentModal from '@/components/school/UpdateParentModal';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface Parent {
   id: number;
@@ -63,6 +64,7 @@ export default function ParentDetailPage() {
   const router = useRouter();
   const params = useParams();
   const parentId = params.id as string;
+  const confirm = useConfirm();
 
   const [parent, setParent] = useState<Parent | null>(null);
   const [loading, setLoading] = useState(true);
@@ -141,9 +143,13 @@ export default function ParentDetailPage() {
   };
 
   const handleUnlinkStudent = async (linkId: number, studentName: string) => {
-    if (!confirm(`Are you sure you want to unlink ${studentName}?`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Unlink Student',
+      message: `Are you sure you want to unlink ${studentName}?`,
+      confirmText: 'Unlink',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
 
     try {
       const child = parent?.children.find(c => c.id === linkId);
@@ -158,9 +164,13 @@ export default function ParentDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this parent? This action cannot be undone.')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Delete Parent',
+      message: 'Are you sure you want to delete this parent? This action cannot be undone.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/parents/${parentId}/`);

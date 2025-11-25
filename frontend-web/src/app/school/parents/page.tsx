@@ -6,6 +6,7 @@ import { Plus, Users, Search, Phone, Mail, Eye, Trash2, Download, MessageSquare,
 import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface Parent {
   id: number;
@@ -31,6 +32,7 @@ interface Branch {
 
 export default function ParentsPage() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [parents, setParents] = useState<Parent[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -86,7 +88,13 @@ export default function ParentsPage() {
       return;
     }
 
-    if (!confirm(`Are you sure you want to delete ${parent.full_name}?`)) return;
+    const confirmed = await confirm({
+      title: 'Delete Parent',
+      message: `Are you sure you want to delete ${parent.full_name}?`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/parents/${parent.id}`);

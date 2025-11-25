@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface Employee {
   id: number;
@@ -92,6 +93,7 @@ export default function EmployeeDetailPage() {
   const router = useRouter();
   const params = useParams();
   const employeeId = params.id as string;
+  const confirm = useConfirm();
 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [loading, setLoading] = useState(true);
@@ -246,9 +248,13 @@ export default function EmployeeDetailPage() {
   };
 
   const handleUnlinkStudent = async (linkId: number, studentName: string) => {
-    if (!confirm(`Are you sure you want to unlink ${studentName}?`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Unlink Student',
+      message: `Are you sure you want to unlink ${studentName}?`,
+      confirmText: 'Unlink',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/employees/${employeeId}/students/${linkId}`);
@@ -260,9 +266,13 @@ export default function EmployeeDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this employee? This action cannot be undone.')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Delete Employee',
+      message: 'Are you sure you want to delete this employee? This action cannot be undone.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/employees/${employeeId}`);

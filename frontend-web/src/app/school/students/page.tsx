@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import {
@@ -103,6 +103,10 @@ export default function StudentsPage() {
   const [hasMore, setHasMore] = useState(true);
   const [totalCount, setTotalCount] = useState(0);
 
+  // Ref for the scroll container sentinel
+  const loadMoreRef = useRef<HTMLDivElement>(null);
+  const loadingMoreRef = useRef(false); // Prevent duplicate requests
+
   // Selection state
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
   const [selectAll, setSelectAll] = useState(false);
@@ -153,6 +157,27 @@ export default function StudentsPage() {
     fetchAcademicYears();
   }, []);
 
+  // Refetch when page becomes visible (handles browser tab switching and navigation back)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchStudents(true); // Refresh on visibility
+      }
+    };
+
+    const handleFocus = () => {
+      fetchStudents(true); // Refresh on window focus
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [fetchStudents]);
+
   // Debounced search effect
   useEffect(() => {
     const timeoutId = setTimeout(() => {
@@ -173,34 +198,40 @@ export default function StudentsPage() {
     setSelectAll(selectedStudents.length === students.length && students.length > 0);
   }, [selectedStudents, students]);
 
-  // Infinite scroll handler
+  // Infinite scroll with IntersectionObserver
   useEffect(() => {
-    const handleScroll = () => {
-      if (loading || loadingMore || !hasMore) return;
+    const sentinel = loadMoreRef.current;
+    if (!sentinel) return;
 
-      const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
-      const scrollHeight = document.documentElement.scrollHeight;
-      const clientHeight = document.documentElement.clientHeight;
-
-      // Load more when user is 300px from bottom
-      if (scrollTop + clientHeight >= scrollHeight - 300) {
-        loadMoreStudents();
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const [entry] = entries;
+        if (entry.isIntersecting && hasMore && !loading && !loadingMoreRef.current) {
+          loadMoreStudents();
+        }
+      },
+      {
+        root: null, // Uses viewport
+        rootMargin: '200px', // Trigger 200px before reaching the sentinel
+        threshold: 0,
       }
-    };
+    );
 
-    window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, [loading, loadingMore, hasMore, page]);
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loading, students.length]); // Re-attach when students change
 
-  const fetchStudents = async (reset = false) => {
+  const fetchStudents = useCallback(async (reset = false, pageToFetch?: number) => {
     try {
-      const currentPage = reset ? 1 : page;
+      const currentPage = pageToFetch ?? (reset ? 1 : page);
       const isInitialLoad = reset || currentPage === 1;
 
       if (isInitialLoad) {
         setLoading(true);
+        loadingMoreRef.current = false;
       } else {
         setLoadingMore(true);
+        loadingMoreRef.current = true;
       }
 
       const params = new URLSearchParams();
@@ -223,30 +254,29 @@ export default function StudentsPage() {
       if (reset || currentPage === 1) {
         setStudents(studentsList);
         setSelectedStudents([]);
+        setPage(1);
       } else {
         setStudents(prev => [...prev, ...studentsList]);
+        setPage(currentPage);
       }
 
       setTotalCount(data.count || studentsList.length);
       setHasMore(!!data.next);
-
-      if (reset) {
-        setPage(1);
-      }
     } catch (error) {
       toast.error('Failed to load students');
     } finally {
       setLoading(false);
       setLoadingMore(false);
+      loadingMoreRef.current = false;
     }
-  };
+  }, [filters, page]);
 
-  const loadMoreStudents = () => {
-    if (!loadingMore && hasMore) {
-      setPage(prev => prev + 1);
-      fetchStudents(false);
+  const loadMoreStudents = useCallback(() => {
+    if (!loadingMoreRef.current && hasMore && !loading) {
+      const nextPage = page + 1;
+      fetchStudents(false, nextPage);
     }
-  };
+  }, [hasMore, loading, page, fetchStudents]);
 
   const fetchClassrooms = async () => {
     try {
@@ -797,6 +827,11 @@ export default function StudentsPage() {
             </tbody>
           </table>
         </div>
+      )}
+
+      {/* Infinite scroll sentinel - triggers loading when visible */}
+      {students.length > 0 && hasMore && (
+        <div ref={loadMoreRef} className="h-4" aria-hidden="true" />
       )}
 
       {/* Loading More Indicator */}

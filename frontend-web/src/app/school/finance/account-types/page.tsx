@@ -5,10 +5,12 @@ import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, AccountType } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type CategoryTab = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
 
 export default function AccountTypesPage() {
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<CategoryTab>('asset');
   const [accountTypes, setAccountTypes] = useState<AccountType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -102,7 +104,14 @@ export default function AccountTypesPage() {
       return;
     }
 
-    if (!window.confirm(`Delete account type "${type.name}"? This action cannot be undone.`)) {
+    const confirmed = await confirm({
+      title: 'Delete Account Type',
+      message: `Delete account type "${type.name}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

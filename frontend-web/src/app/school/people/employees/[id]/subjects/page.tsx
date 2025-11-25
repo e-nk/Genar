@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface Employee {
   id: number;
@@ -65,6 +66,7 @@ export default function EmployeeSubjectsPage() {
   const params = useParams();
   const router = useRouter();
   const employeeId = params.id as string;
+  const confirm = useConfirm();
 
   const [employee, setEmployee] = useState<Employee | null>(null);
   const [staffSubjects, setStaffSubjects] = useState<StaffSubject[]>([]);
@@ -249,9 +251,13 @@ export default function EmployeeSubjectsPage() {
   };
 
   const handleRemoveSubject = async (assignmentId: number, subjectName: string) => {
-    if (!confirm(`Are you sure you want to remove ${subjectName}?`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Remove Subject',
+      message: `Are you sure you want to remove ${subjectName}?`,
+      confirmText: 'Remove',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/employees/${employeeId}/subjects/${assignmentId}/`);

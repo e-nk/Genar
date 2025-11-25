@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, useCallback } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
 import {
   Plus,
   Users,
@@ -109,6 +109,7 @@ interface Subject {
 
 export default function ClassroomsPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -151,13 +152,10 @@ export default function ClassroomsPage() {
   const [smsRecipientInput, setSmsRecipientInput] = useState('');
   const [showSmsPreview, setShowSmsPreview] = useState(false);
 
-  useEffect(() => {
-    fetchClassrooms();
-    fetchAcademicYears();
-  }, []);
-
-  const fetchClassrooms = async () => {
+  // Memoized fetch function to prevent stale closures
+  const fetchClassrooms = useCallback(async (showLoading = true) => {
     try {
+      if (showLoading) setLoading(true);
       const data = await api.get<{ classes: Classroom[] }>('/api/school/academics/classrooms/');
       setClassrooms(data.classes);
     } catch (error) {
@@ -165,7 +163,34 @@ export default function ClassroomsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  // Initial load
+  useEffect(() => {
+    fetchClassrooms();
+    fetchAcademicYears();
+  }, [fetchClassrooms]);
+
+  // Refetch when page becomes visible (handles browser tab switching and navigation back)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchClassrooms(false); // Silent refresh without loading spinner
+      }
+    };
+
+    const handleFocus = () => {
+      fetchClassrooms(false); // Silent refresh on window focus
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [fetchClassrooms]);
 
   const fetchAcademicYears = async () => {
     try {

@@ -15,6 +15,7 @@ import {
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface Exam {
   id: number;
@@ -52,6 +53,7 @@ export default function ExamDetailPage() {
   const router = useRouter();
   const params = useParams();
   const examId = params.id as string;
+  const confirm = useConfirm();
 
   const [exam, setExam] = useState<Exam | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,9 +74,13 @@ export default function ExamDetailPage() {
   };
 
   const handlePublish = async () => {
-    if (!confirm('Are you sure you want to publish this exam? Students and parents will be able to view results.')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Publish Exam',
+      message: 'Are you sure you want to publish this exam? Students and parents will be able to view results.',
+      confirmText: 'Publish',
+      variant: 'info',
+    });
+    if (!confirmed) return;
 
     try {
       await api.post(`/api/school/assessments/exams/${examId}/publish`);

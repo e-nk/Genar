@@ -6,6 +6,7 @@ import { ArrowLeft, Download, Printer, Mail, MessageSquare, MoreVertical, Edit2,
 import { toast } from 'sonner';
 import { financeService } from '@/lib/financeService';
 import { api } from '@/lib/api';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface ReceiptItem {
   id: number;
@@ -235,6 +236,7 @@ export default function ReceiptDetailPage() {
   const params = useParams();
   const router = useRouter();
   const receiptId = params.id as string;
+  const confirm = useConfirm();
 
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
@@ -335,8 +337,15 @@ export default function ReceiptDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this receipt?')) return;
-    
+    const confirmed = await confirm({
+      title: 'Delete Receipt',
+      message: 'Are you sure you want to delete this receipt?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) return;
+
     try {
       await api.delete(`/api/school/finance/receipts/${receiptId}/`);
       toast.success('Receipt deleted successfully');

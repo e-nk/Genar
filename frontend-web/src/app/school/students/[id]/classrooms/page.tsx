@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
 import SearchableSelect from '@/components/SearchableSelect';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   CalendarDays,
   FileText,
@@ -50,6 +51,7 @@ export default function StudentClassroomsPage() {
   const router = useRouter();
   const params = useParams();
   const studentId = params.id as string;
+  const confirm = useConfirm();
 
   const [student, setStudent] = useState<Student | null>(null);
   const [studentClassrooms, setStudentClassrooms] = useState<StudentClassroom[]>([]);
@@ -130,9 +132,14 @@ export default function StudentClassroomsPage() {
   };
 
   const handleRemoveClassroom = async (classroomId: number) => {
-    if (!confirm('Are you sure you want to remove this student from the classroom?')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Remove from Classroom',
+      message: 'Are you sure you want to remove this student from the classroom?',
+      confirmText: 'Remove',
+      variant: 'warning',
+    });
+
+    if (!confirmed) return;
 
     try {
       // Update student to remove from classroom if it's their current class

@@ -6,6 +6,7 @@ import { ArrowLeft, Download, Printer, Mail, MessageSquare, MoreVertical, Edit2,
 import { toast } from 'sonner';
 import { financeService } from '@/lib/financeService';
 import { api } from '@/lib/api';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface InvoiceItem {
   id: number;
@@ -73,6 +74,7 @@ export default function InvoiceDetailPage() {
   const params = useParams();
   const router = useRouter();
   const invoiceId = params.id as string;
+  const confirm = useConfirm();
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
@@ -157,8 +159,15 @@ export default function InvoiceDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm('Are you sure you want to delete this invoice?')) return;
-    
+    const confirmed = await confirm({
+      title: 'Delete Invoice',
+      message: 'Are you sure you want to delete this invoice?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) return;
+
     try {
       await financeService.deleteInvoice(parseInt(invoiceId));
       toast.success('Invoice deleted successfully');

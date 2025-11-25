@@ -5,6 +5,7 @@ import { Plus, Edit2, Trash2, DollarSign, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, PaymentMethod, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 interface PaymentMethodForm {
   name: string;
@@ -17,6 +18,7 @@ interface PaymentMethodForm {
 }
 
 export default function PaymentMethodsPage() {
+  const confirm = useConfirm();
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -143,7 +145,14 @@ export default function PaymentMethodsPage() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Are you sure you want to delete this payment method?')) {
+    const confirmed = await confirm({
+      title: 'Delete Payment Method',
+      message: 'Are you sure you want to delete this payment method?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

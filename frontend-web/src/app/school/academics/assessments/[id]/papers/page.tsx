@@ -18,6 +18,7 @@ import {
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
   SelectContent,
@@ -65,6 +66,7 @@ export default function SubjectPapersPage() {
   const router = useRouter();
   const params = useParams();
   const assessmentId = params.id as string;
+  const confirm = useConfirm();
 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [subjects, setSubjects] = useState<Subject[]>([]);
@@ -187,9 +189,13 @@ export default function SubjectPapersPage() {
   };
 
   const handleDelete = async (paperId: number) => {
-    if (!confirm('Are you sure you want to delete this paper?')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Delete Paper',
+      message: 'Are you sure you want to delete this paper?',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/academics/assessments/${assessmentId}/papers/${paperId}/`);

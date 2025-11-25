@@ -6,11 +6,13 @@ import { ArrowLeft, Edit2, Plus, Trash2, Copy, ChevronDown } from 'lucide-react'
 import { toast } from 'sonner';
 import { financeService, FeeStructure, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export default function FeeStructureDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = parseInt(params.id as string);
+  const confirm = useConfirm();
 
   const [structure, setStructure] = useState<FeeStructure | null>(null);
   const [loading, setLoading] = useState(true);
@@ -102,24 +104,25 @@ export default function FeeStructureDetailPage() {
 
   const handleDelete = async () => {
     setShowActionsMenu(false);
-    
+
     if (!structure) return;
-    
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${structure.name}"?\n\n` +
-      `This will permanently delete:\n` +
-      `- All ${structure.sessions.length} academic sessions\n` +
-      `- All fee items in those sessions\n` +
-      `- Any invoices generated from this structure\n\n` +
-      `This action cannot be undone!`
-    );
+
+    const confirmed = await confirm({
+      title: 'Delete Fee Structure',
+      message: `Are you sure you want to delete "${structure.name}"?\n\nThis will permanently delete:\n- All ${structure.sessions.length} academic sessions\n- All fee items in those sessions\n- Any invoices generated from this structure\n\nThis action cannot be undone!`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
 
     if (!confirmed) return;
 
     // Double confirmation for destructive action
-    const doubleConfirm = window.confirm(
-      'FINAL WARNING: This will delete ALL data related to this fee structure. Are you absolutely sure?'
-    );
+    const doubleConfirm = await confirm({
+      title: 'Final Warning',
+      message: 'This will delete ALL data related to this fee structure. Are you absolutely sure?',
+      confirmText: 'Yes, Delete Everything',
+      variant: 'danger',
+    });
 
     if (!doubleConfirm) return;
 
@@ -163,7 +166,14 @@ export default function FeeStructureDetailPage() {
   };
 
   const handleDeleteItem = async (itemId: number) => {
-    if (!window.confirm('Delete this fee item? This action cannot be undone.')) {
+    const confirmed = await confirm({
+      title: 'Delete Fee Item',
+      message: 'Delete this fee item? This action cannot be undone.',
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

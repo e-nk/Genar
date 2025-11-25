@@ -6,6 +6,7 @@ import SchoolTopNav from './SchoolTopNav';
 import SchoolSidebar from './SchoolSidebar';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { validateTenantIsolation } from '@/lib/context';
+import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 
 interface User {
   id: number;
@@ -65,23 +66,25 @@ export default function SchoolLayout({ children }: { children: React.ReactNode }
 
   return (
     <ThemeProvider>
-      <div className="min-h-screen bg-gray-50">
-        {/* Top Navigation */}
-        <SchoolTopNav />
+      <ConfirmProvider>
+        <div className="min-h-screen bg-gray-50">
+          {/* Top Navigation */}
+          <SchoolTopNav />
 
-        {/* Main Layout Container */}
-        <div className="flex h-[calc(100vh-64px)]">
-          {/* Sidebar - Fixed to viewport, No Scroll */}
-          <SchoolSidebar />
+          {/* Main Layout Container */}
+          <div className="flex h-[calc(100vh-64px)]">
+            {/* Sidebar - Fixed to viewport, No Scroll */}
+            <SchoolSidebar />
 
-          {/* Main Content Area - Only this scrolls */}
-          <main className="flex-1 overflow-y-auto bg-gray-50">
-            <div className="w-full max-w-[1600px] mx-auto px-6 lg:px-8 py-6 lg:py-8">
-              {children}
-            </div>
-          </main>
+            {/* Main Content Area - Only this scrolls */}
+            <main className="flex-1 overflow-y-auto bg-gray-50">
+              <div className="w-full max-w-[1600px] mx-auto px-6 lg:px-8 py-6 lg:py-8">
+                {children}
+              </div>
+            </main>
+          </div>
         </div>
-      </div>
+      </ConfirmProvider>
     </ThemeProvider>
   );
 }

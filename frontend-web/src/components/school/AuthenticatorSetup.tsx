@@ -6,9 +6,11 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import QRCode from 'qrcode';
 
 export default function AuthenticatorSetup() {
+  const confirm = useConfirm();
   const [hasAuthenticator, setHasAuthenticator] = useState(false);
   const [setupMode, setSetupMode] = useState(false);
   const [qrCode, setQrCode] = useState('');
@@ -73,7 +75,14 @@ export default function AuthenticatorSetup() {
   };
 
   const disableAuthenticator = async () => {
-    if (!confirm('Are you sure you want to disable authenticator app?')) return;
+    const confirmed = await confirm({
+      title: 'Disable Authenticator',
+      message: 'Are you sure you want to disable authenticator app? You will receive OTP via email instead.',
+      confirmText: 'Disable',
+      variant: 'warning',
+    });
+
+    if (!confirmed) return;
 
     setLoading(true);
     try {

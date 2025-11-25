@@ -5,10 +5,12 @@ import { Plus, Search, Eye, EyeOff, Edit2, Trash2, MoreVertical, ChevronRight, C
 import { toast } from 'sonner';
 import { financeService, Account, AccountCategory, AccountType } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 type TabType = 'asset' | 'income' | 'expense' | 'liability' | 'equity';
 
 export default function ChartOfAccountsPage() {
+  const confirm = useConfirm();
   const [activeTab, setActiveTab] = useState<TabType>('asset');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [parentAccounts, setParentAccounts] = useState<Account[]>([]);
@@ -206,7 +208,14 @@ export default function ChartOfAccountsPage() {
       return;
     }
 
-    if (!window.confirm(`Delete account "${account.name}"? This action cannot be undone.`)) {
+    const confirmed = await confirm({
+      title: 'Delete Account',
+      message: `Delete account "${account.name}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

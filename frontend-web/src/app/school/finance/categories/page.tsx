@@ -5,8 +5,10 @@ import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, AccountCategory } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export default function AccountCategoriesPage() {
+  const confirm = useConfirm();
   const [categories, setCategories] = useState<AccountCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
@@ -77,7 +79,14 @@ export default function AccountCategoriesPage() {
       return;
     }
 
-    if (!window.confirm(`Delete category "${category.name}"? This action cannot be undone.`)) {
+    const confirmed = await confirm({
+      title: 'Delete Category',
+      message: `Delete category "${category.name}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

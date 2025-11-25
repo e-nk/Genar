@@ -20,6 +20,7 @@ import {
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
   SelectContent,
@@ -74,6 +75,7 @@ export default function StudentEnrollmentPage() {
   const router = useRouter();
   const params = useParams();
   const assessmentId = params.id as string;
+  const confirm = useConfirm();
 
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [students, setStudents] = useState<EnrolledStudent[]>([]);
@@ -217,9 +219,13 @@ export default function StudentEnrollmentPage() {
   };
 
   const handleRemoveStudent = async (studentId: number) => {
-    if (!confirm('Are you sure you want to remove this student from the assessment?')) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Remove Student',
+      message: 'Are you sure you want to remove this student from the assessment?',
+      confirmText: 'Remove',
+      variant: 'warning',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/academics/assessments/${assessmentId}/students/${studentId}/remove/`);

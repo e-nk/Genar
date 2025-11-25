@@ -18,6 +18,7 @@ import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 import UpdateStudentModal from '@/components/school/UpdateStudentModal';
 import AddParentModal from '@/components/school/AddParentModal';
 import LinkParentModal from '@/components/school/LinkParentModal';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
   SelectContent,
@@ -85,11 +86,13 @@ export default function StudentDetailPage() {
   const router = useRouter();
   const params = useParams();
   const studentId = params.id as string;
+  const confirm = useConfirm();
 
   const [student, setStudent] = useState<Student | null>(null);
   const [studentParents, setStudentParents] = useState<StudentParent[]>([]);
   const [loading, setLoading] = useState(true);
   const [financeSettings, setFinanceSettings] = useState<FinanceSettings | null>(null);
+  const [showActionsDropdown, setShowActionsDropdown] = useState(false);
 
   // Parent modals
   const [showAddParentModal, setShowAddParentModal] = useState(false);
@@ -124,6 +127,31 @@ export default function StudentDetailPage() {
     fetchStudentParents();
   }, [studentId]);
 
+  // Refetch when page becomes visible (handles browser tab switching and navigation back)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchStudent();
+        fetchStudentSubjects();
+        fetchStudentParents();
+      }
+    };
+
+    const handleFocus = () => {
+      fetchStudent();
+      fetchStudentSubjects();
+      fetchStudentParents();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [studentId]);
+
   const fetchStudent = async () => {
     try {
       const data = await api.get<{ student: Student }>(`/api/school/students/${studentId}`);
@@ -147,9 +175,14 @@ export default function StudentDetailPage() {
   };
 
   const handleUnlinkParent = async (linkId: number, parentName: string) => {
-    if (!confirm(`Are you sure you want to unlink ${parentName}?`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Unlink Parent',
+      message: `Are you sure you want to unlink ${parentName} from this student?`,
+      confirmText: 'Unlink',
+      variant: 'warning',
+    });
+
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/parents/students/${studentId}/parents/${linkId}/unlink/`);
@@ -157,6 +190,25 @@ export default function StudentDetailPage() {
       fetchStudentParents();
     } catch (error: any) {
       toast.error(error.message || 'Failed to unlink parent');
+    }
+  };
+
+  const handleDeleteStudent = async () => {
+    const confirmed = await confirm({
+      title: 'Delete Student',
+      message: `Are you sure you want to delete ${student?.full_name}? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) return;
+
+    try {
+      await api.delete(`/api/school/students/${studentId}`);
+      toast.success('Student deleted successfully');
+      router.push('/school/students');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to delete student');
     }
   };
 
@@ -646,81 +698,84 @@ export default function StudentDetailPage() {
                 <Button
                   variant="outline"
                   className="w-full"
-                  onClick={() => {
-                    const dropdown = document.getElementById('actions-dropdown');
-                    if (dropdown) {
-                      dropdown.classList.toggle('hidden');
-                    }
-                  }}
+                  onClick={() => setShowActionsDropdown(!showActionsDropdown)}
                 >
                   Actions
                 </Button>
-                <div
-                  id="actions-dropdown"
-                  className="hidden absolute top-full mt-2 w-full bg-white border border-gray-200 rounded-lg shadow-lg z-10"
-                >
-                  <div className="p-2">
-                    <button
-                      onClick={() => {
-                        setShowPhotoModal(true);
-                        document.getElementById('actions-dropdown')?.classList.add('hidden');
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <Upload className="w-4 h-4" />
-                      Change Photo
-                    </button>
-                    <button
-                      onClick={() => router.push(`/school/students/${studentId}`)}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <Plus className="w-4 h-4" />
-                      Add Parent
-                    </button>
-                    <button
-                      onClick={() => router.push(`/school/students/${studentId}`)}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <LinkIcon className="w-4 h-4" />
-                      Link Parent
-                    </button>
-                    <button
-                      onClick={() => router.push(`/school/students/${studentId}`)}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <Receipt className="w-4 h-4" />
-                      Manage Optional Fee Items
-                    </button>
-                    <button
-                      onClick={() => {
-                        handleCrossBranchAssignClick();
-                        document.getElementById('actions-dropdown')?.classList.add('hidden');
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <GitBranch className="w-4 h-4" />
-                      Assign Across Branch
-                    </button>
-                    <button
-                      onClick={() => router.push(`/school/students`)}
-                      className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
-                    >
-                      <User className="w-4 h-4" />
-                      All Students
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (confirm('Are you sure you want to delete this student?')) {
-                          // Handle delete
-                        }
-                      }}
-                      className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                      Delete Student
-                    </button>
-                  </div>
-                </div>
+                {showActionsDropdown && (
+                  <>
+                    {/* Click outside overlay */}
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setShowActionsDropdown(false)}
+                    />
+                    <div className="absolute top-full mt-2 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-20">
+                      <div className="p-2">
+                        <button
+                          onClick={() => {
+                            setShowPhotoModal(true);
+                            setShowActionsDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                        >
+                          <Upload className="w-4 h-4" />
+                          Change Photo
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowAddParentModal(true);
+                            setShowActionsDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                        >
+                          <Plus className="w-4 h-4" />
+                          Add Parent
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowLinkParentModal(true);
+                            setShowActionsDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                        >
+                          <LinkIcon className="w-4 h-4" />
+                          Link Parent
+                        </button>
+                        <button
+                          onClick={() => {
+                            handleCrossBranchAssignClick();
+                            setShowActionsDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                        >
+                          <GitBranch className="w-4 h-4" />
+                          Assign Across Branch
+                        </button>
+                        <button
+                          onClick={() => {
+                            router.push('/school/students');
+                            setShowActionsDropdown(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 rounded-lg flex items-center gap-2"
+                        >
+                          <User className="w-4 h-4" />
+                          All Students
+                        </button>
+                        <div className="border-t border-gray-200 my-1" />
+                        <button
+                          onClick={() => {
+                            setShowActionsDropdown(false);
+                            handleDeleteStudent();
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-2"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          Delete Student
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 

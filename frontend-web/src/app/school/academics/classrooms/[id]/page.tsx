@@ -32,6 +32,7 @@ import { toast } from 'sonner';
 import SearchableSelect from '@/components/SearchableSelect';
 import SearchableMultiSelect from '@/components/SearchableMultiSelect';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import {
   Select,
   SelectContent,
@@ -137,6 +138,7 @@ export default function ClassroomDetailPage() {
   const router = useRouter();
   const params = useParams();
   const classroomId = params.id as string;
+  const confirm = useConfirm();
 
   const [classroom, setClassroom] = useState<Classroom | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -178,6 +180,29 @@ export default function ClassroomDetailPage() {
   useEffect(() => {
     fetchClassroom();
     fetchStudents();
+  }, [classroomId]);
+
+  // Refetch when page becomes visible (handles browser tab switching and navigation back)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        fetchClassroom();
+        fetchStudents();
+      }
+    };
+
+    const handleFocus = () => {
+      fetchClassroom();
+      fetchStudents();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
   }, [classroomId]);
 
   const fetchClassroom = async () => {
@@ -514,9 +539,13 @@ export default function ClassroomDetailPage() {
   const handleDelete = async () => {
     setShowActionsMenu(false);
 
-    if (!confirm(`Are you sure you want to delete ${classroom?.name}? This will deactivate the classroom.`)) {
-      return;
-    }
+    const confirmed = await confirm({
+      title: 'Delete Classroom',
+      message: `Are you sure you want to delete ${classroom?.name}? This will deactivate the classroom.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       await api.delete(`/api/school/academics/classrooms/${classroomId}/`);

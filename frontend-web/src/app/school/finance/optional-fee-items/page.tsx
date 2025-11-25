@@ -6,9 +6,11 @@ import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
 import { financeService, OptionalFeeItem, Account } from '@/lib/financeService';
 import A4Container from '@/components/A4Container';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export default function OptionalFeeItemsPage() {
   const router = useRouter();
+  const confirm = useConfirm();
   const [items, setItems] = useState<OptionalFeeItem[]>([]);
   const [incomeAccounts, setIncomeAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
@@ -127,7 +129,14 @@ export default function OptionalFeeItemsPage() {
   };
 
   const handleDelete = async (item: OptionalFeeItem) => {
-    if (!window.confirm(`Delete "${item.name}"? This action cannot be undone.`)) {
+    const confirmed = await confirm({
+      title: 'Delete Optional Fee Item',
+      message: `Delete "${item.name}"? This action cannot be undone.`,
+      confirmText: 'Delete',
+      variant: 'danger',
+    });
+
+    if (!confirmed) {
       return;
     }
 

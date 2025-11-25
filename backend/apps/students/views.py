@@ -6,10 +6,14 @@ from rest_framework.parsers import MultiPartParser, FormParser
 from django.db.models import Q
 from django.core.cache import cache
 from django.conf import settings
+from django.db import transaction
 import logging
 import uuid
 import boto3
 from botocore.exceptions import ClientError
+import csv
+import io
+from datetime import datetime
 
 from .models import Student
 from .serializers import StudentSerializer, StudentDetailSerializer
@@ -921,3 +925,300 @@ class StudentClassroomsListView(APIView):
             return Response({
                 'error': 'Student not found'
             }, status=status.HTTP_404_NOT_FOUND)
+
+
+class StudentImportView(APIView):
+    """
+    Bulk import students from CSV/Excel file.
+    Supports classroom assignment by name.
+    """
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    # Valid field mappings
+    GENDER_MAP = {
+        'male': 'male', 'm': 'male',
+        'female': 'female', 'f': 'female',
+        'other': 'other', 'o': 'other',
+    }
+
+    RELIGION_MAP = {
+        'adventist': 'adventist',
+        'atheist': 'atheist',
+        'catholic': 'catholic',
+        'christian': 'christian',
+        'hindu': 'hindu',
+        'muslim': 'muslim',
+        'other': 'other',
+    }
+
+    MODE_MAP = {
+        'day': 'day', 'd': 'day',
+        'boarding': 'boarding', 'b': 'boarding',
+    }
+
+    STATUS_MAP = {
+        'active': 'active',
+        'inactive': 'inactive',
+        'suspended': 'suspended',
+        'graduated': 'graduated',
+        'transferred': 'transferred',
+        'alumni': 'alumni',
+        'deceased': 'deceased',
+    }
+
+    def post(self, request):
+        """Import students from uploaded file."""
+        # Permission check
+        if not request.user.is_staff and not request.user.has_permission('manage_data_import'):
+            return Response({
+                'error': 'You do not have permission to import data'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        file = request.FILES.get('file')
+        if not file:
+            return Response({
+                'error': 'No file provided'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate file type
+        filename = file.name.lower()
+        if not (filename.endswith('.csv') or filename.endswith('.xlsx') or filename.endswith('.xls')):
+            return Response({
+                'error': 'Invalid file type. Please upload a CSV or Excel file.'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Parse the file
+            if filename.endswith('.csv'):
+                rows = self._parse_csv(file)
+            else:
+                rows = self._parse_excel(file)
+
+            if not rows:
+                return Response({
+                    'error': 'File is empty or could not be parsed'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get classrooms for this branch (for name-based lookup)
+            from apps.academics.models import Class
+            classrooms = {c.name.lower(): c for c in Class.objects.filter(branch=branch)}
+
+            # Process rows
+            imported = 0
+            skipped = 0
+            errors = []
+
+            for idx, row in enumerate(rows, start=2):  # Start at 2 (1 is header)
+                try:
+                    result = self._process_row(row, branch, classrooms, idx)
+                    if result['success']:
+                        imported += 1
+                    else:
+                        skipped += 1
+                        if result.get('error'):
+                            errors.append(f"Row {idx}: {result['error']}")
+                except Exception as e:
+                    skipped += 1
+                    errors.append(f"Row {idx}: {str(e)}")
+                    logger.error(f"Error processing row {idx}: {e}")
+
+            # Invalidate cache
+            cache.delete(f'students_list_{branch.id}_')
+
+            logger.info(f"✅ Student import completed: {imported} imported, {skipped} skipped")
+
+            return Response({
+                'message': f'Import completed. {imported} student(s) imported, {skipped} skipped.',
+                'details': {
+                    'total': len(rows),
+                    'imported': imported,
+                    'skipped': skipped,
+                    'errors': errors[:10]  # Limit errors shown
+                }
+            })
+
+        except Exception as e:
+            logger.error(f"Student import error: {e}")
+            return Response({
+                'error': f'Failed to process file: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _parse_csv(self, file):
+        """Parse CSV file and return list of dictionaries."""
+        content = file.read().decode('utf-8-sig')  # Handle BOM
+        reader = csv.DictReader(io.StringIO(content))
+        rows = []
+        for row in reader:
+            # Normalize keys (lowercase, strip whitespace)
+            normalized = {k.lower().strip().replace(' ', '_'): v.strip() for k, v in row.items() if k}
+            rows.append(normalized)
+        return rows
+
+    def _parse_excel(self, file):
+        """Parse Excel file and return list of dictionaries."""
+        try:
+            import openpyxl
+        except ImportError:
+            raise Exception('openpyxl is required for Excel files. Please install it.')
+
+        wb = openpyxl.load_workbook(file, read_only=True, data_only=True)
+        sheet = wb.active
+
+        rows = []
+        headers = None
+
+        for row_idx, row in enumerate(sheet.iter_rows(values_only=True)):
+            if row_idx == 0:
+                # First row is headers
+                headers = [str(cell).lower().strip().replace(' ', '_') if cell else '' for cell in row]
+                continue
+
+            # Skip empty rows
+            if all(cell is None or cell == '' for cell in row):
+                continue
+
+            row_dict = {}
+            for col_idx, cell in enumerate(row):
+                if col_idx < len(headers) and headers[col_idx]:
+                    value = str(cell).strip() if cell is not None else ''
+                    row_dict[headers[col_idx]] = value
+
+            rows.append(row_dict)
+
+        return rows
+
+    def _process_row(self, row, branch, classrooms, row_num):
+        """Process a single row and create a student."""
+        # Required fields validation
+        first_name = row.get('first_name', '').strip()
+        last_name = row.get('last_name', '').strip()
+        gender = row.get('gender', '').strip().lower()
+        date_of_birth = row.get('date_of_birth', '').strip()
+        admission_date = row.get('admission_date', '').strip()
+        mode_of_learning = row.get('mode_of_learning', 'day').strip().lower()
+
+        if not first_name:
+            return {'success': False, 'error': 'Missing first_name'}
+        if not last_name:
+            return {'success': False, 'error': 'Missing last_name'}
+        if not gender:
+            return {'success': False, 'error': 'Missing gender'}
+        if not date_of_birth:
+            return {'success': False, 'error': 'Missing date_of_birth'}
+        if not admission_date:
+            return {'success': False, 'error': 'Missing admission_date'}
+
+        # Validate and map gender
+        gender = self.GENDER_MAP.get(gender)
+        if not gender:
+            return {'success': False, 'error': f'Invalid gender. Use: male, female, or other'}
+
+        # Validate and map mode_of_learning
+        mode_of_learning = self.MODE_MAP.get(mode_of_learning, 'day')
+
+        # Parse dates
+        try:
+            dob = self._parse_date(date_of_birth)
+        except ValueError as e:
+            return {'success': False, 'error': f'Invalid date_of_birth format: {e}'}
+
+        try:
+            admission = self._parse_date(admission_date)
+        except ValueError as e:
+            return {'success': False, 'error': f'Invalid admission_date format: {e}'}
+
+        # Optional fields
+        middle_name = row.get('middle_name', '').strip()
+        status_val = row.get('status', 'active').strip().lower()
+        status_val = self.STATUS_MAP.get(status_val, 'active')
+
+        country = row.get('country', 'Kenya').strip() or 'Kenya'
+
+        religion = row.get('religion', '').strip().lower()
+        religion = self.RELIGION_MAP.get(religion, '')
+
+        classroom_name = row.get('classroom', '').strip()
+        birth_certificate_number = row.get('birth_certificate_number', '').strip()
+        unique_personal_id = row.get('unique_personal_id', '').strip()
+
+        # Handle UPI uniqueness - set to None if empty
+        if not unique_personal_id:
+            unique_personal_id = None
+        else:
+            # Check if UPI already exists
+            if Student.objects.filter(unique_personal_id=unique_personal_id).exists():
+                return {'success': False, 'error': f'Duplicate unique_personal_id: {unique_personal_id}'}
+
+        # Lookup classroom by name
+        classroom = None
+        if classroom_name:
+            classroom = classrooms.get(classroom_name.lower())
+            if not classroom:
+                logger.warning(f"Classroom '{classroom_name}' not found for row {row_num}")
+
+        # Generate admission number
+        admission_number = generate_admission_number(branch)
+
+        # Create student
+        with transaction.atomic():
+            student = Student.objects.create(
+                branch=branch,
+                first_name=first_name,
+                middle_name=middle_name,
+                last_name=last_name,
+                gender=gender,
+                religion=religion,
+                date_of_birth=dob,
+                birth_certificate_number=birth_certificate_number,
+                country=country,
+                admission_number=admission_number,
+                current_class=classroom,
+                admission_date=admission,
+                mode_of_learning=mode_of_learning,
+                unique_personal_id=unique_personal_id,
+                status=status_val,
+            )
+
+            # If student has a classroom, create StudentClassroom record
+            if classroom:
+                from apps.academics.models import StudentClassroom
+                StudentClassroom.objects.get_or_create(
+                    student=student,
+                    classroom=classroom,
+                    academic_year=classroom.academic_year,
+                    defaults={'assignment_type': 'initial'}
+                )
+
+            logger.info(f"✅ Imported student: {student.full_name} ({admission_number})")
+
+        return {'success': True}
+
+    def _parse_date(self, date_str):
+        """Parse date string in various formats."""
+        if not date_str:
+            raise ValueError('Empty date')
+
+        # Common date formats
+        formats = [
+            '%Y-%m-%d',      # 2024-01-15
+            '%d/%m/%Y',      # 15/01/2024
+            '%m/%d/%Y',      # 01/15/2024
+            '%d-%m-%Y',      # 15-01-2024
+            '%d.%m.%Y',      # 15.01.2024
+            '%Y/%m/%d',      # 2024/01/15
+        ]
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(date_str, fmt).date()
+            except ValueError:
+                continue
+
+        raise ValueError(f'Could not parse date: {date_str}')

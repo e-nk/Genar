@@ -243,7 +243,7 @@ class GradingPresetSubjectSerializer(serializers.ModelSerializer):
 
 class GradingPresetSerializer(serializers.ModelSerializer):
     """Serializer for grading presets."""
-    preset_subjects = GradingPresetSubjectSerializer(many=True, read_only=True)
+    preset_subjects = serializers.SerializerMethodField()
     grading_criteria = serializers.SerializerMethodField()
     subject_count = serializers.SerializerMethodField()
     subjects_with_grading = serializers.SerializerMethodField()
@@ -260,14 +260,20 @@ class GradingPresetSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['id', 'created_at', 'updated_at']
 
+    def get_preset_subjects(self, obj):
+        """Return preset subjects excluding overall entries."""
+        subjects = obj.preset_subjects.filter(is_overall=False)
+        return GradingPresetSubjectSerializer(subjects, many=True).data
+
     def get_subject_count(self, obj):
-        return obj.preset_subjects.count()
+        """Return count of actual subjects (excluding overall)."""
+        return obj.preset_subjects.filter(is_overall=False).count()
 
     def get_subjects_with_grading(self, obj):
-        """Return count of subjects that have grading ranges defined."""
-        from apps.academics.models import AssessmentStudent, SubjectGrading
+        """Return count of subjects that have grading ranges defined (excluding overall)."""
+        from apps.academics.models import SubjectGrading
         count = 0
-        for ps in obj.preset_subjects.all():
+        for ps in obj.preset_subjects.filter(is_overall=False):
             has_grading = SubjectGrading.objects.filter(
                 grading_preset=obj,
                 subject=ps.subject

@@ -30,6 +30,7 @@ interface GradingPreset {
   subjects?: number[];
   subject_names?: string[];
   preset_subjects?: PresetSubject[];
+  subject_count?: number;
   status: 'complete' | 'pending';
   created_at: string;
   updated_at: string;
@@ -306,7 +307,7 @@ export default function CurriculumGradingPresetsPage() {
                           </td>
                           <td className="py-3 px-3 border border-gray-200">
                             <p className="text-sm text-gray-700">
-                              {preset.preset_subjects?.length || 0} {preset.preset_subjects?.length !== 1 ? 'subjects' : 'subject'}
+                              {preset.subject_count ?? 0} {preset.subject_count !== 1 ? 'subjects' : 'subject'}
                             </p>
                           </td>
                           <td className="py-3 px-3 border border-gray-200">

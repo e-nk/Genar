@@ -36,6 +36,7 @@ interface GradingPreset {
   name: string;
   status: 'complete' | 'pending';
   preset_subjects: PresetSubject[];
+  subject_count?: number;
   grading_criteria?: GradingCriteria[];
 }
 
@@ -206,7 +207,7 @@ export default function GradingPresetDetailPage() {
           {/* Preset Info */}
           <div className="flex items-center gap-3">
             <h2 className="text-lg font-bold text-gray-900">
-              {preset.name} [{preset.preset_subjects?.length || 0} {preset.preset_subjects?.length === 1 ? 'Subject' : 'Subjects'}]
+              {preset.name} [{preset.subject_count ?? 0} {preset.subject_count === 1 ? 'Subject' : 'Subjects'}]
             </h2>
             <span className={`text-xs px-2 py-0.5 rounded font-medium ${
               preset.status === 'complete'
@@ -452,21 +453,21 @@ export default function GradingPresetDetailPage() {
                     Considered Subjects <span className="text-red-500">*</span>
                   </label>
                   <div className="border border-gray-300 rounded-lg max-h-48 overflow-y-auto">
-                    {!preset.preset_subjects || preset.preset_subjects.length === 0 ? (
+                    {!preset.preset_subjects || preset.preset_subjects.filter(s => !s.is_overall).length === 0 ? (
                       <div className="p-3 text-sm text-gray-500 text-center">
                         No subjects available
                       </div>
                     ) : (
                       <div className="p-2 space-y-1">
-                        {preset.preset_subjects.map((subject) => (
+                        {preset.preset_subjects.filter(s => !s.is_overall).map((subject) => (
                           <label
                             key={subject.subject}
                             className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer"
                           >
                             <input
                               type="checkbox"
-                              checked={criteriaFormData.considered_subjects.includes(subject.subject)}
-                              onChange={() => toggleSubject(subject.subject)}
+                              checked={criteriaFormData.considered_subjects.includes(subject.subject!)}
+                              onChange={() => toggleSubject(subject.subject!)}
                               className="w-4 h-4 text-school-primary-navy border-gray-300 rounded focus:ring-2 focus:ring-school-primary-navy"
                             />
                             <span className="text-sm text-gray-900">{subject.subject_name}</span>
@@ -585,21 +586,21 @@ export default function GradingPresetDetailPage() {
                     Considered Subjects <span className="text-red-500">*</span>
                   </label>
                   <div className="border border-gray-300 rounded-lg max-h-48 overflow-y-auto">
-                    {!preset.preset_subjects || preset.preset_subjects.length === 0 ? (
+                    {!preset.preset_subjects || preset.preset_subjects.filter(s => !s.is_overall).length === 0 ? (
                       <div className="p-3 text-sm text-gray-500 text-center">
                         No subjects available
                       </div>
                     ) : (
                       <div className="p-2 space-y-1">
-                        {preset.preset_subjects.map((subject) => (
+                        {preset.preset_subjects.filter(s => !s.is_overall).map((subject) => (
                           <label
                             key={subject.subject}
                             className="flex items-center gap-2 p-2 hover:bg-gray-50 rounded cursor-pointer"
                           >
                             <input
                               type="checkbox"
-                              checked={criteriaFormData.considered_subjects.includes(subject.subject)}
-                              onChange={() => toggleSubject(subject.subject)}
+                              checked={criteriaFormData.considered_subjects.includes(subject.subject!)}
+                              onChange={() => toggleSubject(subject.subject!)}
                               className="w-4 h-4 text-school-primary-navy border-gray-300 rounded focus:ring-2 focus:ring-school-primary-navy"
                             />
                             <span className="text-sm text-gray-900">{subject.subject_name}</span>

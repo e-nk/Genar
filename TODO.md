@@ -79,3 +79,19 @@
 
 When right-clicking and selecting "Open in new tab", user gets redirected to login page in the new tab.
 
+
+
+
+
+
+
+
+
+
+
+
+ I've completed a comprehensive audit and
+   fixed 21 serializers across 4 files to
+  prevent the is_active field from being
+  accidentally set to false via API PATCH
+  requests.

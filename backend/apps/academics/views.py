@@ -4010,17 +4010,13 @@ class AssessmentClassroomsView(APIView):
             classrooms_data = []
             for classroom in classrooms:
                 stream_name = classroom.stream.name if classroom.stream else ''
-                full_name = f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
-                if stream_name:
-                    full_name += f" ({stream_name})"
-                
                 classrooms_data.append({
                     'id': classroom.id,
                     'name': classroom.name,
                     'academic_year_name': classroom.academic_year.name,
                     'curriculum_level_name': classroom.curriculum_level.name,
                     'stream_name': stream_name,
-                    'full_name': full_name
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 })
 
             return Response({
@@ -4078,7 +4074,7 @@ class AssessmentClassroomStatsView(APIView):
                 classrooms_data.append({
                     'id': ac.classroom.id,
                     'name': ac.classroom.name,
-                    'full_name': f"{ac.classroom.academic_year.name} {ac.classroom.curriculum_level.name} {ac.classroom.name}",
+                    'full_name': ac.classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
                     'mean_grade': ac.mean_grade or '-',
                     'mean_score': float(ac.mean_score) if ac.mean_score else 0.0,
                     'average_total': float(ac.mean_score) if ac.mean_score else 0.0,
@@ -4388,7 +4384,7 @@ class ClassroomResultsView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                    'full_name': classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
                     'mean_score': round(classroom_mean_score, 2),
                     'mean_grade': classroom_mean_grade
                 },
@@ -4553,7 +4549,7 @@ class OverallStudentResultsView(APIView):
                 # Get classroom name
                 classroom_name = ''
                 if enrollment.classroom:
-                    classroom_name = f"{enrollment.classroom.curriculum_level.abbreviation} {enrollment.classroom.name}"
+                    classroom_name = enrollment.classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
 
                 students_data.append({
                     'enrollment_id': enrollment.id,
@@ -4828,7 +4824,7 @@ class GradeDistributionView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 } if classroom else None,
                 'subject': {
                     'id': subject.id,
@@ -4946,7 +4942,7 @@ class SubjectRankingView(APIView):
                     'student_id': enrollment.student.id,
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'admission_number': enrollment.student.admission_number,
-                    'classroom_name': enrollment.classroom.curriculum_level.abbreviation + ' ' + enrollment.classroom.name if enrollment.classroom else '',
+                    'classroom_name': enrollment.classroom.name if enrollment.classroom else '',  # classroom.name already contains: year + curriculum_code + level + stream
                     'score': round(avg_score, 0),
                     'grade': student_grade
                 })
@@ -4973,7 +4969,7 @@ class SubjectRankingView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 } if classroom else None,
                 'view_type': view_type,
                 'rankings': rankings,
@@ -5171,7 +5167,7 @@ class SubjectAnalysisView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 } if classroom else None,
                 'grades': grades_data,
                 'subjects': subjects_data,
@@ -5314,7 +5310,7 @@ class MarkSheetsView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 },
                 'students': students_data
             }
@@ -5467,7 +5463,7 @@ class TopBottomPerformersView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}"
+                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 } if classroom else None,
                 'view_type': view_type,
                 'top_performers': top_5,
@@ -5551,10 +5547,10 @@ class StudentAssessmentReportView(APIView):
                 'currency': branch.currency if hasattr(branch, 'currency') else 'KES',
             }
 
-            # Get classroom name
+            # Get classroom name (Class.name already contains: year + curriculum_code + level + stream)
             classroom_name = ''
             if student.current_class:
-                classroom_name = f"{student.current_class.academic_year.name} {student.current_class.curriculum_level.name} {student.current_class.name}"
+                classroom_name = student.current_class.name
 
             # Get fee balance
             fee_balance = 0
@@ -5966,7 +5962,7 @@ class AssessmentResultsOverviewView(APIView):
                         'total_max_score': float(total_max_score),
                         'classroom_id': classroom.id,
                         'classroom_name': classroom.name,
-                        'classroom_full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                        'classroom_full_name': classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
                         'total_students': students_taking_subject,
                         'submitted_count': submitted_students,
                         'status': submission_status,
@@ -6076,7 +6072,7 @@ class AssessmentResultsSubmissionView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': f"{classroom.academic_year.name} {classroom.curriculum_level.name} {classroom.name}",
+                    'full_name': classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
                 },
                 'results': results_data
             })

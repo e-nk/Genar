@@ -574,7 +574,7 @@ class AssessmentStudentSerializer(serializers.ModelSerializer):
     def get_classroom_name(self, obj):
         """Get classroom name."""
         if obj.classroom:
-            return f"{obj.classroom.academic_year.name} {obj.classroom.curriculum_level.name} {obj.classroom.name}"
+            return obj.classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
         return "N/A"
     
     def get_subject_count(self, obj):

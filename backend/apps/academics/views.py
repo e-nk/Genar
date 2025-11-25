@@ -6174,12 +6174,13 @@ class StudentAssessmentReportView(APIView):
 
 
 class StudentAssessmentReportPDFView(APIView):
-    """Generate and download PDF assessment report for a specific student."""
+    """Generate and download PDF assessment report for a specific student using Playwright."""
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id, student_id):
-        """Generate PDF report for student."""
-        from apps.academics.pdf_utils import generate_pdf_response, fetch_image_as_base64
+        """Generate pixel-perfect PDF report by capturing the frontend page."""
+        from apps.academics.pdf_utils import generate_pdf_from_url
+        from django.conf import settings
 
         branch = getattr(request, 'active_branch', None)
 
@@ -6189,7 +6190,7 @@ class StudentAssessmentReportPDFView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            # Get assessment
+            # Verify assessment exists and belongs to branch
             assessment = Assessment.objects.select_related(
                 'academic_year',
                 'term',
@@ -6201,7 +6202,7 @@ class StudentAssessmentReportPDFView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Get student
+            # Verify student exists and belongs to branch
             from apps.students.models import Student
             student = Student.objects.select_related(
                 'branch',
@@ -6211,9 +6212,9 @@ class StudentAssessmentReportPDFView(APIView):
                 branch=branch
             )
 
-            # Get student's enrollment in this assessment
+            # Verify student is enrolled in this assessment
             try:
-                enrollment = AssessmentStudent.objects.get(
+                AssessmentStudent.objects.get(
                     assessment=assessment,
                     student=student
                 )
@@ -6222,587 +6223,49 @@ class StudentAssessmentReportPDFView(APIView):
                     'error': 'Student not enrolled in this assessment'
                 }, status=status.HTTP_404_NOT_FOUND)
 
-            # Fetch branch logo as base64
-            branch_logo_base64 = ''
-            if hasattr(branch, 'logo') and branch.logo:
-                branch_logo_base64 = fetch_image_as_base64(branch.logo.url)
+            # Get auth token from request
+            auth_token = None
+            auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+            if auth_header.startswith('Token '):
+                auth_token = auth_header[6:]
 
-            # Fetch student photo as base64
-            student_photo_base64 = ''
-            if student.profile_picture:
-                student_photo_base64 = fetch_image_as_base64(student.profile_picture)
+            # Get tenant from request
+            tenant = request.META.get('HTTP_X_TENANT', '')
 
-            # Get branch information
-            branch_data = {
-                'id': branch.id,
-                'name': branch.name,
-                'address': branch.address or '',
-                'phone': branch.phone or '',
-                'email': branch.email or '',
-                'currency': branch.currency if hasattr(branch, 'currency') else 'KES',
-            }
+            # Get branch ID
+            branch_id = str(branch.id) if branch else None
 
-            # Get classroom name
-            classroom_name = ''
-            if student.current_class:
-                classroom_name = student.current_class.name
-
-            # Get fee balance
-            fee_balance = 0
-            if hasattr(student, 'fee_balance'):
-                fee_balance = float(student.fee_balance) if student.fee_balance else 0
-
-            # Calculate current performance
-            results = AssessmentResult.objects.filter(
-                assessment_student=enrollment
-            ).select_related('assessment_paper', 'assessment_paper__subject')
-
-            total_score = 0
-            total_points = 0
-            subject_count = 0
-            grades = []
-
-            subject_scores = {}
-            for result in results:
-                if result.status == 'present' and result.score:
-                    subject_id = result.assessment_paper.subject.id
-                    if subject_id not in subject_scores:
-                        subject_scores[subject_id] = {'scores': [], 'points': [], 'grades': []}
-
-                    subject_scores[subject_id]['scores'].append(float(result.score))
-                    if result.points:
-                        subject_scores[subject_id]['points'].append(float(result.points))
-                    if result.grade and result.grade != '-':
-                        subject_scores[subject_id]['grades'].append(result.grade)
-
-            for subject_data in subject_scores.values():
-                if subject_data['scores']:
-                    avg_score = sum(subject_data['scores']) / len(subject_data['scores'])
-                    total_score += avg_score
-                    subject_count += 1
-
-                    if subject_data['points']:
-                        avg_points = sum(subject_data['points']) / len(subject_data['points'])
-                        total_points += avg_points
-
-                    if subject_data['grades']:
-                        grades.append(subject_data['grades'][0])
-
-            mean_score = total_score / subject_count if subject_count > 0 else 0
-            mean_points = total_points / subject_count if subject_count > 0 else 0
-
-            # Determine mean grade
-            mean_grade = '-'
-            overall_grading_entry = None
-            if assessment.grading_preset:
-                overall_grading_entry = OverallGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    min_score__lte=mean_score,
-                    max_score__gte=mean_score
-                ).first()
-                if overall_grading_entry:
-                    mean_grade = overall_grading_entry.grade
-
-            # Calculate positions
-            all_enrollments = AssessmentStudent.objects.filter(
-                assessment=assessment
-            ).select_related('student', 'classroom')
-
-            student_scores_list = []
-            for enroll in all_enrollments:
-                enroll_results = AssessmentResult.objects.filter(
-                    assessment_student=enroll,
-                    status='present'
-                ).select_related('assessment_paper__subject')
-
-                enroll_subject_scores = {}
-                for res in enroll_results:
-                    if res.score:
-                        subj_id = res.assessment_paper.subject.id
-                        if subj_id not in enroll_subject_scores:
-                            enroll_subject_scores[subj_id] = []
-                        enroll_subject_scores[subj_id].append(float(res.score))
-
-                enroll_total = 0
-                for scores_list in enroll_subject_scores.values():
-                    if scores_list:
-                        enroll_total += sum(scores_list) / len(scores_list)
-
-                student_scores_list.append({
-                    'student_id': enroll.student.id,
-                    'classroom_id': enroll.classroom.id if enroll.classroom else None,
-                    'total_score': enroll_total
-                })
-
-            student_scores_list.sort(key=lambda x: x['total_score'], reverse=True)
-
-            current_classroom_id = enrollment.classroom.id if enrollment.classroom else None
-
-            # Overall position
-            overall_rank = 1
-            overall_total = len(student_scores_list)
-            for idx, s in enumerate(student_scores_list):
-                if s['student_id'] == student.id:
-                    overall_rank = idx + 1
-                    break
-            overall_position = f"{overall_rank}/{overall_total}"
-
-            # Class position
-            class_students = [s for s in student_scores_list if s['classroom_id'] == current_classroom_id]
-            class_rank = 1
-            class_total = len(class_students)
-            for idx, s in enumerate(class_students):
-                if s['student_id'] == student.id:
-                    class_rank = idx + 1
-                    break
-            class_position = f"{class_rank}/{class_total}"
-
-            current_assessment_name = f"{assessment.academic_year.name} {assessment.curriculum_level.name} {assessment.term.name} {'Combined' if assessment.is_combined else (assessment.assessment_type.name if assessment.assessment_type else '')}"
-
-            current_performance = {
-                'assessment_name': current_assessment_name,
-                'total_score': round(total_score, 2),
-                'mean_score': round(mean_score, 2),
-                'mean_points': round(mean_points, 2),
-                'mean_grade': mean_grade,
-                'class_position': class_position,
-                'overall_position': overall_position,
-            }
-
-            # Get previous assessment performance
-            previous_performance = None
-            previous_enrollment = AssessmentStudent.objects.filter(
-                student=student,
-                assessment__academic_year=assessment.academic_year,
-                assessment__curriculum_level=assessment.curriculum_level,
-                assessment__created_at__lt=assessment.created_at
-            ).select_related(
-                'assessment', 'assessment__academic_year', 'assessment__term',
-                'assessment__curriculum_level', 'assessment__assessment_type'
-            ).order_by('-assessment__created_at').first()
-
-            value_addition = None
-
-            if previous_enrollment:
-                prev_assessment = previous_enrollment.assessment
-
-                prev_results = AssessmentResult.objects.filter(
-                    assessment_student=previous_enrollment,
-                    status='present'
-                ).select_related('assessment_paper', 'assessment_paper__subject')
-
-                prev_subject_scores = {}
-                for res in prev_results:
-                    if res.score:
-                        subj_id = res.assessment_paper.subject.id
-                        if subj_id not in prev_subject_scores:
-                            prev_subject_scores[subj_id] = {'scores': [], 'points': [], 'grades': []}
-                        prev_subject_scores[subj_id]['scores'].append(float(res.score))
-                        if res.points:
-                            prev_subject_scores[subj_id]['points'].append(float(res.points))
-                        if res.grade and res.grade != '-':
-                            prev_subject_scores[subj_id]['grades'].append(res.grade)
-
-                prev_total = 0
-                prev_points = 0
-                prev_subject_count = 0
-                for subj_data in prev_subject_scores.values():
-                    if subj_data['scores']:
-                        avg_score = sum(subj_data['scores']) / len(subj_data['scores'])
-                        prev_total += avg_score
-                        prev_subject_count += 1
-                        if subj_data['points']:
-                            avg_points = sum(subj_data['points']) / len(subj_data['points'])
-                            prev_points += avg_points
-
-                prev_mean_score = prev_total / prev_subject_count if prev_subject_count > 0 else 0
-                prev_mean_points = prev_points / prev_subject_count if prev_subject_count > 0 else 0
-
-                prev_mean_grade = '-'
-                if prev_assessment.grading_preset:
-                    prev_overall_grading = OverallGrading.objects.filter(
-                        grading_preset=prev_assessment.grading_preset,
-                        min_score__lte=prev_mean_score,
-                        max_score__gte=prev_mean_score
-                    ).first()
-                    if prev_overall_grading:
-                        prev_mean_grade = prev_overall_grading.grade
-
-                prev_assessment_name = f"{prev_assessment.academic_year.name} {prev_assessment.curriculum_level.name} {prev_assessment.term.name} {'Combined' if prev_assessment.is_combined else (prev_assessment.assessment_type.name if prev_assessment.assessment_type else '')}"
-
-                # Calculate previous positions
-                prev_all_enrollments = AssessmentStudent.objects.filter(
-                    assessment=prev_assessment
-                ).select_related('student', 'classroom')
-
-                prev_student_scores = []
-                for prev_enroll in prev_all_enrollments:
-                    prev_enroll_results = AssessmentResult.objects.filter(
-                        assessment_student=prev_enroll,
-                        status='present'
-                    ).select_related('assessment_paper__subject')
-
-                    prev_enroll_subject_scores = {}
-                    for res in prev_enroll_results:
-                        if res.score:
-                            subj_id = res.assessment_paper.subject.id
-                            if subj_id not in prev_enroll_subject_scores:
-                                prev_enroll_subject_scores[subj_id] = []
-                            prev_enroll_subject_scores[subj_id].append(float(res.score))
-
-                    prev_enroll_total = 0
-                    for scores_list in prev_enroll_subject_scores.values():
-                        if scores_list:
-                            prev_enroll_total += sum(scores_list) / len(scores_list)
-
-                    prev_student_scores.append({
-                        'student_id': prev_enroll.student.id,
-                        'classroom_id': prev_enroll.classroom.id if prev_enroll.classroom else None,
-                        'total_score': prev_enroll_total
-                    })
-
-                prev_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
-
-                prev_classroom_id = previous_enrollment.classroom.id if previous_enrollment.classroom else None
-
-                prev_overall_rank = 1
-                prev_overall_total = len(prev_student_scores)
-                for idx, s in enumerate(prev_student_scores):
-                    if s['student_id'] == student.id:
-                        prev_overall_rank = idx + 1
-                        break
-                prev_overall_position = f"{prev_overall_rank}/{prev_overall_total}"
-
-                prev_class_students = [s for s in prev_student_scores if s['classroom_id'] == prev_classroom_id]
-                prev_class_rank = 1
-                prev_class_total = len(prev_class_students)
-                for idx, s in enumerate(prev_class_students):
-                    if s['student_id'] == student.id:
-                        prev_class_rank = idx + 1
-                        break
-                prev_class_position = f"{prev_class_rank}/{prev_class_total}"
-
-                previous_performance = {
-                    'assessment_name': prev_assessment_name,
-                    'total_score': round(prev_total, 2),
-                    'mean_score': round(prev_mean_score, 2),
-                    'mean_points': round(prev_mean_points, 2),
-                    'mean_grade': prev_mean_grade,
-                    'class_position': prev_class_position,
-                    'overall_position': prev_overall_position,
-                }
-
-                # Calculate value addition
-                value_addition = {
-                    'total': round(total_score - prev_total, 2),
-                    'mean_score': round(mean_score - prev_mean_score, 2),
-                    'mean_points': round(mean_points - prev_mean_points, 2),
-                }
-
-            # Build subject results
-            subject_results = []
-            for subject_id, subject_data in subject_scores.items():
-                from apps.academics.models import Subject
-                subject = Subject.objects.get(id=subject_id)
-
-                papers_data = []
-                total_max_score = 0
-                subject_papers = AssessmentPaper.objects.filter(
-                    assessment=assessment,
-                    subject=subject
-                ).order_by('paper_number')
-
-                for paper in subject_papers:
-                    paper_result = results.filter(assessment_paper=paper).first()
-                    if paper_result and paper_result.status == 'present':
-                        papers_data.append({
-                            'paper_code': paper.abbreviation,
-                            'score': float(paper_result.score) if paper_result.score else 0,
-                            'max_score': paper.max_score,
-                        })
-                        total_max_score += paper.max_score
-
-                subject_total = sum(subject_data['scores'])
-                subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
-                subject_points = subject_data['points'][0] if subject_data['points'] else 0
-
-                # Calculate subject position
-                all_subject_scores = []
-                for enroll in all_enrollments:
-                    enroll_subject_results = AssessmentResult.objects.filter(
-                        assessment_student=enroll,
-                        assessment_paper__subject=subject,
-                        status='present'
-                    )
-                    if enroll_subject_results.exists():
-                        enroll_subject_total = sum(float(r.score) for r in enroll_subject_results if r.score)
-                        all_subject_scores.append({
-                            'student_id': enroll.student.id,
-                            'total_score': enroll_subject_total
-                        })
-
-                all_subject_scores.sort(key=lambda x: x['total_score'], reverse=True)
-
-                subject_rank = 1
-                subject_total_students = len(all_subject_scores)
-                for idx, s in enumerate(all_subject_scores):
-                    if s['student_id'] == student.id:
-                        subject_rank = idx + 1
-                        break
-                subject_position = f"{subject_rank}/{subject_total_students}"
-
-                # Get remarks from SubjectGrading
-                subject_remarks = ''
-                if subject_grade and subject_grade != '-':
-                    from apps.academics.models import SubjectGrading
-                    subject_grading = SubjectGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        subject=subject,
-                        grade=subject_grade
-                    ).first()
-                    if subject_grading:
-                        subject_remarks = subject_grading.remarks
-
-                # Get teacher initials
-                teacher_initials = ""
-                from apps.employees.models import StaffSubject
-                staff_assignment = StaffSubject.objects.filter(
-                    subject=subject,
-                    classroom=student.current_class,
-                    academic_year=assessment.academic_year
-                ).select_related('employee').first()
-
-                if staff_assignment and staff_assignment.employee:
-                    first_initial = staff_assignment.employee.first_name[0].upper() if staff_assignment.employee.first_name else ''
-                    last_initial = staff_assignment.employee.last_name[0].upper() if staff_assignment.employee.last_name else ''
-                    teacher_initials = f"{first_initial}{last_initial}"
-
-                subject_results.append({
-                    'subject_code': subject.code,
-                    'subject_name': subject.name,
-                    'papers': papers_data,
-                    'total_score': round(subject_total, 2),
-                    'grade': subject_grade,
-                    'points': round(subject_points, 2),
-                    'position': subject_position,
-                    'remarks': subject_remarks,
-                    'teacher_initials': teacher_initials,
-                })
-
-            # Generate results overview
-            results_overview = []
-            from apps.academics.models import CurriculumLevel
-            student_enrollments = AssessmentStudent.objects.filter(
-                student=student
-            ).select_related(
-                'assessment', 'assessment__curriculum_level', 'assessment__term',
-                'assessment__assessment_type', 'assessment__academic_year', 'classroom'
-            ).order_by(
-                'assessment__curriculum_level__level_number',
-                'assessment__academic_year__start_date',
-                'assessment__term__term_number',
-                'assessment__created_at'
-            )
-
-            for enrollment_item in student_enrollments:
-                assess = enrollment_item.assessment
-
-                level_abbr = assess.curriculum_level.abbreviation if assess.curriculum_level.abbreviation else assess.curriculum_level.name[:2]
-
-                term_abbr = ""
-                if assess.term:
-                    if assess.term.term_number:
-                        term_abbr = f"T{assess.term.term_number}"
-                    else:
-                        import re
-                        match = re.search(r'(\d+)', assess.term.name)
-                        if match:
-                            term_abbr = f"T{match.group(1)}"
-                        else:
-                            term_abbr = assess.term.name[:2].upper()
-
-                if assess.is_combined:
-                    type_abbr = "COMB"
-                elif assess.assessment_type:
-                    type_name = assess.assessment_type.name.upper()
-                    if 'OPENER' in type_name or 'OPENING' in type_name or 'OPEN' in type_name:
-                        type_abbr = "OPN"
-                    elif 'MID' in type_name:
-                        type_abbr = "MID"
-                    elif 'END' in type_name or 'FINAL' in type_name:
-                        type_abbr = "END"
-                    elif 'CAT' in type_name:
-                        type_abbr = type_name[:4]
-                    else:
-                        type_abbr = type_name[:3]
+            # Construct the frontend URL for the report page
+            # Use the frontend URL from settings or construct from tenant
+            frontend_base_url = getattr(settings, 'FRONTEND_URL', None)
+            if not frontend_base_url:
+                # Construct from tenant
+                if tenant:
+                    frontend_base_url = f"http://{tenant}.localhost:3000"
                 else:
-                    type_abbr = "EXM"
+                    frontend_base_url = "http://localhost:3000"
 
-                assessment_abbr = f"{term_abbr} {type_abbr}"
+            report_url = f"{frontend_base_url}/school/academics/assessments/{assessment_id}/students/{student_id}"
 
-                assess_results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment_item,
-                    status='present'
-                ).select_related('assessment_paper', 'assessment_paper__subject')
-
-                assess_subject_scores = {}
-                for res in assess_results:
-                    if res.score:
-                        subj_id = res.assessment_paper.subject.id
-                        if subj_id not in assess_subject_scores:
-                            assess_subject_scores[subj_id] = []
-                        assess_subject_scores[subj_id].append(float(res.score))
-
-                assess_total = 0
-                assess_subject_count = 0
-                for scores_list in assess_subject_scores.values():
-                    if scores_list:
-                        assess_total += sum(scores_list) / len(scores_list)
-                        assess_subject_count += 1
-
-                assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
-
-                assess_mean_grade = '-'
-                if assess.grading_preset:
-                    assess_grading = OverallGrading.objects.filter(
-                        grading_preset=assess.grading_preset,
-                        min_score__lte=assess_mean_score,
-                        max_score__gte=assess_mean_score
-                    ).first()
-                    if assess_grading:
-                        assess_mean_grade = assess_grading.grade
-
-                # Calculate position for this assessment
-                assess_all_enrollments = AssessmentStudent.objects.filter(
-                    assessment=assess
-                ).select_related('student')
-
-                assess_student_scores = []
-                for enroll in assess_all_enrollments:
-                    enroll_results = AssessmentResult.objects.filter(
-                        assessment_student=enroll,
-                        status='present'
-                    ).select_related('assessment_paper__subject')
-
-                    enroll_subject_scores = {}
-                    for res in enroll_results:
-                        if res.score:
-                            subj_id = res.assessment_paper.subject.id
-                            if subj_id not in enroll_subject_scores:
-                                enroll_subject_scores[subj_id] = []
-                            enroll_subject_scores[subj_id].append(float(res.score))
-
-                    enroll_total = 0
-                    for scores_list in enroll_subject_scores.values():
-                        if scores_list:
-                            enroll_total += sum(scores_list) / len(scores_list)
-
-                    assess_student_scores.append({
-                        'student_id': enroll.student.id,
-                        'total_score': enroll_total
-                    })
-
-                assess_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
-
-                assess_rank = 1
-                assess_total_students = len(assess_student_scores)
-                for idx, s in enumerate(assess_student_scores):
-                    if s['student_id'] == student.id:
-                        assess_rank = idx + 1
-                        break
-
-                results_overview.append({
-                    'level_abbr': level_abbr,
-                    'assessment_abbr': assessment_abbr,
-                    'total': round(assess_total, 0),
-                    'mean_grade': assess_mean_grade,
-                    'position': assess_rank,
-                    'total_students': assess_total_students,
-                })
-
-            # Get class teacher and head teacher remarks
-            class_teacher_remarks = ''
-            principal_remarks = ''
-
-            if overall_grading_entry:
-                class_teacher_remarks = overall_grading_entry.class_teacher_remarks or ''
-                principal_remarks = overall_grading_entry.head_teacher_remarks or ''
-
-            if not class_teacher_remarks or not principal_remarks:
-                def generate_fallback_remarks(mean_pts):
-                    if mean_pts >= 10:
-                        category = 'excellent'
-                    elif mean_pts >= 7:
-                        category = 'good'
-                    elif mean_pts >= 5:
-                        category = 'fair'
-                    else:
-                        category = 'poor'
-
-                    teacher_remarks = {
-                        'excellent': "Excellent work! Keep up the outstanding performance.",
-                        'good': "Good performance. Keep working hard to maintain and improve.",
-                        'fair': "Fair performance. You can do better with more effort and focus.",
-                        'poor': "More effort needed. Please work harder to improve your grades."
-                    }
-                    principal_remarks_dict = {
-                        'excellent': "Congratulations on your excellent performance. Continue excelling!",
-                        'good': "Well done. Keep up the good work and aim even higher.",
-                        'fair': "You have potential. Focus more on your studies to improve.",
-                        'poor': "You need to work much harder. Seek help from teachers when needed."
-                    }
-                    return teacher_remarks.get(category, ''), principal_remarks_dict.get(category, '')
-
-                fallback_teacher, fallback_principal = generate_fallback_remarks(current_performance['mean_points'])
-                if not class_teacher_remarks:
-                    class_teacher_remarks = fallback_teacher
-                if not principal_remarks:
-                    principal_remarks = fallback_principal
-
-            # Prepare template context
-            context = {
-                'assessment': {
-                    'id': assessment.id,
-                    'academic_year_name': assessment.academic_year.name,
-                    'term_name': assessment.term.name,
-                    'level_name': assessment.curriculum_level.name,
-                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
-                    'is_combined': assessment.is_combined,
-                },
-                'student': {
-                    'id': student.id,
-                    'first_name': student.first_name,
-                    'last_name': student.last_name,
-                    'full_name': f"{student.first_name} {student.last_name}",
-                    'admission_number': student.admission_number,
-                    'classroom_name': classroom_name,
-                    'fee_balance': fee_balance,
-                },
-                'branch': branch_data,
-                'branch_logo_base64': branch_logo_base64,
-                'student_photo_base64': student_photo_base64,
-                'current_performance': current_performance,
-                'previous_performance': previous_performance,
-                'value_addition': value_addition,
-                'subject_results': subject_results,
-                'results_overview': results_overview,
-                'class_teacher_remarks': class_teacher_remarks,
-                'principal_remarks': principal_remarks,
-                'hide_parent_remarks': assessment.hide_parent_remarks,
-                'hide_paper_results': assessment.hide_paper_results,
-                'hide_previous_assessment': assessment.hide_previous_assessment,
-            }
+            # Generate PDF using Playwright (captures exact page rendering)
+            pdf_bytes = generate_pdf_from_url(
+                url=report_url,
+                auth_token=auth_token,
+                tenant=tenant,
+                branch_id=branch_id,
+                wait_for_selector='#printable-report',
+                timeout=60000,  # 60 seconds timeout
+            )
 
             # Generate filename
             safe_name = ''.join(c if c.isalnum() or c in ' _-' else '_' for c in student.first_name + '_' + student.last_name)
             filename = f"{student.admission_number}_{safe_name}_{assessment.academic_year.name}_{assessment.term.name}_{assessment.assessment_type.name if assessment.assessment_type else 'Combined'}"
             filename = filename.replace(' ', '_')
 
-            return generate_pdf_response(
-                'assessments/student_report_pdf.html',
-                context,
-                filename
-            )
+            # Return PDF response
+            response = HttpResponse(pdf_bytes, content_type='application/pdf')
+            response['Content-Disposition'] = f'attachment; filename="{filename}.pdf"'
+            return response
 
         except Assessment.DoesNotExist:
             return Response({

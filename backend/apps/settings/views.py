@@ -202,16 +202,26 @@ class SchoolVerifyOTPView(APIView):
 class SchoolLogoutView(APIView):
     """School user logout."""
     permission_classes = [IsAuthenticated]
-    
+
     def post(self, request):
+        user_id = request.user.id
+
+        # Delete auth token
         request.user.auth_token.delete()
-        
+
+        # Clear branch cache to prevent stale branch on next login
+        cache.delete(f'user_branch_{user_id}')
+
+        # Clear session
+        if hasattr(request, 'session'):
+            request.session.flush()
+
         response = Response({
             'success': True,
             'message': 'Logged out successfully'
         })
         response.delete_cookie('auth_token')
-        
+
         return response
 
 

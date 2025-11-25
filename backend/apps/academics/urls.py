@@ -94,6 +94,8 @@ urlpatterns = [
 		path('classrooms/promote-all/', views.ClassroomPromoteAllView.as_view(), name='classroom-promote-all'),
 		path('classrooms/batch-assign-subjects/', views.ClassroomBatchAssignSubjectsView.as_view(), name='classroom-batch-assign-subjects'),
 		path('classrooms/batch-remove-subjects/', views.ClassroomBatchRemoveSubjectsView.as_view(), name='classroom-batch-remove-subjects'),
+		path('classrooms/diagnostics/', views.ClassroomDiagnosticsView.as_view(), name='classroom-diagnostics'),
+		path('classrooms/<int:classroom_id>/reactivate/', views.ClassroomReactivateView.as_view(), name='classroom-reactivate'),
 
 		path('<int:employee_id>/assign-classrooms/', AssignClassroomsView.as_view(), name='assign-classrooms'),
     path('<int:employee_id>/link-student/', LinkStudentToEmployeeView.as_view(), name='link-student'),

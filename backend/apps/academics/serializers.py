@@ -507,7 +507,7 @@ class ClassroomSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id', 'name', 'code', 'active_students_count', 'total_students_count',
-            'created_at', 'updated_at'
+            'is_active', 'created_at', 'updated_at'
         ]
         extra_kwargs = {
             'name': {'required': False, 'allow_blank': True},

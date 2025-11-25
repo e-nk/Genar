@@ -2213,7 +2213,88 @@ class ClassroomDetailView(APIView):
             return Response({
                 'error': 'Classroom not found'
             }, status=status.HTTP_404_NOT_FOUND)
-        
+
+
+class ClassroomReactivateView(APIView):
+    """Reactivate a deactivated classroom."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, classroom_id):
+        """Reactivate a classroom that was accidentally deactivated."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can reactivate classrooms'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            # Get classroom without is_active filter
+            classroom = Class.objects.get(
+                id=classroom_id,
+                branch=request.active_branch
+            )
+
+            if classroom.is_active:
+                return Response({
+                    'message': 'Classroom is already active'
+                })
+
+            classroom.is_active = True
+            classroom.save()
+
+            logger.info(f"✅ Reactivated classroom: {classroom.name} (ID: {classroom.id})")
+
+            return Response({
+                'success': True,
+                'message': f'Classroom "{classroom.name}" has been reactivated'
+            })
+
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ClassroomDiagnosticsView(APIView):
+    """Diagnostic view to check for deactivated classrooms."""
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        """Get all classrooms including deactivated ones for diagnostics."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can view diagnostics'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        # Get ALL classrooms including deactivated
+        all_classrooms = Class.objects.filter(
+            branch=request.active_branch
+        ).select_related(
+            'academic_year', 'curriculum_level', 'stream'
+        ).order_by('-updated_at')
+
+        active_count = all_classrooms.filter(is_active=True).count()
+        inactive_count = all_classrooms.filter(is_active=False).count()
+
+        classrooms_data = []
+        for c in all_classrooms:
+            classrooms_data.append({
+                'id': c.id,
+                'name': c.name,
+                'code': c.code,
+                'is_active': c.is_active,
+                'academic_year': c.academic_year.name if c.academic_year else None,
+                'level': c.curriculum_level.name if c.curriculum_level else None,
+                'stream': c.stream.name if c.stream else None,
+                'updated_at': c.updated_at.isoformat() if c.updated_at else None,
+            })
+
+        return Response({
+            'total': all_classrooms.count(),
+            'active': active_count,
+            'inactive': inactive_count,
+            'classrooms': classrooms_data
+        })
+
 
 class TermListView(APIView):
     """List all terms for an academic year."""

@@ -1,5 +1,63 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
 
+/**
+ * Extract a human-readable error message from DRF error responses.
+ * DRF can return errors in various formats:
+ * - { "error": "message" }
+ * - { "detail": "message" }
+ * - { "message": "message" }
+ * - { "field_name": ["error1", "error2"] }
+ * - { "non_field_errors": ["error1"] }
+ * - { "field_name": { "nested": ["error"] } }
+ */
+const extractErrorMessage = (errorData: unknown): string => {
+  if (!errorData || typeof errorData !== 'object') {
+    return 'Request failed';
+  }
+
+  const error = errorData as Record<string, unknown>;
+
+  // Check for common error keys first
+  if (typeof error.error === 'string') return error.error;
+  if (typeof error.detail === 'string') return error.detail;
+  if (typeof error.message === 'string') return error.message;
+
+  // Handle non_field_errors
+  if (Array.isArray(error.non_field_errors)) {
+    return error.non_field_errors.join('. ');
+  }
+
+  // Handle field-specific errors (DRF validation errors)
+  const fieldErrors: string[] = [];
+  for (const [key, value] of Object.entries(error)) {
+    if (key === 'error' || key === 'detail' || key === 'message') continue;
+
+    if (Array.isArray(value)) {
+      // Field errors as array: { "field": ["error1", "error2"] }
+      const fieldName = key.replace(/_/g, ' ');
+      const errors = value.map(e => typeof e === 'string' ? e : JSON.stringify(e)).join(', ');
+      fieldErrors.push(`${fieldName}: ${errors}`);
+    } else if (typeof value === 'string') {
+      // Field error as string: { "field": "error" }
+      const fieldName = key.replace(/_/g, ' ');
+      fieldErrors.push(`${fieldName}: ${value}`);
+    } else if (typeof value === 'object' && value !== null) {
+      // Nested errors: { "field": { "nested": ["error"] } }
+      const nestedMessage = extractErrorMessage(value);
+      if (nestedMessage !== 'Request failed') {
+        const fieldName = key.replace(/_/g, ' ');
+        fieldErrors.push(`${fieldName}: ${nestedMessage}`);
+      }
+    }
+  }
+
+  if (fieldErrors.length > 0) {
+    return fieldErrors.join('. ');
+  }
+
+  return 'Request failed';
+};
+
 // Get tenant from hostname
 const getTenant = (): string | null => {
   if (typeof window === 'undefined') return null;
@@ -24,6 +82,21 @@ const getTenant = (): string | null => {
 const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('auth_token');
+};
+
+// Get active branch ID for multi-branch isolation
+const getActiveBranchId = (): string | null => {
+  if (typeof window === 'undefined') return null;
+  const branchData = localStorage.getItem('active_branch');
+  if (branchData) {
+    try {
+      const branch = JSON.parse(branchData);
+      return branch.id?.toString() || null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
 };
 
 // Handle unauthorized responses
@@ -75,6 +148,7 @@ export const api = {
   async get<T>(endpoint: string, options?: { skipAuth?: boolean }): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
+    const branchId = getActiveBranchId();
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -87,6 +161,11 @@ export const api = {
 
     if (tenant) {
       headers['X-Tenant'] = tenant;
+    }
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
     }
 
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
@@ -102,8 +181,8 @@ export const api = {
     }
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || error.message || 'Request failed');
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
     }
 
     return response.json();
@@ -112,19 +191,25 @@ export const api = {
   async post<T>(endpoint: string, data?: unknown): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
-    
+    const branchId = getActiveBranchId();
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    
+
     if (token) {
       headers['Authorization'] = `Token ${token}`;
     }
-    
+
     if (tenant) {
       headers['X-Tenant'] = tenant;
     }
-    
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
+    }
+
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
       method: 'POST',
       credentials: 'include',
@@ -136,31 +221,37 @@ export const api = {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || error.message || 'Request failed');
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
     }
-    
+
     return response.json();
   },
 
   async patch<T>(endpoint: string, data?: unknown): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
-    
+    const branchId = getActiveBranchId();
+
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    
+
     if (token) {
       headers['Authorization'] = `Token ${token}`;
     }
-    
+
     if (tenant) {
       headers['X-Tenant'] = tenant;
     }
-    
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
+    }
+
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
       method: 'PATCH',
       credentials: 'include',
@@ -172,18 +263,19 @@ export const api = {
       handleUnauthorized();
       throw new Error('Unauthorized');
     }
-    
+
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || error.message || 'Request failed');
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
     }
-    
+
     return response.json();
   },
 
   async delete<T>(endpoint: string): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
+    const branchId = getActiveBranchId();
 
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -195,6 +287,11 @@ export const api = {
 
     if (tenant) {
       headers['X-Tenant'] = tenant;
+    }
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
     }
 
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
@@ -209,8 +306,8 @@ export const api = {
     }
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || error.message || 'Request failed');
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
     }
 
     // DELETE might return empty response
@@ -221,6 +318,7 @@ export const api = {
   async upload<T>(endpoint: string, formData: FormData): Promise<T> {
     const token = getAuthToken();
     const tenant = getTenant();
+    const branchId = getActiveBranchId();
 
     const headers: Record<string, string> = {};
 
@@ -231,6 +329,11 @@ export const api = {
 
     if (tenant) {
       headers['X-Tenant'] = tenant;
+    }
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
     }
 
     const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
@@ -246,8 +349,49 @@ export const api = {
     }
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({ error: 'Request failed' }));
-      throw new Error(error.error || error.detail || error.message || 'Request failed');
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
+    }
+
+    return response.json();
+  },
+
+  async uploadPatch<T>(endpoint: string, formData: FormData): Promise<T> {
+    const token = getAuthToken();
+    const tenant = getTenant();
+    const branchId = getActiveBranchId();
+
+    const headers: Record<string, string> = {};
+
+    // DO NOT set Content-Type for FormData - browser will set it with boundary
+    if (token) {
+      headers['Authorization'] = `Token ${token}`;
+    }
+
+    if (tenant) {
+      headers['X-Tenant'] = tenant;
+    }
+
+    // Add branch context for multi-branch isolation
+    if (branchId) {
+      headers['X-Branch'] = branchId;
+    }
+
+    const response = await fetch(`${API_BASE_URL}${ensureTrailingSlash(endpoint)}`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers,
+      body: formData,
+    });
+
+    if (response.status === 401) {
+      handleUnauthorized();
+      throw new Error('Unauthorized');
+    }
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({ error: 'Request failed' }));
+      throw new Error(extractErrorMessage(errorData));
     }
 
     return response.json();

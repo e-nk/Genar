@@ -26,6 +26,7 @@ import {
   Building,
   Menu,
   X,
+  Upload,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -108,6 +109,7 @@ const sidebarMenus: Record<string, MenuSection> = {
       { label: 'School Settings', href: '/school/settings', permissions: ['view_settings'] },
       { label: 'Branches', href: '/school/branches', permissions: ['view_branch', 'create_branch'] },
       { label: 'Roles & Permissions', href: '/school/settings/roles', permissions: ['view_role', 'manage_role'] },
+      { label: 'Data Import', href: '/school/settings/data-import', permissions: ['view_settings'] },
     ],
   },
 };
@@ -151,6 +153,8 @@ const getSubItemIcon = (label: string) => {
       return Settings;
     case 'Roles & Permissions':
       return Shield;
+    case 'Data Import':
+      return Upload;
     default:
       return Check;
   }

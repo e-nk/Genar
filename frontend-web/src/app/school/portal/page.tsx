@@ -201,6 +201,11 @@ export default function SchoolLoginPage() {
           localStorage.setItem('school_subdomain', subdomain);
         }
 
+        // Store active branch from login response - CRITICAL for branch isolation
+        if (data.branch) {
+          localStorage.setItem('active_branch', JSON.stringify(data.branch));
+        }
+
         toast.success('Login successful!');
 
         // Redirect based on role

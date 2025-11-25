@@ -119,26 +119,12 @@ export default function BranchesPage() {
       }
 
       if (editingBranch) {
-        // Update existing branch
-        await fetch(`https://api.eskolhub.com/api/school/branches/${editingBranch.id}/`, {
-          method: 'PATCH',
-          headers: {
-            'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
-            'X-Tenant': window.location.hostname.split('.')[0],
-          },
-          body: formDataToSend,
-        });
+        // Update existing branch using api.uploadPatch for FormData with proper tenant handling
+        await api.uploadPatch(`/api/school/branches/${editingBranch.id}`, formDataToSend);
         toast.success('Branch updated successfully');
       } else {
-        // Create new branch
-        await fetch('https://api.eskolhub.com/api/school/branches/create/', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
-            'X-Tenant': window.location.hostname.split('.')[0],
-          },
-          body: formDataToSend,
-        });
+        // Create new branch using api.upload for FormData with proper tenant handling
+        await api.upload('/api/school/branches/create', formDataToSend);
         toast.success('Branch created successfully');
       }
 

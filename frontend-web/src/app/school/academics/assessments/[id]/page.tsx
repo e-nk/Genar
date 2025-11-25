@@ -61,6 +61,10 @@ interface Assessment {
   mean_grade: string;
   created_at: string;
   updated_at: string;
+  // Report configuration options
+  hide_parent_remarks: boolean;
+  hide_paper_results: boolean;
+  hide_previous_assessment: boolean;
 }
 
 interface Statistics {
@@ -126,10 +130,31 @@ export default function AssessmentDashboardPage() {
     try {
       const data = await api.get<Assessment>(`/api/school/academics/assessments/${assessmentId}`);
       setAssessment(data);
+      // Initialize configuration switches from fetched data
+      setHidePreviousAssessment(data.hide_previous_assessment || false);
+      setHidePaperResults(data.hide_paper_results || false);
+      setHideParentRemarks(data.hide_parent_remarks || false);
     } catch (error) {
       toast.error('Failed to load assessment');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Save configuration option to backend
+  const updateConfigOption = async (field: string, value: boolean) => {
+    try {
+      await api.patch(`/api/school/academics/assessments/${assessmentId}/`, { [field]: value });
+      // Update local assessment state
+      if (assessment) {
+        setAssessment({ ...assessment, [field]: value });
+      }
+    } catch (error) {
+      toast.error('Failed to update configuration');
+      // Revert the switch state on error
+      if (field === 'hide_previous_assessment') setHidePreviousAssessment(!value);
+      if (field === 'hide_paper_results') setHidePaperResults(!value);
+      if (field === 'hide_parent_remarks') setHideParentRemarks(!value);
     }
   };
 
@@ -760,7 +785,10 @@ export default function AssessmentDashboardPage() {
                       <Switch
                         id="hide-previous"
                         checked={hidePreviousAssessment}
-                        onCheckedChange={setHidePreviousAssessment}
+                        onCheckedChange={(checked) => {
+                          setHidePreviousAssessment(checked);
+                          updateConfigOption('hide_previous_assessment', checked);
+                        }}
                       />
                     </div>
                   </div>
@@ -784,7 +812,10 @@ export default function AssessmentDashboardPage() {
                       <Switch
                         id="hide-paper"
                         checked={hidePaperResults}
-                        onCheckedChange={setHidePaperResults}
+                        onCheckedChange={(checked) => {
+                          setHidePaperResults(checked);
+                          updateConfigOption('hide_paper_results', checked);
+                        }}
                       />
                     </div>
                   </div>
@@ -808,7 +839,10 @@ export default function AssessmentDashboardPage() {
                       <Switch
                         id="hide-remarks"
                         checked={hideParentRemarks}
-                        onCheckedChange={setHideParentRemarks}
+                        onCheckedChange={(checked) => {
+                          setHideParentRemarks(checked);
+                          updateConfigOption('hide_parent_remarks', checked);
+                        }}
                       />
                     </div>
                   </div>

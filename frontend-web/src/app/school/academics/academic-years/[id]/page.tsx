@@ -72,7 +72,6 @@ export default function AcademicYearDetailPage() {
   const [updateForm, setUpdateForm] = useState({
     curriculum: '',
     start_date: '',
-    is_current: false,
     is_active: true,
   });
 
@@ -86,7 +85,6 @@ export default function AcademicYearDetailPage() {
     term_number: '',
     start_date: '',
     end_date: '',
-    is_current: false,
   });
   const [submittingSession, setSubmittingSession] = useState(false);
   const [editingTerm, setEditingTerm] = useState<Term | null>(null);
@@ -131,7 +129,6 @@ export default function AcademicYearDetailPage() {
     setUpdateForm({
       curriculum: year.curriculum?.toString() || '',
       start_date: year.start_date,
-      is_current: year.is_current,
       is_active: year.is_active,
     });
     setShowUpdateModal(true);
@@ -184,7 +181,6 @@ export default function AcademicYearDetailPage() {
       term_number: '',
       start_date: '',
       end_date: '',
-      is_current: false,
     });
     setShowSessionForm(true);
   };
@@ -195,7 +191,6 @@ export default function AcademicYearDetailPage() {
       term_number: term.term_number.toString(),
       start_date: term.start_date,
       end_date: term.end_date,
-      is_current: term.is_current,
     });
     setShowSessionForm(true);
   };
@@ -562,22 +557,12 @@ export default function AcademicYearDetailPage() {
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  Current status is automatically determined from dates
+                </p>
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="update_is_current"
-                  checked={updateForm.is_current}
-                  onChange={(e) => setUpdateForm({ ...updateForm, is_current: e.target.checked })}
-                  className="w-3.5 h-3.5 rounded border-gray-300"
-                />
-                <label htmlFor="update_is_current" className="text-xs font-medium text-gray-700">
-                  Set as Current Academic Year
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   id="update_is_active"
@@ -697,19 +682,9 @@ export default function AcademicYearDetailPage() {
                   className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500"
                   required
                 />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="session_is_current"
-                  checked={sessionForm.is_current}
-                  onChange={(e) => setSessionForm({ ...sessionForm, is_current: e.target.checked })}
-                  className="w-3.5 h-3.5 rounded border-gray-300"
-                />
-                <label htmlFor="session_is_current" className="text-xs font-medium text-gray-700">
-                  Set as Current Session
-                </label>
+                <p className="text-xs text-gray-500 mt-1">
+                  Current status is automatically determined from dates
+                </p>
               </div>
 
               {editingTerm && (

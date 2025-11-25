@@ -52,7 +52,6 @@ export default function AcademicYearsPage() {
   const [formData, setFormData] = useState({
     curriculum: '',
     start_date: '',
-    is_current: false,
     is_active: true,
   });
 
@@ -80,7 +79,6 @@ export default function AcademicYearsPage() {
     setFormData({
       curriculum: '',
       start_date: '',
-      is_current: false,
       is_active: true,
     });
     setShowCreateModal(true);
@@ -369,24 +367,11 @@ export default function AcademicYearsPage() {
                   required
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  End date will be exactly 1 year from start date
+                  End date will be exactly 1 year from start date. Current status is automatically determined from dates.
                 </p>
               </div>
 
               <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="is_current"
-                  checked={formData.is_current}
-                  onChange={(e) => setFormData({ ...formData, is_current: e.target.checked })}
-                  className="w-3.5 h-3.5 text-school-primary-green focus:ring-school-primary-green border-gray-300 rounded"
-                />
-                <label htmlFor="is_current" className="text-xs font-medium text-gray-700">
-                  Set as Current Academic Year
-                </label>
-              </div>
-
-              <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
                   id="is_active"

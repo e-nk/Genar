@@ -40,6 +40,14 @@ interface PresetSubject {
   has_grading: boolean;
 }
 
+interface GradingPreset {
+  id: number;
+  name: string;
+  grade_tag: number | null;
+  grade_tag_name: string | null;
+  preset_subjects: PresetSubject[];
+}
+
 export default function SubjectGradingPage() {
   const router = useRouter();
   const params = useParams();
@@ -51,6 +59,7 @@ export default function SubjectGradingPage() {
   const [grades, setGrades] = useState<Grade[]>([]);
   const [presetSubjects, setPresetSubjects] = useState<PresetSubject[]>([]);
   const [currentSubject, setCurrentSubject] = useState<PresetSubject | null>(null);
+  const [preset, setPreset] = useState<GradingPreset | null>(null);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
@@ -70,8 +79,7 @@ export default function SubjectGradingPage() {
 
   useEffect(() => {
     fetchGradings();
-    fetchGrades();
-    fetchPresetSubjects();
+    fetchPresetData();
   }, [subjectId]);
 
   // Close actions menu when clicking outside
@@ -98,27 +106,37 @@ export default function SubjectGradingPage() {
     }
   };
 
-  const fetchGrades = async () => {
+  const fetchGrades = async (gradeTagId?: number | null) => {
     try {
-      const data = await api.get<{ grades: Grade[] }>(
-        `/api/school/academics/curricula/${curriculumId}/grades`
-      );
+      // If preset has a grade_tag, filter by that tag
+      // If no grade_tag (null/undefined), filter for untagged grades only
+      let url = `/api/school/academics/curricula/${curriculumId}/grades`;
+      if (gradeTagId) {
+        url += `?tag=${gradeTagId}`;
+      } else {
+        url += `?untagged=true`;
+      }
+      const data = await api.get<{ grades: Grade[] }>(url);
       setGrades(data.grades);
     } catch (error) {
       console.error('Failed to load grades');
     }
   };
 
-  const fetchPresetSubjects = async () => {
+  const fetchPresetData = async () => {
     try {
-      const data = await api.get<any>(
+      const data = await api.get<GradingPreset>(
         `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}`
       );
+      setPreset(data);
       setPresetSubjects(data.preset_subjects || []);
       const current = data.preset_subjects?.find((s: PresetSubject) => s.subject === parseInt(subjectId));
       setCurrentSubject(current || null);
+
+      // Fetch grades filtered by the preset's grade_tag
+      fetchGrades(data.grade_tag);
     } catch (error) {
-      console.error('Failed to load preset subjects');
+      console.error('Failed to load preset data');
     }
   };
 
@@ -361,16 +379,21 @@ export default function SubjectGradingPage() {
 
           {/* Subject Info */}
           {currentSubject && (
-            <div className="flex items-center gap-3">
-              <h2 className="text-lg font-bold text-gray-900">{currentSubject.subject_name}</h2>
-              <p className="text-sm text-gray-600">{currentSubject.subject_code}</p>
-              <span className={`text-xs px-2 py-0.5 rounded font-medium ${
-                currentSubject.has_grading
-                  ? 'bg-green-100 text-green-700'
-                  : 'bg-yellow-100 text-yellow-700'
-              }`}>
-                {currentSubject.has_grading ? 'Complete' : 'Pending'}
-              </span>
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                <h2 className="text-lg font-bold text-gray-900">{currentSubject.subject_name}</h2>
+                <p className="text-sm text-gray-600">{currentSubject.subject_code}</p>
+                <span className={`text-xs px-2 py-0.5 rounded font-medium ${
+                  currentSubject.has_grading
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-yellow-100 text-yellow-700'
+                }`}>
+                  {currentSubject.has_grading ? 'Complete' : 'Pending'}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500">
+                Using grades: <span className="font-medium text-gray-700">{preset?.grade_tag_name || 'Untagged'}</span>
+              </p>
             </div>
           )}
 

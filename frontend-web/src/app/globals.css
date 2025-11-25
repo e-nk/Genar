@@ -350,15 +350,17 @@
 
 @media print {
   @page {
-    size: A4 landscape;
-    margin: 1cm;
+    size: A4 portrait;
+    margin: 8mm;
   }
-  
+
   body {
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+    margin: 0 !important;
+    padding: 0 !important;
   }
-  
+
   /* Hide sidebar and navigation when printing */
   nav,
   aside,
@@ -368,7 +370,7 @@
   [role="banner"] {
     display: none !important;
   }
-  
+
   /* Make main content full width */
   main {
     margin: 0 !important;
@@ -376,39 +378,78 @@
     width: 100% !important;
     max-width: 100% !important;
   }
-  
-  .print\:hidden {
+
+  .print\:hidden,
+  .no-print {
     display: none !important;
   }
-  
+
   .print\:block {
     display: block !important;
   }
-  
+
   .print\:grid-cols-4 {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
   }
-  
+
   table {
     page-break-inside: auto;
   }
-  
+
   tr {
     page-break-inside: avoid;
     page-break-after: auto;
   }
-  
+
   thead {
     display: table-header-group;
   }
-  
+
   /* Remove shadows and borders for print */
   .print\:shadow-none {
     box-shadow: none !important;
   }
-  
+
   .print\:border-none {
     border: none !important;
+  }
+
+  /* Student Report Print Styles */
+  #printable-report {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: white !important;
+  }
+
+  /* Ensure everything in the report is visible */
+  #printable-report,
+  #printable-report * {
+    visibility: visible !important;
+  }
+
+  /* Hide everything else when printing report */
+  body:has(#printable-report) * {
+    visibility: hidden;
+  }
+
+  body:has(#printable-report) #printable-report,
+  body:has(#printable-report) #printable-report * {
+    visibility: visible;
+  }
+
+  /* Ensure backgrounds print correctly */
+  #printable-report .bg-gray-100,
+  #printable-report .bg-gray-50 {
+    background-color: #f3f4f6 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 }
 

@@ -16,16 +16,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { 
-  Palette, 
-  Building2, 
+import {
+  Palette,
+  Building2,
   Shield,
   Upload,
   RefreshCw,
   Save,
   AlertTriangle,
   Image as ImageIcon,
-  Info
+  Info,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { SchoolSettings } from '@/types/branding';

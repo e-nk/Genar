@@ -88,8 +88,8 @@ export default function CurriculumDetailPage() {
     try {
       const data = await api.get<Curriculum>(`/api/school/academics/curricula/${curriculumId}`);
       setCurriculum(data);
-    } catch (error) {
-      toast.error('Failed to load curriculum');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to load curriculum');
     } finally {
       setLoading(false);
     }
@@ -112,8 +112,8 @@ export default function CurriculumDetailPage() {
       await api.delete(`/api/school/academics/curricula/${curriculumId}`);
       toast.success('Curriculum deleted successfully');
       router.push('/school/academics/curricula');
-    } catch (error) {
-      toast.error('Failed to delete curriculum');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to delete curriculum');
     } finally {
       setDeleting(false);
     }
@@ -136,8 +136,8 @@ export default function CurriculumDetailPage() {
         name: ''
       });
       fetchLevels();
-    } catch (error) {
-      toast.error('Failed to add level');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to add level');
     } finally {
       setAddingLevel(false);
     }
@@ -156,8 +156,8 @@ export default function CurriculumDetailPage() {
       setShowUpdateLevelModal(false);
       setSelectedLevel(null);
       fetchLevels();
-    } catch (error) {
-      toast.error('Failed to update level');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update level');
     } finally {
       setUpdatingLevel(false);
     }
@@ -172,8 +172,8 @@ export default function CurriculumDetailPage() {
       setShowUpdateLevelModal(false);
       setSelectedLevel(null);
       fetchLevels();
-    } catch (error) {
-      toast.error('Failed to delete level');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to delete level');
     } finally {
       setDeletingLevel(false);
     }
@@ -224,8 +224,8 @@ export default function CurriculumDetailPage() {
       toast.success('Curriculum updated successfully');
       setShowUpdateCurriculumModal(false);
       fetchCurriculum();
-    } catch (error) {
-      toast.error('Failed to update curriculum');
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to update curriculum');
     } finally {
       setUpdatingCurriculum(false);
     }
@@ -522,7 +522,7 @@ export default function CurriculumDetailPage() {
                     onChange={(e) => setCurriculumFormData({ ...curriculumFormData, level_starts_from: parseInt(e.target.value) })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                     min="1"
-                    max="15"
+                    max="20"
                     required
                   />
                 </div>
@@ -537,7 +537,7 @@ export default function CurriculumDetailPage() {
                     onChange={(e) => setCurriculumFormData({ ...curriculumFormData, level_ends_at: parseInt(e.target.value) })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-school-primary-navy focus:border-transparent text-sm"
                     min="1"
-                    max="15"
+                    max="20"
                     required
                   />
                 </div>

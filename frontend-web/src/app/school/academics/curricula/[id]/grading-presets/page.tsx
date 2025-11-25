@@ -25,8 +25,8 @@ interface PresetSubject {
 interface GradingPreset {
   id: number;
   name: string;
-  tag?: number;
-  tag_name?: string;
+  grade_tag?: number;
+  grade_tag_name?: string;
   subjects?: number[];
   subject_names?: string[];
   preset_subjects?: PresetSubject[];
@@ -63,7 +63,7 @@ export default function CurriculumGradingPresetsPage() {
   const [deleting, setDeleting] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
-    tag: '',
+    grade_tag: '',
     subjects: [] as number[]
   });
 
@@ -119,8 +119,8 @@ export default function CurriculumGradingPresetsPage() {
       const payload: any = {
         name: formData.name
       };
-      if (formData.tag) {
-        payload.tag = parseInt(formData.tag);
+      if (formData.grade_tag) {
+        payload.grade_tag = parseInt(formData.grade_tag);
       }
       console.log('Creating grading preset with payload:', payload);
       const response = await api.post<{ preset: { id: number } }>(
@@ -142,7 +142,7 @@ export default function CurriculumGradingPresetsPage() {
 
       toast.success('Grading preset added successfully');
       setShowAddModal(false);
-      setFormData({ name: '', tag: '', subjects: [] });
+      setFormData({ name: '', grade_tag: '', subjects: [] });
       fetchGradingPresets();
     } catch (error: any) {
       console.error('Create error:', error);
@@ -162,11 +162,9 @@ export default function CurriculumGradingPresetsPage() {
     try {
       // Step 1: Update preset name and tag
       const payload: any = {
-        name: formData.name
+        name: formData.name,
+        grade_tag: formData.grade_tag ? parseInt(formData.grade_tag) : null
       };
-      if (formData.tag) {
-        payload.tag = parseInt(formData.tag);
-      }
       await api.patch(`/api/school/academics/curricula/${curriculumId}/grading-presets/${selectedPreset.id}`, payload);
 
       // Step 2: Get current subjects in the preset
@@ -201,7 +199,7 @@ export default function CurriculumGradingPresetsPage() {
       toast.success('Grading preset updated successfully');
       setShowUpdateModal(false);
       setSelectedPreset(null);
-      setFormData({ name: '', tag: '', subjects: [] });
+      setFormData({ name: '', grade_tag: '', subjects: [] });
       fetchGradingPresets();
     } catch (error: any) {
       console.error('Update error:', error);
@@ -233,7 +231,7 @@ export default function CurriculumGradingPresetsPage() {
     const subjectIds = preset.preset_subjects?.map(ps => ps.subject) || [];
     setFormData({
       name: preset.name,
-      tag: preset.tag ? preset.tag.toString() : '',
+      grade_tag: preset.grade_tag ? preset.grade_tag.toString() : '',
       subjects: subjectIds
     });
     setShowUpdateModal(true);
@@ -302,9 +300,9 @@ export default function CurriculumGradingPresetsPage() {
                         <tr key={preset.id} className="border-b border-gray-100 hover:bg-gray-50">
                           <td className="py-3 px-3 border border-gray-200">
                             <p className="text-sm font-medium text-gray-900">{preset.name}</p>
-                            {preset.tag_name && (
-                              <p className="text-xs text-gray-500 mt-0.5">{preset.tag_name}</p>
-                            )}
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              {preset.grade_tag_name ? `Tag: ${preset.grade_tag_name}` : 'Untagged'}
+                            </p>
                           </td>
                           <td className="py-3 px-3 border border-gray-200">
                             <p className="text-sm text-gray-700">
@@ -391,14 +389,14 @@ export default function CurriculumGradingPresetsPage() {
                   />
                 </div>
 
-                {/* Tag */}
+                {/* Grade Tag */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Tag
+                    Grade Tag
                   </label>
                   <select
-                    value={formData.tag}
-                    onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
+                    value={formData.grade_tag}
+                    onChange={(e) => setFormData({ ...formData, grade_tag: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy text-sm"
                   >
                     <option value="">Untagged</option>
@@ -408,6 +406,9 @@ export default function CurriculumGradingPresetsPage() {
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Select which grades this preset will use
+                  </p>
                 </div>
 
                 {/* Subjects */}
@@ -517,14 +518,14 @@ export default function CurriculumGradingPresetsPage() {
                   />
                 </div>
 
-                {/* Tag */}
+                {/* Grade Tag */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Tag
+                    Grade Tag
                   </label>
                   <select
-                    value={formData.tag}
-                    onChange={(e) => setFormData({ ...formData, tag: e.target.value })}
+                    value={formData.grade_tag}
+                    onChange={(e) => setFormData({ ...formData, grade_tag: e.target.value })}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-school-primary-navy"
                   >
                     <option value="">Untagged</option>
@@ -534,6 +535,9 @@ export default function CurriculumGradingPresetsPage() {
                       </option>
                     ))}
                   </select>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Select which grades this preset will use
+                  </p>
                 </div>
 
                 {/* Subjects */}

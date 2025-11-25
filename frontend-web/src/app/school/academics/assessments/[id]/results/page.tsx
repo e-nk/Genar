@@ -26,19 +26,17 @@ interface Assessment {
 }
 
 interface SubjectClassroomCombo {
-  paper_id: number;
-  paper_code: string;
-  paper_name: string;
   subject_id: number;
+  subject_code: string;
   subject_name: string;
+  paper_count: number;
+  total_max_score: number;
   classroom_id: number;
   classroom_name: string;
   classroom_full_name: string;
   total_students: number;
   submitted_count: number;
-  pending_count: number;
   status: string;
-  max_marks: number;
 }
 
 export default function ResultsOverviewPage() {
@@ -84,8 +82,8 @@ export default function ResultsOverviewPage() {
     toast.success('Refreshed results overview');
   };
 
-  const handleSubmitResults = (paperId: number, classroomId: number) => {
-    router.push(`/school/academics/assessments/${assessmentId}/results/${paperId}?classroom=${classroomId}`);
+  const handleSubmitResults = (subjectId: number, classroomId: number) => {
+    router.push(`/school/academics/assessments/${assessmentId}/subjects/${subjectId}/results?classroom=${classroomId}`);
   };
 
   const getStatusIcon = (status: string) => {
@@ -160,14 +158,13 @@ export default function ResultsOverviewPage() {
           <div className="text-center py-12 text-gray-500">
             <School className="w-12 h-12 mx-auto mb-3 opacity-30" />
             <p>No subject-classroom combinations found</p>
-            <p className="text-sm mt-1">Enroll students first to see results submission options</p>
+            <p className="text-sm mt-1">Add subjects with papers and enroll students to see results submission options</p>
           </div>
         ) : (
           <table className="w-full">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
                 <th className="text-left py-2 px-3 text-xs font-medium text-gray-700">Subject</th>
-                <th className="text-left py-2 px-3 text-xs font-medium text-gray-700">Paper</th>
                 <th className="text-left py-2 px-3 text-xs font-medium text-gray-700">Classroom</th>
                 <th className="text-center py-2 px-3 text-xs font-medium text-gray-700">Students</th>
                 <th className="text-center py-2 px-3 text-xs font-medium text-gray-700">Submitted</th>
@@ -177,13 +174,10 @@ export default function ResultsOverviewPage() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {combos.map((combo, index) => (
-                <tr key={`${combo.paper_id}-${combo.classroom_id}-${index}`} className="hover:bg-gray-50">
+                <tr key={`${combo.subject_id}-${combo.classroom_id}-${index}`} className="hover:bg-gray-50">
                   <td className="py-2 px-3 text-xs">
                     <div className="font-medium text-school-primary-navy">{combo.subject_name}</div>
-                  </td>
-                  <td className="py-2 px-3 text-xs">
-                    <div className="font-medium">{combo.paper_code}</div>
-                    <div className="text-gray-500 text-xs">Max: {combo.max_marks}</div>
+                    <div className="text-gray-500 text-xs">{combo.paper_count} paper(s) • Max: {combo.total_max_score}</div>
                   </td>
                   <td className="py-2 px-3 text-xs">
                     <div className="font-medium">{combo.classroom_full_name}</div>
@@ -202,7 +196,7 @@ export default function ResultsOverviewPage() {
                   </td>
                   <td className="py-2 px-3 text-xs text-center">
                     <button
-                      onClick={() => handleSubmitResults(combo.paper_id, combo.classroom_id)}
+                      onClick={() => handleSubmitResults(combo.subject_id, combo.classroom_id)}
                       className="inline-flex items-center gap-1 px-2 py-1 text-xs text-school-primary-navy hover:bg-school-primary-navy/10 rounded"
                     >
                       {combo.status === 'complete' ? 'Edit' : 'Submit'}

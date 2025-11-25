@@ -79,7 +79,6 @@ export default function CurriculumGradingPresetsPage() {
       const data = await api.get<{ grading_presets: GradingPreset[] }>(
         `/api/school/academics/curricula/${curriculumId}/grading-presets`
       );
-      console.log('Fetched grading presets:', data.grading_presets);
       setGradingPresets(data.grading_presets);
     } catch (error) {
       console.error('Failed to load grading presets');
@@ -123,17 +122,14 @@ export default function CurriculumGradingPresetsPage() {
       if (formData.grade_tag) {
         payload.grade_tag = parseInt(formData.grade_tag);
       }
-      console.log('Creating grading preset with payload:', payload);
       const response = await api.post<{ preset: { id: number } }>(
         `/api/school/academics/curricula/${curriculumId}/grading-presets/create`,
         payload
       );
 
-      console.log('Preset created:', response);
       const presetId = response.preset.id;
 
       // Step 2: Add each subject to the preset
-      console.log('Adding subjects to preset:', formData.subjects);
       for (const subjectId of formData.subjects) {
         await api.post(
           `/api/school/academics/curricula/${curriculumId}/grading-presets/${presetId}/subjects/add`,
@@ -176,11 +172,6 @@ export default function CurriculumGradingPresetsPage() {
 
       // Step 4: Find subjects to add (in formData but not in current)
       const subjectsToAdd = formData.subjects.filter(id => !currentSubjectIds.includes(id));
-
-      console.log('Current subjects:', currentSubjectIds);
-      console.log('New subjects:', formData.subjects);
-      console.log('Subjects to remove:', subjectsToRemove);
-      console.log('Subjects to add:', subjectsToAdd);
 
       // Step 5: Remove subjects
       for (const subjectId of subjectsToRemove) {
@@ -243,7 +234,6 @@ export default function CurriculumGradingPresetsPage() {
       const newSubjects = prev.subjects.includes(subjectId)
         ? prev.subjects.filter(id => id !== subjectId)
         : [...prev.subjects, subjectId];
-      console.log('Toggled subject:', subjectId, 'New subjects:', newSubjects);
       return {
         ...prev,
         subjects: newSubjects

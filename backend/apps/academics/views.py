@@ -5917,22 +5917,65 @@ class StudentAssessmentReportView(APIView):
                     'teacher_initials': teacher_initials,
                 })
 
-            # Generate level overviews - student's performance across all assessments per level
-            level_overviews = []
-            # Get all assessments the student has been enrolled in, grouped by level
+            # Generate results overview - flat list of all assessments in chronological order
+            # Each assessment will have: level_abbr, assessment_abbr, total, mean_grade, position
+            results_overview = []
+
+            # Get all assessments the student has been enrolled in, ordered chronologically
             from apps.academics.models import CurriculumLevel
             student_enrollments = AssessmentStudent.objects.filter(
                 student=student
-            ).select_related('assessment', 'assessment__curriculum_level', 'assessment__term', 'assessment__assessment_type').order_by('assessment__curriculum_level__level_number', 'assessment__academic_year__start_date', 'assessment__term__term_number')
+            ).select_related(
+                'assessment', 'assessment__curriculum_level', 'assessment__term',
+                'assessment__assessment_type', 'assessment__academic_year', 'classroom'
+            ).order_by(
+                'assessment__curriculum_level__level_number',
+                'assessment__academic_year__start_date',
+                'assessment__term__term_number',
+                'assessment__created_at'
+            )
 
-            # Group by level
-            level_dict = {}
             for enrollment_item in student_enrollments:
                 assess = enrollment_item.assessment
-                level_name = assess.curriculum_level.name
 
-                if level_name not in level_dict:
-                    level_dict[level_name] = []
+                # Get level abbreviation (e.g., F1, F2, G1, G2)
+                level_abbr = assess.curriculum_level.abbreviation if assess.curriculum_level.abbreviation else assess.curriculum_level.name[:2]
+
+                # Get assessment abbreviation (e.g., T2 END, T3 MID, T1 OPEN)
+                # Term number comes from the term the assessment belongs to
+                term_abbr = ""
+                if assess.term:
+                    if assess.term.term_number:
+                        term_abbr = f"T{assess.term.term_number}"
+                    else:
+                        # Fallback: try to extract number from term name (e.g., "Term 1" -> "T1")
+                        import re
+                        match = re.search(r'(\d+)', assess.term.name)
+                        if match:
+                            term_abbr = f"T{match.group(1)}"
+                        else:
+                            term_abbr = assess.term.name[:2].upper()
+
+                # Get assessment type abbreviation
+                if assess.is_combined:
+                    type_abbr = "COMB"
+                elif assess.assessment_type:
+                    # Abbreviate assessment type name
+                    type_name = assess.assessment_type.name.upper()
+                    if 'OPENER' in type_name or 'OPENING' in type_name or 'OPEN' in type_name:
+                        type_abbr = "OPN"
+                    elif 'MID' in type_name:
+                        type_abbr = "MID"
+                    elif 'END' in type_name or 'FINAL' in type_name:
+                        type_abbr = "END"
+                    elif 'CAT' in type_name:
+                        type_abbr = type_name[:4]  # CAT1, CAT2, etc.
+                    else:
+                        type_abbr = type_name[:3]  # First 3 chars
+                else:
+                    type_abbr = "EXM"
+
+                assessment_abbr = f"{term_abbr} {type_abbr}"
 
                 # Get performance for this assessment
                 assess_results = AssessmentResult.objects.filter(
@@ -5940,38 +5983,98 @@ class StudentAssessmentReportView(APIView):
                     status='present'
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
-                # Calculate total and mean grade for this assessment
+                # Calculate total from subject averages
                 assess_subject_scores = {}
                 for res in assess_results:
                     if res.score:
                         subj_id = res.assessment_paper.subject.id
                         if subj_id not in assess_subject_scores:
-                            assess_subject_scores[subj_id] = {'scores': [], 'grades': []}
-                        assess_subject_scores[subj_id]['scores'].append(float(res.score))
-                        if res.grade and res.grade != '-':
-                            assess_subject_scores[subj_id]['grades'].append(res.grade)
+                            assess_subject_scores[subj_id] = []
+                        assess_subject_scores[subj_id].append(float(res.score))
 
                 assess_total = 0
-                assess_grades = []
-                for subj_data in assess_subject_scores.values():
-                    if subj_data['scores']:
-                        assess_total += sum(subj_data['scores']) / len(subj_data['scores'])
-                    if subj_data['grades']:
-                        assess_grades.append(subj_data['grades'][0])
+                assess_subject_count = 0
+                for scores_list in assess_subject_scores.values():
+                    if scores_list:
+                        assess_total += sum(scores_list) / len(scores_list)
+                        assess_subject_count += 1
 
-                assess_mean_grade = assess_grades[0] if assess_grades else '-'
+                # Calculate mean score for grading
+                assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
 
-                # Create abbreviated assessment name
-                assess_name = f"{assess.term.name} {assess.assessment_type.name if assess.assessment_type else 'Exam'}"
+                # Get mean grade from OverallGrading
+                assess_mean_grade = '-'
+                if assess.grading_preset:
+                    assess_grading = OverallGrading.objects.filter(
+                        grading_preset=assess.grading_preset,
+                        min_score__lte=assess_mean_score,
+                        max_score__gte=assess_mean_score
+                    ).first()
+                    if assess_grading:
+                        assess_mean_grade = assess_grading.grade
 
-                level_dict[level_name].append({
-                    'assessment_name': assess_name,
-                    'total': round(assess_total, 2),
+                # Calculate position for this assessment
+                assess_all_enrollments = AssessmentStudent.objects.filter(
+                    assessment=assess
+                ).select_related('student')
+
+                assess_student_scores = []
+                for enroll in assess_all_enrollments:
+                    enroll_results = AssessmentResult.objects.filter(
+                        assessment_student=enroll,
+                        status='present'
+                    ).select_related('assessment_paper__subject')
+
+                    enroll_subject_scores = {}
+                    for res in enroll_results:
+                        if res.score:
+                            subj_id = res.assessment_paper.subject.id
+                            if subj_id not in enroll_subject_scores:
+                                enroll_subject_scores[subj_id] = []
+                            enroll_subject_scores[subj_id].append(float(res.score))
+
+                    enroll_total = 0
+                    for scores_list in enroll_subject_scores.values():
+                        if scores_list:
+                            enroll_total += sum(scores_list) / len(scores_list)
+
+                    assess_student_scores.append({
+                        'student_id': enroll.student.id,
+                        'total_score': enroll_total
+                    })
+
+                assess_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
+
+                # Find position
+                assess_rank = 1
+                assess_total_students = len(assess_student_scores)
+                for idx, s in enumerate(assess_student_scores):
+                    if s['student_id'] == student.id:
+                        assess_rank = idx + 1
+                        break
+
+                results_overview.append({
+                    'level_abbr': level_abbr,
+                    'assessment_abbr': assessment_abbr,
+                    'total': round(assess_total, 0),
                     'mean_grade': assess_mean_grade,
-                    'position': "N/A",  # TODO: Implement position calculation
+                    'position': assess_rank,
+                    'total_students': assess_total_students,
                 })
 
-            # Convert dict to list
+            # Keep level_overviews for backward compatibility but also add results_overview
+            level_overviews = []
+            level_dict = {}
+            for item in results_overview:
+                level_name = item['level_abbr']
+                if level_name not in level_dict:
+                    level_dict[level_name] = []
+                level_dict[level_name].append({
+                    'assessment_name': item['assessment_abbr'],
+                    'total': item['total'],
+                    'mean_grade': item['mean_grade'],
+                    'position': f"{item['position']}/{item['total_students']}",
+                })
             for level_name, assessments in level_dict.items():
                 level_overviews.append({
                     'level_name': level_name,
@@ -6045,6 +6148,7 @@ class StudentAssessmentReportView(APIView):
                 'previous_performance': previous_performance,
                 'subject_results': subject_results,
                 'level_overviews': level_overviews,
+                'results_overview': results_overview,
                 'class_teacher_remarks': class_teacher_remarks,
                 'principal_remarks': principal_remarks,
             })

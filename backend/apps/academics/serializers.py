@@ -261,8 +261,8 @@ class GradingPresetSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'created_at', 'updated_at']
 
     def get_preset_subjects(self, obj):
-        """Return preset subjects excluding overall entries."""
-        subjects = obj.preset_subjects.filter(is_overall=False)
+        """Return all preset subjects including overall."""
+        subjects = obj.preset_subjects.all()
         return GradingPresetSubjectSerializer(subjects, many=True).data
 
     def get_subject_count(self, obj):

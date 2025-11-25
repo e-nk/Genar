@@ -32,7 +32,7 @@ class BranchSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'is_main', 'created_at', 'updated_at', 'logo_url']
+        read_only_fields = ['id', 'is_main', 'is_active', 'created_at', 'updated_at', 'logo_url']
 
     def get_logo_url(self, obj):
         """Return logo URL if logo exists."""

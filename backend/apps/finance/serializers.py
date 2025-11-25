@@ -30,11 +30,11 @@ from apps.academics.models import Class
 
 class CurrencySerializer(serializers.ModelSerializer):
     """Serializer for Currency model."""
-    
+
     class Meta:
         model = Currency
         fields = ['id', 'code', 'name', 'symbol', 'is_active', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'is_active', 'created_at']
 
 
 class AccountCategorySerializer(serializers.ModelSerializer):
@@ -65,7 +65,7 @@ class AccountTypeSerializer(serializers.ModelSerializer):
             'is_active', 'is_system', 'branch', 'branch_name', 'accounts_count',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'branch', 'is_system', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'is_system', 'is_active', 'created_at', 'updated_at']
     
     def validate_code(self, value):
         """Validate code uniqueness within branch."""
@@ -111,7 +111,7 @@ class AccountSerializer(serializers.ModelSerializer):
             # Keep old fields for backward compatibility
             'asset_subtype', 'liability_subtype', 'income_subtype', 'expense_subtype', 'equity_subtype'
         ]
-        read_only_fields = ['id', 'branch', 'balance', 'is_system', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'balance', 'is_system', 'is_active', 'created_by', 'created_at', 'updated_at']
     
     def get_subtype_display(self, obj):
         """Get display name for subtype."""
@@ -185,7 +185,7 @@ class OptionalFeeItemSerializer(serializers.ModelSerializer):
             'branch', 'branch_name', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'is_active', 'created_by', 'created_at', 'updated_at']
     
     def get_created_by_name(self, obj):
         if obj.created_by:
@@ -229,8 +229,8 @@ class AcademicSessionSerializer(serializers.ModelSerializer):
             'end_date', 'order', 'is_active', 'fee_items', 'mandatory_total',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
-    
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
+
     def validate(self, data):
         """Validate dates."""
         if data.get('start_date') and data.get('end_date'):
@@ -286,7 +286,7 @@ class FeeStructureSerializer(serializers.ModelSerializer):
             'students_count', 'total_mandatory_fees', 'structure_optional_items',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'branch', 'is_active', 'created_by', 'created_at', 'updated_at']
     
     def get_created_by_name(self, obj):
         if obj.created_by:
@@ -310,7 +310,7 @@ class StudentOptionalFeeSerializer(serializers.ModelSerializer):
             'amount', 'academic_year', 'academic_year_name', 'session', 'session_name',
             'is_active', 'assigned_by', 'assigned_by_name', 'assigned_at'
         ]
-        read_only_fields = ['id', 'assigned_by', 'assigned_at']
+        read_only_fields = ['id', 'is_active', 'assigned_by', 'assigned_at']
     
     def get_assigned_by_name(self, obj):
         if obj.assigned_by:
@@ -336,13 +336,13 @@ class TaxSerializer(serializers.ModelSerializer):
             'branch', 'branch_name', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
-    
+        read_only_fields = ['id', 'branch', 'is_active', 'created_by', 'created_at', 'updated_at']
+
     def get_created_by_name(self, obj):
         if obj.created_by:
             return f"{obj.created_by.first_name} {obj.created_by.last_name}"
         return None
-    
+
     def validate_account(self, value):
         """Ensure account is a liability account"""
         if value.account_type != 'liability':
@@ -368,8 +368,8 @@ class PaymentMethodSerializer(serializers.ModelSerializer):
             'branch', 'branch_name', 'created_by', 'created_by_name',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'branch', 'created_by', 'created_at', 'updated_at']
-    
+        read_only_fields = ['id', 'branch', 'is_active', 'created_by', 'created_at', 'updated_at']
+
     def get_created_by_name(self, obj):
         if obj.created_by:
             return f"{obj.created_by.first_name} {obj.created_by.last_name}"

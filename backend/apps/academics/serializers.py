@@ -22,7 +22,7 @@ class AcademicYearSerializer(serializers.ModelSerializer):
             'curriculum_code', 'name', 'start_date', 'end_date', 'is_current',
             'status', 'is_active', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'is_current', 'status', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_current', 'status', 'is_active', 'created_at', 'updated_at']
         extra_kwargs = {
             'name': {'required': False, 'allow_blank': True, 'default': ''},
             'end_date': {'required': False, 'allow_null': True}
@@ -40,7 +40,8 @@ class AcademicYearSerializer(serializers.ModelSerializer):
         # Remove is_current if provided - it's now computed
         validated_data.pop('is_current', None)
         return super().update(instance, validated_data)
-        
+
+
 class TermSerializer(serializers.ModelSerializer):
     """Serializer for terms/sessions."""
     academic_year_name = serializers.CharField(source='academic_year.name', read_only=True)
@@ -56,7 +57,7 @@ class TermSerializer(serializers.ModelSerializer):
             'term_number', 'start_date', 'end_date', 'is_current', 'status',
             'is_active', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'is_current', 'status', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_current', 'status', 'is_active', 'created_at', 'updated_at']
         extra_kwargs = {
             'name': {'required': False, 'allow_blank': True},
             'abbreviation': {'required': False, 'allow_blank': True}
@@ -83,7 +84,7 @@ class StreamSerializer(serializers.ModelSerializer):
             'id', 'branch', 'branch_name', 'name', 'abbreviation',
             'is_active', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
 
 
 class ClassSerializer(serializers.ModelSerializer):
@@ -113,7 +114,7 @@ class ClassSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'id', 'student_count', 'active_students_count', 'total_students_count', 'subjects_count',
-            'created_at', 'updated_at'
+            'is_active', 'created_at', 'updated_at'
         ]
 
     def get_teacher_name(self, obj):
@@ -449,11 +450,11 @@ class CurriculumSerializer(serializers.ModelSerializer):
             'level_ends_at', 'is_active', 'levels_count',
             'subjects_count', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
-    
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
+
     def get_levels_count(self, obj):
         return obj.levels.count()
-    
+
     def get_subjects_count(self, obj):
         return obj.subjects.count()
 
@@ -477,7 +478,7 @@ class CurriculumDetailSerializer(serializers.ModelSerializer):
             'grades', 'grade_tags', 'grading_presets', 'assessment_types',
             'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'is_active', 'created_at', 'updated_at']
         
 
 class ClassroomSerializer(serializers.ModelSerializer):

@@ -24,6 +24,7 @@ class EmployeeListSerializer(serializers.ModelSerializer):
             'employment_type', 'employment_status', 'date_of_joining',
             'is_active', 'has_user_account', 'has_system_access', 'classroom_count', 'photo', 'roles'
         ]
+        read_only_fields = ['id', 'employee_id', 'full_name', 'is_active']
 
     def get_has_user_account(self, obj):
         return obj.user is not None
@@ -64,10 +65,10 @@ class EmployeeDetailSerializer(serializers.ModelSerializer):
             'created_at', 'updated_at'
         ]
         read_only_fields = [
-            'id', 'employee_id', 'full_name', 'has_system_access',
+            'id', 'employee_id', 'full_name', 'has_system_access', 'is_active',
             'created_by_name', 'created_at', 'updated_at'
         ]
-    
+
     def get_created_by_name(self, obj):
         if obj.created_by:
             return f"{obj.created_by.first_name} {obj.created_by.last_name}"
@@ -207,7 +208,7 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
 
 class EmployeeUpdateSerializer(serializers.ModelSerializer):
     """Serializer for updating employees."""
-    
+
     class Meta:
         model = Employee
         fields = [
@@ -219,6 +220,8 @@ class EmployeeUpdateSerializer(serializers.ModelSerializer):
             'photo', 'emergency_contact_name', 'emergency_contact_phone',
             'emergency_contact_relationship', 'notes', 'is_active'
         ]
+        read_only_fields = ['is_active']  # Prevent accidental deactivation
+
     def update(self, instance, validated_data):
         """Update employee and sync with user account if exists."""
         # Update employee fields

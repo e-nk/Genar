@@ -5843,8 +5843,34 @@ class StudentAssessmentReportView(APIView):
                 subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
                 subject_points = subject_data['points'][0] if subject_data['points'] else 0
 
-                # TODO: Get actual subject position
-                subject_position = "1/24"
+                # Calculate actual subject position (overall rank among all students in this subject)
+                # Get all students' scores for this subject in this assessment
+                all_subject_scores = []
+                for enroll in all_enrollments:
+                    enroll_subject_results = AssessmentResult.objects.filter(
+                        assessment_student=enroll,
+                        assessment_paper__subject=subject,
+                        status='present'
+                    )
+                    if enroll_subject_results.exists():
+                        # Calculate average score for this subject (in case of multiple papers)
+                        enroll_subject_total = sum(float(r.score) for r in enroll_subject_results if r.score)
+                        all_subject_scores.append({
+                            'student_id': enroll.student.id,
+                            'total_score': enroll_subject_total
+                        })
+
+                # Sort by score descending
+                all_subject_scores.sort(key=lambda x: x['total_score'], reverse=True)
+
+                # Find current student's position
+                subject_rank = 1
+                subject_total_students = len(all_subject_scores)
+                for idx, s in enumerate(all_subject_scores):
+                    if s['student_id'] == student.id:
+                        subject_rank = idx + 1
+                        break
+                subject_position = f"{subject_rank}/{subject_total_students}"
 
                 # Get actual remarks from SubjectGrading using the grade
                 subject_remarks = ''

@@ -4283,6 +4283,15 @@ class ClassroomResultsView(APIView):
                 classroom=classroom
             ).select_related('student').order_by('student__first_name', 'student__last_name')
 
+            # Pre-calculate max scores for each subject (sum of all paper max_scores)
+            from django.db.models import Sum
+            subject_max_scores = {}
+            for paper in papers:
+                subject_id = paper.subject.id
+                if subject_id not in subject_max_scores:
+                    subject_max_scores[subject_id] = 0
+                subject_max_scores[subject_id] += paper.max_score
+
             # Build students data with their results
             students_data = []
             for enrollment in enrolled_students:
@@ -4292,19 +4301,22 @@ class ClassroomResultsView(APIView):
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
                 # Organize results by subject (combine papers within subject)
+                # Store raw scores for proper percentage calculation
                 subject_results = {}
                 for result in results:
                     subject_id = result.assessment_paper.subject.id
 
                     if subject_id not in subject_results:
                         subject_results[subject_id] = {
-                            'scores': [],
+                            'raw_total': 0,  # Sum of raw paper scores
+                            'paper_count': 0,
                             'grades': [],
                             'points': []
                         }
 
-                    if result.score and result.status == 'present':
-                        subject_results[subject_id]['scores'].append(float(result.score))
+                    if result.score is not None and result.status == 'present':
+                        subject_results[subject_id]['raw_total'] += float(result.score)
+                        subject_results[subject_id]['paper_count'] += 1
                     if result.grade and result.grade != '-':
                         subject_results[subject_id]['grades'].append(result.grade)
                     if result.points:
@@ -4312,24 +4324,32 @@ class ClassroomResultsView(APIView):
 
                 # Build subjects dict for ALL assessment subjects
                 subjects_dict = {}
-                total_score = 0
+                total_percentage = 0
                 subject_count = 0
 
                 for subject in subjects:
                     subject_id = subject['id']
+                    max_score = subject_max_scores.get(subject_id, 0)
 
-                    if subject_id in subject_results and subject_results[subject_id]['scores']:
+                    if subject_id in subject_results and subject_results[subject_id]['paper_count'] > 0:
                         # Student has results for this subject
                         data = subject_results[subject_id]
-                        avg_score = sum(data['scores']) / len(data['scores'])
-                        total_score += avg_score
+                        raw_total = data['raw_total']
+
+                        # Calculate percentage: (sum of paper scores / sum of max scores) * 100
+                        if max_score > 0:
+                            percentage = round((raw_total / max_score) * 100)
+                        else:
+                            percentage = 0
+
+                        total_percentage += percentage
                         subject_count += 1
 
                         # Use most common grade or first grade
                         grade = data['grades'][0] if data['grades'] else '-'
 
                         subjects_dict[subject_id] = {
-                            'score': round(avg_score, 2),
+                            'score': percentage,  # This is now the percentage score
                             'grade': grade,
                             'is_assigned': True
                         }
@@ -4341,30 +4361,27 @@ class ClassroomResultsView(APIView):
                             'is_assigned': True
                         }
 
-                # Calculate mean
-                mean_score = total_score / subject_count if subject_count > 0 else 0
+                # Calculate mean (average of percentage scores across subjects)
+                mean_score = total_percentage / subject_count if subject_count > 0 else 0
 
                 # Get mean grade using grading preset
                 mean_grade = '-'
                 if mean_score > 0:
-                    # Calculate mean as percentage (assuming total is 100)
-                    percentage = mean_score
-
                     # Get SubjectGrading records for the first subject (assuming consistent grading)
                     if subjects:
                         first_subject_id = subjects[0]['id']
                         from apps.academics.models import Subject, SubjectGrading
-                        subject = Subject.objects.get(id=first_subject_id)
+                        subject_obj = Subject.objects.get(id=first_subject_id)
 
                         subject_gradings = SubjectGrading.objects.filter(
                             grading_preset=assessment.grading_preset,
-                            subject=subject
+                            subject=subject_obj
                         ).order_by('-min_score')
 
                         for sg in subject_gradings:
                             min_score = float(sg.min_score)
                             max_score = float(sg.max_score)
-                            if min_score <= percentage <= max_score:
+                            if min_score <= mean_score <= max_score:
                                 mean_grade = sg.grade
                                 break
 
@@ -4375,8 +4392,8 @@ class ClassroomResultsView(APIView):
                     'admission_number': enrollment.student.admission_number,
                     'position': None,  # Will be calculated later if ranking is enabled
                     'subjects': subjects_dict,
-                    'total': round(total_score, 2),
-                    'mean': round(mean_score, 2),
+                    'total': round(total_percentage, 2),  # Sum of percentage scores
+                    'mean': round(mean_score, 2),  # Average percentage score
                     'grade': mean_grade
                 })
 

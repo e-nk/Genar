@@ -5782,9 +5782,6 @@ class MarkSheetsView(APIView):
             # Convert to ordered list (by subject code)
             subjects_list = sorted(subjects_dict.values(), key=lambda x: x['subject_code'])
 
-            # Calculate total max score for all papers
-            total_max_score = sum(p.max_score for p in assessment_papers)
-
             # Pre-load OverallGrading entries for grade lookup (percentage-based)
             overall_gradings = []
             if assessment.grading_preset:
@@ -5798,6 +5795,64 @@ class MarkSheetsView(APIView):
                     if og.min_score <= percentage <= og.max_score:
                         return og.grade
                 return '-'
+
+            # Pre-load grading criteria for subject selection (best_pick logic)
+            from apps.academics.models import GradingCriteria
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subject_ids
+                    })
+
+            def calculate_total_using_criteria(student_subject_scores):
+                """
+                Calculate total and count using grading criteria (best_pick logic).
+
+                Logic:
+                1. Get all grading criteria sorted by priority
+                2. For each priority group, pick the best N subjects (where N = best_pick)
+                3. A subject already picked in higher priority won't be picked again
+                4. Sum up the selected subjects' scores
+                """
+                if not criteria_cache:
+                    # No criteria defined, sum all subjects
+                    total = sum(student_subject_scores.values())
+                    count = len(student_subject_scores)
+                    return (total, count)
+
+                selected_subject_ids = set()
+                total_score = 0
+                total_count = 0
+
+                for criteria in criteria_cache:
+                    # Get available subjects (not already picked) with their scores
+                    available_scores = []
+                    for subject_id in criteria['subject_ids']:
+                        if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                            available_scores.append({
+                                'subject_id': subject_id,
+                                'score': student_subject_scores[subject_id]
+                            })
+
+                    # Sort by score descending to get the best ones
+                    available_scores.sort(key=lambda x: x['score'], reverse=True)
+
+                    # Pick the best N (where N = best_pick)
+                    picks_to_make = min(criteria['best_pick'], len(available_scores))
+
+                    for i in range(picks_to_make):
+                        selected = available_scores[i]
+                        selected_subject_ids.add(selected['subject_id'])
+                        total_score += selected['score']
+                        total_count += 1
+
+                return (total_score, total_count)
 
             # Prefetch all results for all students
             enrollment_ids = [e.id for e in enrolled_students]
@@ -5827,11 +5882,12 @@ class MarkSheetsView(APIView):
             for enrollment in enrolled_students:
                 # Get scores for each subject with individual papers
                 student_subjects = []
+                student_subject_scores = {}  # {subject_id: percentage} for criteria calculation
                 total_raw_score = 0
 
                 for subj in subjects_list:
                     subject_papers_scores = []
-                    subject_total = 0
+                    subject_raw_total = 0
                     has_any_score = False
 
                     for paper_info in subj['papers']:
@@ -5840,7 +5896,7 @@ class MarkSheetsView(APIView):
 
                         if result and result.score is not None and result.status == 'present':
                             score = float(result.score)
-                            subject_total += score
+                            subject_raw_total += score
                             total_raw_score += score
                             has_any_score = True
                             # Format score
@@ -5854,23 +5910,31 @@ class MarkSheetsView(APIView):
                             'score': formatted_score
                         })
 
+                    # Calculate percentage for this subject
+                    subject_max = subj['max_score']
+                    if has_any_score and subject_max > 0:
+                        subject_percentage = round((subject_raw_total / subject_max) * 100)
+                        student_subject_scores[subj['subject_id']] = subject_percentage
+                    else:
+                        subject_percentage = None
+
                     student_subjects.append({
                         'subject_id': subj['subject_id'],
                         'subject_code': subj['subject_code'],
                         'subject_name': subj['subject_name'],
                         'subject_abbreviation': subj['subject_abbreviation'],
                         'papers': subject_papers_scores,
-                        'total': round(subject_total, 1) if has_any_score else '-'
+                        'total': subject_percentage if subject_percentage is not None else '-'
                     })
 
-                # Calculate mean percentage
-                if total_max_score > 0 and total_raw_score > 0:
-                    mean_percentage = round((total_raw_score / total_max_score) * 100, 2)
-                else:
-                    mean_percentage = 0
+                # Calculate total and mean using grading criteria (best_pick logic)
+                total_percentage, considered_count = calculate_total_using_criteria(student_subject_scores)
+
+                # Calculate mean
+                mean_score = round(total_percentage / considered_count, 2) if considered_count > 0 else 0
 
                 # Get grade from mean percentage
-                grade = get_grade_from_percentage(mean_percentage) if mean_percentage > 0 else '-'
+                grade = get_grade_from_percentage(mean_score) if mean_score > 0 else '-'
 
                 students_data.append({
                     'admission_number': enrollment.student.admission_number,
@@ -5878,8 +5942,8 @@ class MarkSheetsView(APIView):
                     'gender': enrollment.student.gender,
                     'stream': classroom.stream.abbreviation if classroom.stream else '-',
                     'subjects': student_subjects,
-                    'total': round(total_raw_score, 1),
-                    'mean': mean_percentage,
+                    'total': round(total_percentage, 1),
+                    'mean': mean_score,
                     'grade': grade,
                     'position': None  # Will be calculated after sorting
                 })

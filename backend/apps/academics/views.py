@@ -4228,6 +4228,71 @@ class ClassroomResultsView(APIView):
     """Get detailed results for all students in a classroom for an assessment."""
     permission_classes = [IsAuthenticated]
 
+    def _calculate_total_using_criteria(self, grading_preset, student_subject_scores):
+        """
+        Calculate total and count of considered subjects using grading criteria.
+
+        Logic:
+        1. Get all grading criteria sorted by priority
+        2. For each priority group, pick the best N subjects (where N = best_pick)
+        3. A subject already picked in a higher priority won't be picked again
+        4. Sum up the selected subjects' scores
+
+        Args:
+            grading_preset: The GradingPreset instance
+            student_subject_scores: Dict of {subject_id: percentage_score}
+
+        Returns:
+            tuple: (total_score, subjects_count)
+        """
+        from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+
+        # Get all grading criteria for this preset, ordered by priority
+        criteria_list = GradingCriteria.objects.filter(
+            grading_preset=grading_preset
+        ).prefetch_related('considered_subjects__subject').order_by('priority')
+
+        # If no criteria defined, fall back to simple sum of all subjects
+        if not criteria_list.exists():
+            total = sum(student_subject_scores.values())
+            count = len(student_subject_scores)
+            return (total, count)
+
+        selected_subject_ids = set()  # Track which subjects have been picked
+        total_score = 0
+        total_count = 0
+
+        for criteria in criteria_list:
+            # Get subjects in this criteria group
+            criteria_subjects = GradingCriteriaSubject.objects.filter(
+                grading_criteria=criteria
+            ).select_related('subject')
+
+            # Get available subjects (not already picked) with their scores
+            available_scores = []
+            for cs in criteria_subjects:
+                subject_id = cs.subject.id
+                # Only consider if not already picked AND student has a score for it
+                if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                    available_scores.append({
+                        'subject_id': subject_id,
+                        'score': student_subject_scores[subject_id]
+                    })
+
+            # Sort by score descending to get the best ones
+            available_scores.sort(key=lambda x: x['score'], reverse=True)
+
+            # Pick the best N (where N = best_pick)
+            picks_to_make = min(criteria.best_pick, len(available_scores))
+
+            for i in range(picks_to_make):
+                selected = available_scores[i]
+                selected_subject_ids.add(selected['subject_id'])
+                total_score += selected['score']
+                total_count += 1
+
+        return (total_score, total_count)
+
     def get(self, request, assessment_id, classroom_id):
         """Get classroom results with all student scores, rankings, and averages."""
         branch = getattr(request, 'active_branch', None)
@@ -4324,8 +4389,7 @@ class ClassroomResultsView(APIView):
 
                 # Build subjects dict for ALL assessment subjects
                 subjects_dict = {}
-                total_percentage = 0
-                subject_count = 0
+                student_subject_scores = {}  # Store {subject_id: percentage} for criteria calculation
 
                 for subject in subjects:
                     subject_id = subject['id']
@@ -4342,8 +4406,7 @@ class ClassroomResultsView(APIView):
                         else:
                             percentage = 0
 
-                        total_percentage += percentage
-                        subject_count += 1
+                        student_subject_scores[subject_id] = percentage
 
                         # Use most common grade or first grade
                         grade = data['grades'][0] if data['grades'] else '-'
@@ -4361,29 +4424,25 @@ class ClassroomResultsView(APIView):
                             'is_assigned': True
                         }
 
-                # Calculate mean (average of percentage scores across subjects)
-                mean_score = total_percentage / subject_count if subject_count > 0 else 0
+                # Calculate total and mean using grading criteria
+                total_percentage, considered_count = self._calculate_total_using_criteria(
+                    assessment.grading_preset,
+                    student_subject_scores
+                )
 
-                # Get mean grade using grading preset
+                # Calculate mean
+                mean_score = total_percentage / considered_count if considered_count > 0 else 0
+
+                # Get mean grade using OverallGrading
                 mean_grade = '-'
                 if mean_score > 0:
-                    # Get SubjectGrading records for the first subject (assuming consistent grading)
-                    if subjects:
-                        first_subject_id = subjects[0]['id']
-                        from apps.academics.models import Subject, SubjectGrading
-                        subject_obj = Subject.objects.get(id=first_subject_id)
-
-                        subject_gradings = SubjectGrading.objects.filter(
-                            grading_preset=assessment.grading_preset,
-                            subject=subject_obj
-                        ).order_by('-min_score')
-
-                        for sg in subject_gradings:
-                            min_score = float(sg.min_score)
-                            max_score = float(sg.max_score)
-                            if min_score <= mean_score <= max_score:
-                                mean_grade = sg.grade
-                                break
+                    overall_grading = OverallGrading.objects.filter(
+                        grading_preset=assessment.grading_preset,
+                        min_score__lte=mean_score,
+                        max_score__gte=mean_score
+                    ).first()
+                    if overall_grading:
+                        mean_grade = overall_grading.grade
 
                 students_data.append({
                     'enrollment_id': enrollment.id,
@@ -4392,9 +4451,10 @@ class ClassroomResultsView(APIView):
                     'admission_number': enrollment.student.admission_number,
                     'position': None,  # Will be calculated later if ranking is enabled
                     'subjects': subjects_dict,
-                    'total': round(total_percentage, 2),  # Sum of percentage scores
-                    'mean': round(mean_score, 2),  # Average percentage score
-                    'grade': mean_grade
+                    'total': round(total_percentage, 2),  # Sum of selected subject percentages
+                    'mean': round(mean_score, 2),  # Mean of selected subjects
+                    'grade': mean_grade,
+                    'subjects_considered': considered_count  # Number of subjects used in calculation
                 })
 
             # Calculate rankings if enabled
@@ -4440,24 +4500,16 @@ class ClassroomResultsView(APIView):
                 total_average = sum(s['total'] for s in students_data) / total_students
                 mean_average = sum(s['mean'] for s in students_data) / total_students
 
-                # Get grade average
+                # Get grade average using OverallGrading
                 grade_average = '-'
-                if mean_average > 0 and subjects:
-                    first_subject_id = subjects[0]['id']
-                    from apps.academics.models import Subject, SubjectGrading
-                    subject = Subject.objects.get(id=first_subject_id)
-
-                    subject_gradings = SubjectGrading.objects.filter(
+                if mean_average > 0:
+                    overall_grading = OverallGrading.objects.filter(
                         grading_preset=assessment.grading_preset,
-                        subject=subject
-                    ).order_by('-min_score')
-
-                    for sg in subject_gradings:
-                        min_score = float(sg.min_score)
-                        max_score = float(sg.max_score)
-                        if min_score <= mean_average <= max_score:
-                            grade_average = sg.grade
-                            break
+                        min_score__lte=mean_average,
+                        max_score__gte=mean_average
+                    ).first()
+                    if overall_grading:
+                        grade_average = overall_grading.grade
             else:
                 grade_average = '-'
 

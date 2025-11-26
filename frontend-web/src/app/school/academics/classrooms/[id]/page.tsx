@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -149,6 +149,10 @@ export default function ClassroomDetailPage() {
   const [showBatchActionsMenu, setShowBatchActionsMenu] = useState(false);
   const [selectedStudents, setSelectedStudents] = useState<number[]>([]);
 
+  // Refs for click-outside handling
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const batchActionsMenuRef = useRef<HTMLDivElement>(null);
+
   // Update modal state
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -181,6 +185,23 @@ export default function ClassroomDetailPage() {
     fetchClassroom();
     fetchStudents();
   }, [classroomId]);
+
+  // Handle click outside to close dropdown menus
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setShowActionsMenu(false);
+      }
+      if (batchActionsMenuRef.current && !batchActionsMenuRef.current.contains(event.target as Node)) {
+        setShowBatchActionsMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   // Refetch when page becomes visible (handles browser tab switching and navigation back)
   useEffect(() => {
@@ -558,10 +579,18 @@ export default function ClassroomDetailPage() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedStudents.length === filteredStudents.length) {
-      setSelectedStudents([]);
+    const filteredIds = filteredStudents.map(s => s.id);
+    const allFilteredSelected = filteredIds.every(id => selectedStudents.includes(id));
+
+    if (allFilteredSelected && filteredIds.length > 0) {
+      // Unselect only the filtered students, keep others selected
+      setSelectedStudents(prev => prev.filter(id => !filteredIds.includes(id)));
     } else {
-      setSelectedStudents(filteredStudents.map(s => s.id));
+      // Add all filtered students to selection (preserve existing selections)
+      setSelectedStudents(prev => {
+        const newSelection = new Set([...prev, ...filteredIds]);
+        return Array.from(newSelection);
+      });
     }
   };
 
@@ -795,7 +824,9 @@ export default function ClassroomDetailPage() {
 
   const maleCount = students.filter(s => s.gender === 'male').length;
   const femaleCount = students.filter(s => s.gender === 'female').length;
-  const allSelected = selectedStudents.length === filteredStudents.length && filteredStudents.length > 0;
+  const filteredIds = filteredStudents.map(s => s.id);
+  const allFilteredSelected = filteredIds.length > 0 && filteredIds.every(id => selectedStudents.includes(id));
+  const someFilteredSelected = filteredIds.some(id => selectedStudents.includes(id));
 
   return (
     <>
@@ -813,68 +844,71 @@ export default function ClassroomDetailPage() {
 
       {/* Header */}
       <div className="bg-white rounded-lg border border-gray-200 p-4 sm:p-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 lg:gap-6">
-          {/* Left side - Classroom info */}
-          <div className="flex items-center gap-4">
-            <div className="p-3 rounded-lg" style={{ backgroundColor: '#D0E76A' }}>
-              <Users className="w-7 h-7 text-gray-800" />
+        <div className="flex flex-col gap-4">
+          {/* Top row - Classroom info and stats */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Left side - Classroom info */}
+            <div className="flex items-center gap-4 min-w-0">
+              <div className="p-3 rounded-lg flex-shrink-0" style={{ backgroundColor: '#D0E76A' }}>
+                <Users className="w-7 h-7 text-gray-800" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-xl font-bold text-gray-900 truncate">{classroom.name}</h1>
+                <p className="text-sm text-gray-600 mt-1">
+                  {classroom.total_students_count} student{classroom.total_students_count !== 1 ? 's' : ''} • Active: {classroom.active_students_count}
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-xl font-bold text-gray-900">{classroom.name}</h1>
-              <p className="text-sm text-gray-600 mt-1">
-                {classroom.total_students_count} student{classroom.total_students_count !== 1 ? 's' : ''} • Active: {classroom.active_students_count}
-              </p>
+
+            {/* Stats */}
+            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-blue-600" />
+                <div>
+                  <p className="text-xs text-gray-600">Male</p>
+                  <p className="text-lg font-bold text-blue-600">{maleCount}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-pink-600" />
+                <div>
+                  <p className="text-xs text-gray-600">Female</p>
+                  <p className="text-lg font-bold text-pink-600">{femaleCount}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Hash className="w-4 h-4 text-gray-600" />
+                <div>
+                  <p className="text-xs text-gray-600">ID</p>
+                  <p className="text-sm font-bold text-gray-900 font-mono">{classroom.code}</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Building className="w-4 h-4 text-gray-600" />
+                <div>
+                  <p className="text-xs text-gray-600">Branch</p>
+                  <p className="text-sm font-semibold text-gray-900">{classroom.branch_name}</p>
+                </div>
+              </div>
             </div>
           </div>
 
-          {/* Middle - Stats */}
-          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-blue-600" />
-              <div>
-                <p className="text-xs text-gray-600">Male</p>
-                <p className="text-lg font-bold text-blue-600">{maleCount}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-pink-600" />
-              <div>
-                <p className="text-xs text-gray-600">Female</p>
-                <p className="text-lg font-bold text-pink-600">{femaleCount}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Hash className="w-4 h-4 text-gray-600" />
-              <div>
-                <p className="text-xs text-gray-600">ID</p>
-                <p className="text-sm font-bold text-gray-900 font-mono">{classroom.code}</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Building className="w-4 h-4 text-gray-600" />
-              <div>
-                <p className="text-xs text-gray-600">Branch</p>
-                <p className="text-sm font-semibold text-gray-900">{classroom.branch_name}</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right side - Action buttons */}
-          <div className="flex flex-wrap items-center gap-2">
+          {/* Bottom row - Action buttons */}
+          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-gray-100">
             {/* Batch Actions - only show when students are selected */}
             {selectedStudents.length > 0 && (
-              <div className="relative">
+              <div className="relative" ref={batchActionsMenuRef}>
                 <button
                   onClick={() => setShowBatchActionsMenu(!showBatchActionsMenu)}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white font-medium hover:bg-red-700 transition-colors text-sm"
                 >
                   <Zap className="w-4 h-4" />
-                  Batch Action ({selectedStudents.length})
+                  <span className="hidden sm:inline">Batch Action</span> ({selectedStudents.length})
                   <ChevronDown className="w-4 h-4" />
                 </button>
 
                 {showBatchActionsMenu && (
-                  <div className="absolute right-0 mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
+                  <div className="absolute left-0 sm:right-0 sm:left-auto mt-2 w-64 bg-white border border-gray-200 rounded-lg shadow-lg z-50">
                     <div className="p-2">
                       <button
                         onClick={handleSubjectsClick}
@@ -910,20 +944,23 @@ export default function ClassroomDetailPage() {
               </div>
             )}
 
+            {/* Spacer to push other buttons to the right */}
+            <div className="flex-1" />
+
             {/* SMS Button */}
             <button
               onClick={handleSmsClick}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium hover:bg-gray-200 transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gray-100 text-gray-700 font-medium hover:bg-gray-200 transition-colors text-sm"
             >
               <MessageSquare className="w-4 h-4" />
-              SMS
+              <span className="hidden sm:inline">SMS</span>
             </button>
 
             {/* Actions Dropdown */}
-            <div className="relative">
+            <div className="relative" ref={actionsMenuRef}>
               <button
                 onClick={() => setShowActionsMenu(!showActionsMenu)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity text-sm"
                 style={{ backgroundColor: '#1E293B' }}
               >
                 Actions
@@ -959,7 +996,7 @@ export default function ClassroomDetailPage() {
                       className="w-full flex items-center gap-2 px-3 py-2 rounded-lg transition-colors text-left text-red-600 hover:bg-red-50"
                     >
                       <Trash2 className="w-4 h-4" />
-                      <span>Delete</span>
+                      <span>Delete Classroom</span>
                     </button>
                   </div>
                 </div>
@@ -1008,7 +1045,12 @@ export default function ClassroomDetailPage() {
                       <th className="px-4 py-3 text-left">
                         <input
                           type="checkbox"
-                          checked={allSelected}
+                          checked={allFilteredSelected}
+                          ref={(el) => {
+                            if (el) {
+                              el.indeterminate = someFilteredSelected && !allFilteredSelected;
+                            }
+                          }}
                           onChange={toggleSelectAll}
                           className="w-4 h-4 rounded border-gray-300 text-school-primary-navy focus:ring-school-primary-navy"
                         />

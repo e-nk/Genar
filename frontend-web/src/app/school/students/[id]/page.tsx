@@ -216,8 +216,8 @@ export default function StudentDetailPage() {
     try {
       const data = await api.get<FinanceSettings>('/api/school/finance/settings');
       setFinanceSettings(data);
-    } catch (error) {
-      console.error('Failed to load finance settings');
+    } catch {
+      // Silently fail - finance settings are optional
     }
   };
 
@@ -225,8 +225,8 @@ export default function StudentDetailPage() {
     try {
       const data = await api.get<{ subjects: Subject[] }>(`/api/school/students/${studentId}/subjects`);
       setStudentSubjects(data.subjects);
-    } catch (error) {
-      console.error('Failed to load student subjects');
+    } catch {
+      // Silently fail - subjects will show empty
     }
   };
 

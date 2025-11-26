@@ -348,14 +348,11 @@ export default function ClassroomResultsPage() {
                       return (
                         <td key={subject.id} className="py-1.5 px-2 text-xs text-center">
                           {subjectResult && subjectResult.is_assigned ? (
-                            <div>
-                              <div className="font-medium text-gray-900">
-                                {subjectResult.score !== null ? subjectResult.score : '-'}
-                              </div>
-                              <div className="text-gray-500 text-xs">{subjectResult.grade}</div>
-                            </div>
+                            <span className="font-medium text-gray-900">
+                              {subjectResult.score !== null ? subjectResult.score : '-'}
+                            </span>
                           ) : (
-                            <span className="text-gray-400"></span>
+                            <span className="text-gray-400">-</span>
                           )}
                         </td>
                       );
@@ -394,12 +391,9 @@ export default function ClassroomResultsPage() {
                     return (
                       <td key={subject.id} className="py-1.5 px-2 text-xs text-center">
                         {subjectAvg && subjectAvg.average_score > 0 ? (
-                          <div>
-                            <div className="font-semibold text-school-primary-navy">
-                              {subjectAvg.average_score.toFixed(2)}
-                            </div>
-                            <div className="text-gray-600 text-xs">{subjectAvg.average_grade}</div>
-                          </div>
+                          <span className="font-semibold text-school-primary-navy">
+                            {subjectAvg.average_score.toFixed(2)}
+                          </span>
                         ) : (
                           <span className="text-gray-400">-</span>
                         )}

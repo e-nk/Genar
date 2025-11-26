@@ -176,7 +176,8 @@ export default function StudentsPage() {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('focus', handleFocus);
     };
-  }, [fetchStudents]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Debounced search effect
   useEffect(() => {
@@ -186,12 +187,14 @@ export default function StudentsPage() {
     }, 500);
 
     return () => clearTimeout(timeoutId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.search]);
 
   // Fetch when filters change (except search which is debounced above)
   useEffect(() => {
     setPage(1);
     fetchStudents(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.status, filters.gender, filters.classroom, filters.mode_of_learning, filters.order_by, filters.order]);
 
   useEffect(() => {

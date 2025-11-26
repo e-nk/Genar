@@ -4228,7 +4228,7 @@ class ClassroomResultsView(APIView):
     """Get detailed results for all students in a classroom for an assessment."""
     permission_classes = [IsAuthenticated]
 
-    def _calculate_total_using_criteria(self, grading_preset, student_subject_scores):
+    def _calculate_total_using_criteria(self, grading_preset, student_subject_scores, criteria_cache=None):
         """
         Calculate total and count of considered subjects using grading criteria.
 
@@ -4241,19 +4241,36 @@ class ClassroomResultsView(APIView):
         Args:
             grading_preset: The GradingPreset instance
             student_subject_scores: Dict of {subject_id: percentage_score}
+            criteria_cache: Optional pre-loaded criteria data to avoid repeated queries
 
         Returns:
             tuple: (total_score, subjects_count)
         """
-        from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+        # Use cached criteria if provided, otherwise fetch (for backward compatibility)
+        if criteria_cache is not None:
+            criteria_data = criteria_cache
+        else:
+            from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+            criteria_list = GradingCriteria.objects.filter(
+                grading_preset=grading_preset
+            ).prefetch_related('considered_subjects__subject').order_by('priority')
 
-        # Get all grading criteria for this preset, ordered by priority
-        criteria_list = GradingCriteria.objects.filter(
-            grading_preset=grading_preset
-        ).prefetch_related('considered_subjects__subject').order_by('priority')
+            if not criteria_list.exists():
+                total = sum(student_subject_scores.values())
+                count = len(student_subject_scores)
+                return (total, count)
+
+            # Build criteria data structure
+            criteria_data = []
+            for criteria in criteria_list:
+                subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                criteria_data.append({
+                    'best_pick': criteria.best_pick,
+                    'subject_ids': subject_ids
+                })
 
         # If no criteria defined, fall back to simple sum of all subjects
-        if not criteria_list.exists():
+        if not criteria_data:
             total = sum(student_subject_scores.values())
             count = len(student_subject_scores)
             return (total, count)
@@ -4262,16 +4279,10 @@ class ClassroomResultsView(APIView):
         total_score = 0
         total_count = 0
 
-        for criteria in criteria_list:
-            # Get subjects in this criteria group
-            criteria_subjects = GradingCriteriaSubject.objects.filter(
-                grading_criteria=criteria
-            ).select_related('subject')
-
+        for criteria in criteria_data:
             # Get available subjects (not already picked) with their scores
             available_scores = []
-            for cs in criteria_subjects:
-                subject_id = cs.subject.id
+            for subject_id in criteria['subject_ids']:
                 # Only consider if not already picked AND student has a score for it
                 if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
                     available_scores.append({
@@ -4283,7 +4294,7 @@ class ClassroomResultsView(APIView):
             available_scores.sort(key=lambda x: x['score'], reverse=True)
 
             # Pick the best N (where N = best_pick)
-            picks_to_make = min(criteria.best_pick, len(available_scores))
+            picks_to_make = min(criteria['best_pick'], len(available_scores))
 
             for i in range(picks_to_make):
                 selected = available_scores[i]
@@ -4349,7 +4360,6 @@ class ClassroomResultsView(APIView):
             ).select_related('student').order_by('student__first_name', 'student__last_name')
 
             # Pre-calculate max scores for each subject (sum of all paper max_scores)
-            from django.db.models import Sum
             subject_max_scores = {}
             for paper in papers:
                 subject_id = paper.subject.id
@@ -4357,13 +4367,53 @@ class ClassroomResultsView(APIView):
                     subject_max_scores[subject_id] = 0
                 subject_max_scores[subject_id] += paper.max_score
 
+            # OPTIMIZATION: Prefetch ALL results for ALL students in one query
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids
+            ).select_related('assessment_paper', 'assessment_paper__subject')
+
+            # Build index of results by enrollment_id
+            results_by_enrollment = {}
+            for result in all_results:
+                enrollment_id = result.assessment_student_id
+                if enrollment_id not in results_by_enrollment:
+                    results_by_enrollment[enrollment_id] = []
+                results_by_enrollment[enrollment_id].append(result)
+
+            # OPTIMIZATION: Pre-load grading criteria once
+            from apps.academics.models import GradingCriteria
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subject_ids
+                    })
+
+            # OPTIMIZATION: Pre-load all OverallGrading entries once
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
             # Build students data with their results
             students_data = []
             for enrollment in enrolled_students:
-                # Get all results for this student
-                results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment
-                ).select_related('assessment_paper', 'assessment_paper__subject')
+                # Get results from pre-fetched data
+                results = results_by_enrollment.get(enrollment.id, [])
 
                 # Organize results by subject (combine papers within subject)
                 # Store raw scores for proper percentage calculation
@@ -4424,25 +4474,18 @@ class ClassroomResultsView(APIView):
                             'is_assigned': True
                         }
 
-                # Calculate total and mean using grading criteria
+                # Calculate total and mean using grading criteria (with cached criteria)
                 total_percentage, considered_count = self._calculate_total_using_criteria(
                     assessment.grading_preset,
-                    student_subject_scores
+                    student_subject_scores,
+                    criteria_cache=criteria_cache
                 )
 
                 # Calculate mean
                 mean_score = total_percentage / considered_count if considered_count > 0 else 0
 
-                # Get mean grade using OverallGrading
-                mean_grade = '-'
-                if mean_score > 0:
-                    overall_grading = OverallGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        min_score__lte=mean_score,
-                        max_score__gte=mean_score
-                    ).first()
-                    if overall_grading:
-                        mean_grade = overall_grading.grade
+                # Get mean grade using cached OverallGrading
+                mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
 
                 students_data.append({
                     'enrollment_id': enrollment.id,
@@ -4500,16 +4543,8 @@ class ClassroomResultsView(APIView):
                 total_average = sum(s['total'] for s in students_data) / total_students
                 mean_average = sum(s['mean'] for s in students_data) / total_students
 
-                # Get grade average using OverallGrading
-                grade_average = '-'
-                if mean_average > 0:
-                    overall_grading = OverallGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        min_score__lte=mean_average,
-                        max_score__gte=mean_average
-                    ).first()
-                    if overall_grading:
-                        grade_average = overall_grading.grade
+                # Get grade average using cached OverallGrading
+                grade_average = get_grade_from_score(mean_average) if mean_average > 0 else '-'
             else:
                 grade_average = '-'
 
@@ -5648,18 +5683,34 @@ class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]
 
-    def _calculate_total_using_criteria(self, grading_preset, student_subject_scores):
+    def _calculate_total_using_criteria(self, grading_preset, student_subject_scores, criteria_cache=None):
         """
         Calculate total and count of considered subjects using grading criteria.
         Same logic as ClassroomResultsView.
         """
-        from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+        # Use cached criteria if provided
+        if criteria_cache is not None:
+            criteria_data = criteria_cache
+        else:
+            from apps.academics.models import GradingCriteria
+            criteria_list = GradingCriteria.objects.filter(
+                grading_preset=grading_preset
+            ).prefetch_related('considered_subjects__subject').order_by('priority')
 
-        criteria_list = GradingCriteria.objects.filter(
-            grading_preset=grading_preset
-        ).prefetch_related('considered_subjects__subject').order_by('priority')
+            if not criteria_list.exists():
+                total = sum(student_subject_scores.values())
+                count = len(student_subject_scores)
+                return (total, count)
 
-        if not criteria_list.exists():
+            criteria_data = []
+            for criteria in criteria_list:
+                subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                criteria_data.append({
+                    'best_pick': criteria.best_pick,
+                    'subject_ids': subject_ids
+                })
+
+        if not criteria_data:
             total = sum(student_subject_scores.values())
             count = len(student_subject_scores)
             return (total, count)
@@ -5668,14 +5719,9 @@ class StudentAssessmentReportView(APIView):
         total_score = 0
         total_count = 0
 
-        for criteria in criteria_list:
-            criteria_subjects = GradingCriteriaSubject.objects.filter(
-                grading_criteria=criteria
-            ).select_related('subject')
-
+        for criteria in criteria_data:
             available_scores = []
-            for cs in criteria_subjects:
-                subject_id = cs.subject.id
+            for subject_id in criteria['subject_ids']:
                 if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
                     available_scores.append({
                         'subject_id': subject_id,
@@ -5683,7 +5729,7 @@ class StudentAssessmentReportView(APIView):
                     })
 
             available_scores.sort(key=lambda x: x['score'], reverse=True)
-            picks_to_make = min(criteria.best_pick, len(available_scores))
+            picks_to_make = min(criteria['best_pick'], len(available_scores))
 
             for i in range(picks_to_make):
                 selected = available_scores[i]
@@ -5693,18 +5739,35 @@ class StudentAssessmentReportView(APIView):
 
         return (total_score, total_count)
 
-    def _calculate_total_using_criteria_with_points(self, grading_preset, student_subject_scores, subject_points_dict):
+    def _calculate_total_using_criteria_with_points(self, grading_preset, student_subject_scores, subject_points_dict, criteria_cache=None):
         """
         Calculate total, count, and total points using grading criteria.
         Returns (total_score, subjects_count, total_points)
         """
-        from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+        # Use cached criteria if provided
+        if criteria_cache is not None:
+            criteria_data = criteria_cache
+        else:
+            from apps.academics.models import GradingCriteria
+            criteria_list = GradingCriteria.objects.filter(
+                grading_preset=grading_preset
+            ).prefetch_related('considered_subjects__subject').order_by('priority')
 
-        criteria_list = GradingCriteria.objects.filter(
-            grading_preset=grading_preset
-        ).prefetch_related('considered_subjects__subject').order_by('priority')
+            if not criteria_list.exists():
+                total = sum(student_subject_scores.values())
+                count = len(student_subject_scores)
+                points = sum(subject_points_dict.values())
+                return (total, count, points)
 
-        if not criteria_list.exists():
+            criteria_data = []
+            for criteria in criteria_list:
+                subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                criteria_data.append({
+                    'best_pick': criteria.best_pick,
+                    'subject_ids': subject_ids
+                })
+
+        if not criteria_data:
             total = sum(student_subject_scores.values())
             count = len(student_subject_scores)
             points = sum(subject_points_dict.values())
@@ -5715,14 +5778,9 @@ class StudentAssessmentReportView(APIView):
         total_count = 0
         total_points = 0
 
-        for criteria in criteria_list:
-            criteria_subjects = GradingCriteriaSubject.objects.filter(
-                grading_criteria=criteria
-            ).select_related('subject')
-
+        for criteria in criteria_data:
             available_scores = []
-            for cs in criteria_subjects:
-                subject_id = cs.subject.id
+            for subject_id in criteria['subject_ids']:
                 if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
                     available_scores.append({
                         'subject_id': subject_id,
@@ -5731,7 +5789,7 @@ class StudentAssessmentReportView(APIView):
                     })
 
             available_scores.sort(key=lambda x: x['score'], reverse=True)
-            picks_to_make = min(criteria.best_pick, len(available_scores))
+            picks_to_make = min(criteria['best_pick'], len(available_scores))
 
             for i in range(picks_to_make):
                 selected = available_scores[i]
@@ -5837,10 +5895,51 @@ class StudentAssessmentReportView(APIView):
                     if result.grade and result.grade != '-':
                         subject_scores[subject_id]['grades'].append(result.grade)
 
+            # OPTIMIZATION: Pre-load Grade model entries for points lookup
+            from apps.academics.models import Grade, GradingCriteria
+            grade_points_map = {}  # {abbreviation: points}
+            if assessment.grading_preset and assessment.grading_preset.curriculum:
+                grades = Grade.objects.filter(curriculum=assessment.grading_preset.curriculum)
+                for g in grades:
+                    grade_points_map[g.abbreviation] = g.points
+
+            # OPTIMIZATION: Pre-load grading criteria once
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subject_ids
+                    })
+
+            # OPTIMIZATION: Pre-load all OverallGrading entries once
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
+            def get_overall_grading_entry(score):
+                """Get full OverallGrading entry from pre-loaded data."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og
+                return None
+
             # Calculate percentage scores for each subject and get points from Grade model
             subject_percentage_scores = {}  # {subject_id: percentage}
             subject_points_dict = {}  # {subject_id: points}
-            from apps.academics.models import Grade
 
             for subject_id, subject_data in subject_scores.items():
                 max_score = subject_max_scores.get(subject_id, 0)
@@ -5850,53 +5949,52 @@ class StudentAssessmentReportView(APIView):
                     percentage = 0
                 subject_percentage_scores[subject_id] = percentage
 
-                # Get points from Grade model based on grade abbreviation
+                # Get points from cached Grade model data
                 subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
-                subject_points = 0
-                if subject_grade and subject_grade != '-':
-                    grade_obj = Grade.objects.filter(
-                        curriculum=assessment.grading_preset.curriculum,
-                        abbreviation=subject_grade
-                    ).first()
-                    if grade_obj:
-                        subject_points = grade_obj.points
+                subject_points = grade_points_map.get(subject_grade, 0) if subject_grade != '-' else 0
                 subject_points_dict[subject_id] = subject_points
 
-            # Use grading criteria to calculate total, mean, and mean_points
+            # Use grading criteria to calculate total, mean, and mean_points (with cached criteria)
             total_score, considered_count, total_points = self._calculate_total_using_criteria_with_points(
                 assessment.grading_preset,
                 subject_percentage_scores,
-                subject_points_dict
+                subject_points_dict,
+                criteria_cache=criteria_cache
             )
 
             mean_score = total_score / considered_count if considered_count > 0 else 0
             mean_points = total_points / considered_count if considered_count > 0 else 0
 
-            # Determine mean grade using OverallGrading based on mean_score
-            mean_grade = '-'
-            overall_grading_entry = None
-            if assessment.grading_preset:
-                overall_grading_entry = OverallGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    min_score__lte=mean_score,
-                    max_score__gte=mean_score
-                ).first()
-                if overall_grading_entry:
-                    mean_grade = overall_grading_entry.grade
+            # Determine mean grade using cached OverallGrading
+            mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
+            overall_grading_entry = get_overall_grading_entry(mean_score) if mean_score > 0 else None
 
             # Calculate class position (within student's classroom/stream) and overall position (all streams in level)
-            # Get all students enrolled in this assessment
-            all_enrollments = AssessmentStudent.objects.filter(
+            # OPTIMIZATION: Get all students and their results in bulk
+            all_enrollments = list(AssessmentStudent.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom')
+            ).select_related('student', 'classroom'))
+
+            # Prefetch ALL results for ALL students in this assessment at once
+            enrollment_ids = [e.id for e in all_enrollments]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids,
+                status='present'
+            ).select_related('assessment_paper__subject')
+
+            # Build index of results by enrollment_id
+            results_by_enrollment = {}
+            for result in all_results:
+                enroll_id = result.assessment_student_id
+                if enroll_id not in results_by_enrollment:
+                    results_by_enrollment[enroll_id] = []
+                results_by_enrollment[enroll_id].append(result)
 
             # Calculate mean scores for all students using same logic (percentage + criteria)
             student_scores = []
             for enroll in all_enrollments:
-                enroll_results = AssessmentResult.objects.filter(
-                    assessment_student=enroll,
-                    status='present'
-                ).select_related('assessment_paper__subject')
+                # Get results from prefetched data
+                enroll_results = results_by_enrollment.get(enroll.id, [])
 
                 # Group by subject and calculate raw totals
                 enroll_subject_raw = {}
@@ -5916,10 +6014,11 @@ class StudentAssessmentReportView(APIView):
                     else:
                         enroll_subject_percentages[subj_id] = 0
 
-                # Use grading criteria to get total
+                # Use grading criteria to get total (with cached criteria)
                 enroll_total, enroll_count = self._calculate_total_using_criteria(
                     assessment.grading_preset,
-                    enroll_subject_percentages
+                    enroll_subject_percentages,
+                    criteria_cache=criteria_cache
                 )
                 enroll_mean = enroll_total / enroll_count if enroll_count > 0 else 0
 
@@ -6095,113 +6194,123 @@ class StudentAssessmentReportView(APIView):
                     'overall_position': prev_overall_position,
                 }
 
+            # OPTIMIZATION: Pre-load all subjects at once
+            from apps.academics.models import Subject, SubjectGrading
+            subject_ids_in_scores = list(subject_scores.keys())
+            subjects_map = {s.id: s for s in Subject.objects.filter(id__in=subject_ids_in_scores)}
+
+            # OPTIMIZATION: Pre-load all subject gradings at once
+            subject_gradings_map = {}  # {(subject_id, grade): remarks}
+            if assessment.grading_preset:
+                subject_gradings = SubjectGrading.objects.filter(
+                    grading_preset=assessment.grading_preset,
+                    subject_id__in=subject_ids_in_scores
+                )
+                for sg in subject_gradings:
+                    subject_gradings_map[(sg.subject_id, sg.grade)] = sg.remarks
+
+            # OPTIMIZATION: Pre-load all staff assignments at once
+            from apps.employees.models import StaffSubject
+            staff_assignments_map = {}  # {subject_id: initials}
+            if student.current_class:
+                staff_assignments = StaffSubject.objects.filter(
+                    subject_id__in=subject_ids_in_scores,
+                    classroom=student.current_class,
+                    academic_year=assessment.academic_year
+                ).select_related('employee')
+                for sa in staff_assignments:
+                    if sa.employee:
+                        first_initial = sa.employee.first_name[0].upper() if sa.employee.first_name else ''
+                        last_initial = sa.employee.last_name[0].upper() if sa.employee.last_name else ''
+                        staff_assignments_map[sa.subject_id] = f"{first_initial}{last_initial}"
+
+            # OPTIMIZATION: Build papers by subject from all_papers we already have
+            papers_by_subject = {}
+            for paper in all_papers:
+                subj_id = paper.subject.id
+                if subj_id not in papers_by_subject:
+                    papers_by_subject[subj_id] = []
+                papers_by_subject[subj_id].append(paper)
+
+            # OPTIMIZATION: Build results by paper for quick lookup
+            results_by_paper = {}
+            for result in results:
+                results_by_paper[result.assessment_paper_id] = result
+
+            # OPTIMIZATION: Pre-calculate subject scores for all students using prefetched data
+            # This computes {subject_id: [{student_id, percentage}, ...]}
+            subject_all_scores = {}  # {subject_id: list of {student_id, percentage}}
+            for enroll in all_enrollments:
+                enroll_results = results_by_enrollment.get(enroll.id, [])
+                # Group results by subject
+                enroll_subject_raw = {}
+                for res in enroll_results:
+                    if res.score is not None:
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in enroll_subject_raw:
+                            enroll_subject_raw[subj_id] = 0
+                        enroll_subject_raw[subj_id] += float(res.score)
+
+                # Add to subject_all_scores
+                for subj_id, raw_total in enroll_subject_raw.items():
+                    if subj_id not in subject_all_scores:
+                        subject_all_scores[subj_id] = []
+                    max_score = subject_max_scores.get(subj_id, 0)
+                    if max_score > 0:
+                        pct = round((raw_total / max_score) * 100)
+                    else:
+                        pct = 0
+                    subject_all_scores[subj_id].append({
+                        'student_id': enroll.student.id,
+                        'percentage': pct
+                    })
+
+            # Sort subject scores and build ranking lookup
+            subject_rankings = {}  # {subject_id: {student_id: position_string}}
+            for subj_id, scores_list in subject_all_scores.items():
+                scores_list.sort(key=lambda x: x['percentage'], reverse=True)
+                total_students = len(scores_list)
+                subject_rankings[subj_id] = {}
+                for idx, s in enumerate(scores_list):
+                    subject_rankings[subj_id][s['student_id']] = f"{idx + 1}/{total_students}"
+
             # Build subject results
             subject_results = []
             for subject_id, subject_data in subject_scores.items():
-                # Get subject details
-                from apps.academics.models import Subject
-                subject = Subject.objects.get(id=subject_id)
+                subject = subjects_map.get(subject_id)
+                if not subject:
+                    continue
 
-                # Get papers for this subject
+                # Get papers for this subject from pre-loaded data
                 papers_data = []
-                total_max_score = 0
-                subject_papers = AssessmentPaper.objects.filter(
-                    assessment=assessment,
-                    subject=subject
-                ).order_by('paper_number')
+                subject_papers = papers_by_subject.get(subject_id, [])
+                # Sort by paper_number
+                subject_papers.sort(key=lambda p: p.paper_number or 0)
 
                 for paper in subject_papers:
-                    # Get result for this paper
-                    paper_result = results.filter(assessment_paper=paper).first()
+                    paper_result = results_by_paper.get(paper.id)
                     if paper_result and paper_result.status == 'present':
                         papers_data.append({
                             'paper_code': paper.abbreviation,
                             'score': float(paper_result.score) if paper_result.score else 0,
                             'max_score': paper.max_score,
                         })
-                        total_max_score += paper.max_score
 
                 # Calculate subject percentage score and get grade
                 subject_percentage = subject_percentage_scores.get(subject_id, 0)
                 subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
 
-                # Get points from Grade model based on grade abbreviation
-                subject_points = 0
-                if subject_grade and subject_grade != '-':
-                    from apps.academics.models import Grade
-                    grade_obj = Grade.objects.filter(
-                        curriculum=assessment.grading_preset.curriculum,
-                        abbreviation=subject_grade
-                    ).first()
-                    if grade_obj:
-                        subject_points = grade_obj.points
+                # Get points from cached Grade model data
+                subject_points = grade_points_map.get(subject_grade, 0) if subject_grade != '-' else 0
 
-                # Calculate actual subject position (overall rank among all students in this subject)
-                # Get all students' scores for this subject in this assessment
-                all_subject_scores = []
-                max_score_for_subject = subject_max_scores.get(subject_id, 0)
-                for enroll in all_enrollments:
-                    enroll_subject_results = AssessmentResult.objects.filter(
-                        assessment_student=enroll,
-                        assessment_paper__subject=subject,
-                        status='present'
-                    )
-                    if enroll_subject_results.exists():
-                        # Calculate raw total and convert to percentage
-                        enroll_subject_raw = sum(float(r.score) for r in enroll_subject_results if r.score is not None)
-                        if max_score_for_subject > 0:
-                            enroll_subject_pct = round((enroll_subject_raw / max_score_for_subject) * 100)
-                        else:
-                            enroll_subject_pct = 0
-                        all_subject_scores.append({
-                            'student_id': enroll.student.id,
-                            'percentage': enroll_subject_pct
-                        })
+                # Get position from pre-calculated rankings
+                subject_position = subject_rankings.get(subject_id, {}).get(student.id, "1/1")
 
-                # Sort by percentage descending
-                all_subject_scores.sort(key=lambda x: x['percentage'], reverse=True)
+                # Get remarks from pre-loaded subject gradings
+                subject_remarks = subject_gradings_map.get((subject_id, subject_grade), '')
 
-                # Find current student's position
-                subject_rank = 1
-                subject_total_students = len(all_subject_scores)
-                for idx, s in enumerate(all_subject_scores):
-                    if s['student_id'] == student.id:
-                        subject_rank = idx + 1
-                        break
-                subject_position = f"{subject_rank}/{subject_total_students}"
-
-                # Get actual remarks from SubjectGrading using the grade
-                subject_remarks = ''
-                if subject_grade and subject_grade != '-':
-                    # Query SubjectGrading for this subject and grade name
-                    from apps.academics.models import SubjectGrading
-                    subject_grading = SubjectGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        subject=subject,
-                        grade=subject_grade
-                    ).first()
-
-                    if subject_grading:
-                        subject_remarks = subject_grading.remarks
-                    else:
-                        subject_remarks = ''
-                else:
-                    subject_remarks = ''
-
-                # Get teacher initials from StaffSubject
-                teacher_initials = ""
-                from apps.employees.models import StaffSubject
-                staff_assignment = StaffSubject.objects.filter(
-                    subject=subject,
-                    classroom=student.current_class,
-                    academic_year=assessment.academic_year
-                ).select_related('employee').first()
-
-                if staff_assignment and staff_assignment.employee:
-                    # Get initials from first and last name
-                    first_initial = staff_assignment.employee.first_name[0].upper() if staff_assignment.employee.first_name else ''
-                    last_initial = staff_assignment.employee.last_name[0].upper() if staff_assignment.employee.last_name else ''
-                    teacher_initials = f"{first_initial}{last_initial}"
+                # Get teacher initials from pre-loaded staff assignments
+                teacher_initials = staff_assignments_map.get(subject_id, "")
 
                 subject_results.append({
                     'subject_code': subject.code,
@@ -6220,177 +6329,257 @@ class StudentAssessmentReportView(APIView):
             results_overview = []
 
             # Get all assessments the student has been enrolled in, ordered chronologically
-            from apps.academics.models import CurriculumLevel
-            student_enrollments = AssessmentStudent.objects.filter(
+            import re
+            student_enrollments = list(AssessmentStudent.objects.filter(
                 student=student
             ).select_related(
                 'assessment', 'assessment__curriculum_level', 'assessment__term',
-                'assessment__assessment_type', 'assessment__academic_year', 'classroom'
+                'assessment__assessment_type', 'assessment__academic_year',
+                'assessment__grading_preset', 'classroom'
             ).order_by(
                 'assessment__curriculum_level__level_number',
                 'assessment__academic_year__start_date',
                 'assessment__term__term_number',
                 'assessment__created_at'
-            )
+            ))
 
-            for enrollment_item in student_enrollments:
-                assess = enrollment_item.assessment
+            if student_enrollments:
+                # OPTIMIZATION: Get all assessment IDs and enrollment IDs
+                overview_assessment_ids = [e.assessment_id for e in student_enrollments]
+                overview_enrollment_ids = [e.id for e in student_enrollments]
 
-                # Get level abbreviation (e.g., F1, F2, G1, G2)
-                level_abbr = assess.curriculum_level.abbreviation if assess.curriculum_level.abbreviation else assess.curriculum_level.name[:2]
-
-                # Get assessment abbreviation (e.g., T2 END, T3 MID, T1 OPEN)
-                # Term number comes from the term the assessment belongs to
-                term_abbr = ""
-                if assess.term:
-                    if assess.term.term_number:
-                        term_abbr = f"T{assess.term.term_number}"
-                    else:
-                        # Fallback: try to extract number from term name (e.g., "Term 1" -> "T1")
-                        import re
-                        match = re.search(r'(\d+)', assess.term.name)
-                        if match:
-                            term_abbr = f"T{match.group(1)}"
-                        else:
-                            term_abbr = assess.term.name[:2].upper()
-
-                # Get assessment type abbreviation
-                if assess.is_combined:
-                    type_abbr = "COMB"
-                elif assess.assessment_type:
-                    # Abbreviate assessment type name
-                    type_name = assess.assessment_type.name.upper()
-                    if 'OPENER' in type_name or 'OPENING' in type_name or 'OPEN' in type_name:
-                        type_abbr = "OPN"
-                    elif 'MID' in type_name:
-                        type_abbr = "MID"
-                    elif 'END' in type_name or 'FINAL' in type_name:
-                        type_abbr = "END"
-                    elif 'CAT' in type_name:
-                        type_abbr = type_name[:4]  # CAT1, CAT2, etc.
-                    else:
-                        type_abbr = type_name[:3]  # First 3 chars
-                else:
-                    type_abbr = "EXM"
-
-                assessment_abbr = f"{term_abbr} {type_abbr}"
-
-                # Get performance for this assessment
-                assess_results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment_item,
+                # OPTIMIZATION: Prefetch all results for this student's enrollments
+                overview_student_results = AssessmentResult.objects.filter(
+                    assessment_student_id__in=overview_enrollment_ids,
                     status='present'
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
-                # Calculate subject max scores for this assessment
-                assess_papers = AssessmentPaper.objects.filter(
-                    assessment=assess
+                overview_results_by_enrollment = {}
+                for res in overview_student_results:
+                    eid = res.assessment_student_id
+                    if eid not in overview_results_by_enrollment:
+                        overview_results_by_enrollment[eid] = []
+                    overview_results_by_enrollment[eid].append(res)
+
+                # OPTIMIZATION: Prefetch all papers for all assessments
+                overview_papers = AssessmentPaper.objects.filter(
+                    assessment_id__in=overview_assessment_ids
                 ).select_related('subject')
-                assess_subject_max_scores = {}
-                for paper in assess_papers:
-                    subj_id = paper.subject.id
-                    if subj_id not in assess_subject_max_scores:
-                        assess_subject_max_scores[subj_id] = 0
-                    assess_subject_max_scores[subj_id] += paper.max_score
 
-                # Calculate raw totals per subject
-                assess_subject_raw_totals = {}
-                for res in assess_results:
-                    if res.score:
-                        subj_id = res.assessment_paper.subject.id
-                        if subj_id not in assess_subject_raw_totals:
-                            assess_subject_raw_totals[subj_id] = 0
-                        assess_subject_raw_totals[subj_id] += float(res.score)
+                overview_papers_by_assessment = {}
+                for paper in overview_papers:
+                    aid = paper.assessment_id
+                    if aid not in overview_papers_by_assessment:
+                        overview_papers_by_assessment[aid] = []
+                    overview_papers_by_assessment[aid].append(paper)
 
-                # Calculate percentage scores for each subject
-                assess_subject_percentage_scores = {}
-                for subj_id, raw_total in assess_subject_raw_totals.items():
-                    max_score = assess_subject_max_scores.get(subj_id, 0)
-                    if max_score > 0:
-                        percentage = round((raw_total / max_score) * 100)
-                    else:
-                        percentage = 0
-                    assess_subject_percentage_scores[subj_id] = percentage
-
-                # Use grading criteria to calculate total and count
-                assess_total, assess_subject_count = self._calculate_total_using_criteria(
-                    assess.grading_preset,
-                    assess_subject_percentage_scores
-                )
-
-                # Calculate mean score for grading
-                assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
-
-                # Get mean grade from OverallGrading
-                assess_mean_grade = '-'
-                if assess.grading_preset:
-                    assess_grading = OverallGrading.objects.filter(
-                        grading_preset=assess.grading_preset,
-                        min_score__lte=assess_mean_score,
-                        max_score__gte=assess_mean_score
-                    ).first()
-                    if assess_grading:
-                        assess_mean_grade = assess_grading.grade
-
-                # Calculate position for this assessment
-                assess_all_enrollments = AssessmentStudent.objects.filter(
-                    assessment=assess
+                # OPTIMIZATION: Prefetch all enrollments for all assessments
+                overview_all_enrollments = AssessmentStudent.objects.filter(
+                    assessment_id__in=overview_assessment_ids
                 ).select_related('student')
 
-                assess_student_scores = []
-                for enroll in assess_all_enrollments:
-                    enroll_results = AssessmentResult.objects.filter(
-                        assessment_student=enroll,
-                        status='present'
-                    ).select_related('assessment_paper__subject')
+                overview_enrollments_by_assessment = {}
+                for enroll in overview_all_enrollments:
+                    aid = enroll.assessment_id
+                    if aid not in overview_enrollments_by_assessment:
+                        overview_enrollments_by_assessment[aid] = []
+                    overview_enrollments_by_assessment[aid].append(enroll)
 
-                    # Calculate raw totals per subject for this enrollment
-                    enroll_subject_raw_totals = {}
-                    for res in enroll_results:
+                # OPTIMIZATION: Prefetch ALL results for ALL enrollments in these assessments
+                all_overview_enrollment_ids = [e.id for e in overview_all_enrollments]
+                all_overview_results = AssessmentResult.objects.filter(
+                    assessment_student_id__in=all_overview_enrollment_ids,
+                    status='present'
+                ).select_related('assessment_paper__subject')
+
+                all_overview_results_by_enrollment = {}
+                for res in all_overview_results:
+                    eid = res.assessment_student_id
+                    if eid not in all_overview_results_by_enrollment:
+                        all_overview_results_by_enrollment[eid] = []
+                    all_overview_results_by_enrollment[eid].append(res)
+
+                # OPTIMIZATION: Prefetch grading criteria for all grading presets
+                overview_grading_preset_ids = list(set(
+                    e.assessment.grading_preset_id for e in student_enrollments
+                    if e.assessment.grading_preset_id
+                ))
+
+                overview_criteria_cache = {}  # {preset_id: criteria_data}
+                if overview_grading_preset_ids:
+                    overview_criteria = GradingCriteria.objects.filter(
+                        grading_preset_id__in=overview_grading_preset_ids
+                    ).prefetch_related('considered_subjects__subject').order_by('grading_preset_id', 'priority')
+
+                    for crit in overview_criteria:
+                        pid = crit.grading_preset_id
+                        if pid not in overview_criteria_cache:
+                            overview_criteria_cache[pid] = []
+                        subject_ids = [cs.subject.id for cs in crit.considered_subjects.all()]
+                        overview_criteria_cache[pid].append({
+                            'best_pick': crit.best_pick,
+                            'subject_ids': subject_ids
+                        })
+
+                # OPTIMIZATION: Prefetch all OverallGrading entries
+                overview_overall_gradings = {}  # {preset_id: list of gradings}
+                if overview_grading_preset_ids:
+                    ogs = OverallGrading.objects.filter(
+                        grading_preset_id__in=overview_grading_preset_ids
+                    ).order_by('min_score')
+                    for og in ogs:
+                        pid = og.grading_preset_id
+                        if pid not in overview_overall_gradings:
+                            overview_overall_gradings[pid] = []
+                        overview_overall_gradings[pid].append(og)
+
+                def get_overview_grade(preset_id, score):
+                    """Get grade from pre-loaded OverallGrading entries."""
+                    gradings = overview_overall_gradings.get(preset_id, [])
+                    for og in gradings:
+                        if og.min_score <= score <= og.max_score:
+                            return og.grade
+                    return '-'
+
+                for enrollment_item in student_enrollments:
+                    assess = enrollment_item.assessment
+
+                    # Get level abbreviation (e.g., F1, F2, G1, G2)
+                    level_abbr = assess.curriculum_level.abbreviation if assess.curriculum_level.abbreviation else assess.curriculum_level.name[:2]
+
+                    # Get assessment abbreviation (e.g., T2 END, T3 MID, T1 OPEN)
+                    term_abbr = ""
+                    if assess.term:
+                        if assess.term.term_number:
+                            term_abbr = f"T{assess.term.term_number}"
+                        else:
+                            match = re.search(r'(\d+)', assess.term.name)
+                            if match:
+                                term_abbr = f"T{match.group(1)}"
+                            else:
+                                term_abbr = assess.term.name[:2].upper()
+
+                    # Get assessment type abbreviation
+                    if assess.is_combined:
+                        type_abbr = "COMB"
+                    elif assess.assessment_type:
+                        type_name = assess.assessment_type.name.upper()
+                        if 'OPENER' in type_name or 'OPENING' in type_name or 'OPEN' in type_name:
+                            type_abbr = "OPN"
+                        elif 'MID' in type_name:
+                            type_abbr = "MID"
+                        elif 'END' in type_name or 'FINAL' in type_name:
+                            type_abbr = "END"
+                        elif 'CAT' in type_name:
+                            type_abbr = type_name[:4]
+                        else:
+                            type_abbr = type_name[:3]
+                    else:
+                        type_abbr = "EXM"
+
+                    assessment_abbr = f"{term_abbr} {type_abbr}"
+
+                    # Get performance for this assessment from prefetched data
+                    assess_results = overview_results_by_enrollment.get(enrollment_item.id, [])
+
+                    # Calculate subject max scores from prefetched papers
+                    assess_papers = overview_papers_by_assessment.get(assess.id, [])
+                    assess_subject_max_scores = {}
+                    for paper in assess_papers:
+                        subj_id = paper.subject.id
+                        if subj_id not in assess_subject_max_scores:
+                            assess_subject_max_scores[subj_id] = 0
+                        assess_subject_max_scores[subj_id] += paper.max_score
+
+                    # Calculate raw totals per subject
+                    assess_subject_raw_totals = {}
+                    for res in assess_results:
                         if res.score:
                             subj_id = res.assessment_paper.subject.id
-                            if subj_id not in enroll_subject_raw_totals:
-                                enroll_subject_raw_totals[subj_id] = 0
-                            enroll_subject_raw_totals[subj_id] += float(res.score)
+                            if subj_id not in assess_subject_raw_totals:
+                                assess_subject_raw_totals[subj_id] = 0
+                            assess_subject_raw_totals[subj_id] += float(res.score)
 
                     # Calculate percentage scores for each subject
-                    enroll_subject_percentage_scores = {}
-                    for subj_id, raw_total in enroll_subject_raw_totals.items():
+                    assess_subject_percentage_scores = {}
+                    for subj_id, raw_total in assess_subject_raw_totals.items():
                         max_score = assess_subject_max_scores.get(subj_id, 0)
                         if max_score > 0:
                             percentage = round((raw_total / max_score) * 100)
                         else:
                             percentage = 0
-                        enroll_subject_percentage_scores[subj_id] = percentage
+                        assess_subject_percentage_scores[subj_id] = percentage
 
-                    # Use grading criteria to calculate total
-                    enroll_total, _ = self._calculate_total_using_criteria(
+                    # Use grading criteria to calculate total and count (with cached criteria)
+                    assess_criteria = overview_criteria_cache.get(assess.grading_preset_id, [])
+                    assess_total, assess_subject_count = self._calculate_total_using_criteria(
                         assess.grading_preset,
-                        enroll_subject_percentage_scores
+                        assess_subject_percentage_scores,
+                        criteria_cache=assess_criteria
                     )
 
-                    assess_student_scores.append({
-                        'student_id': enroll.student.id,
-                        'total_score': enroll_total
+                    # Calculate mean score for grading
+                    assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
+
+                    # Get mean grade from cached OverallGrading
+                    assess_mean_grade = get_overview_grade(assess.grading_preset_id, assess_mean_score) if assess_mean_score > 0 else '-'
+
+                    # Calculate position using prefetched enrollments and results
+                    assess_all_enrollments = overview_enrollments_by_assessment.get(assess.id, [])
+
+                    assess_student_scores = []
+                    for enroll in assess_all_enrollments:
+                        enroll_results = all_overview_results_by_enrollment.get(enroll.id, [])
+
+                        # Calculate raw totals per subject for this enrollment
+                        enroll_subject_raw_totals = {}
+                        for res in enroll_results:
+                            if res.score:
+                                subj_id = res.assessment_paper.subject.id
+                                if subj_id not in enroll_subject_raw_totals:
+                                    enroll_subject_raw_totals[subj_id] = 0
+                                enroll_subject_raw_totals[subj_id] += float(res.score)
+
+                        # Calculate percentage scores for each subject
+                        enroll_subject_percentage_scores = {}
+                        for subj_id, raw_total in enroll_subject_raw_totals.items():
+                            max_score = assess_subject_max_scores.get(subj_id, 0)
+                            if max_score > 0:
+                                percentage = round((raw_total / max_score) * 100)
+                            else:
+                                percentage = 0
+                            enroll_subject_percentage_scores[subj_id] = percentage
+
+                        # Use grading criteria to calculate total (with cached criteria)
+                        enroll_total, _ = self._calculate_total_using_criteria(
+                            assess.grading_preset,
+                            enroll_subject_percentage_scores,
+                            criteria_cache=assess_criteria
+                        )
+
+                        assess_student_scores.append({
+                            'student_id': enroll.student.id,
+                            'total_score': enroll_total
+                        })
+
+                    assess_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
+
+                    # Find position
+                    assess_rank = 1
+                    assess_total_students = len(assess_student_scores)
+                    for idx, s in enumerate(assess_student_scores):
+                        if s['student_id'] == student.id:
+                            assess_rank = idx + 1
+                            break
+
+                    results_overview.append({
+                        'level_abbr': level_abbr,
+                        'assessment_abbr': assessment_abbr,
+                        'total': round(assess_total),
+                        'mean_grade': assess_mean_grade,
+                        'position': assess_rank,
+                        'total_students': assess_total_students,
                     })
-
-                assess_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
-
-                # Find position
-                assess_rank = 1
-                assess_total_students = len(assess_student_scores)
-                for idx, s in enumerate(assess_student_scores):
-                    if s['student_id'] == student.id:
-                        assess_rank = idx + 1
-                        break
-
-                results_overview.append({
-                    'level_abbr': level_abbr,
-                    'assessment_abbr': assessment_abbr,
-                    'total': round(assess_total),
-                    'mean_grade': assess_mean_grade,
-                    'position': assess_rank,
-                    'total_students': assess_total_students,
-                })
 
             # Keep level_overviews for backward compatibility but also add results_overview
             level_overviews = []

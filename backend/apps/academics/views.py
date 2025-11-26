@@ -5997,11 +5997,15 @@ class MarkSheetsView(APIView):
 
 
 class TopBottomPerformersView(APIView):
-    """Get top and bottom 5 performers for an assessment."""
+    """Get top and bottom 5 performers for an assessment.
+
+    Uses stored mean_score and mean_grade from AssessmentStudent.
+    Includes subject-level percentage scores for display.
+    """
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
-        """Get top and bottom performers data."""
+        """Get top and bottom performers using stored results."""
         branch = getattr(request, 'active_branch', None)
 
         if not branch:
@@ -6035,82 +6039,118 @@ class TopBottomPerformersView(APIView):
                 ).get(id=classroom_id, branch=branch)
                 view_type = 'classroom'
 
-            # Get enrolled students
-            enrolled_query = AssessmentStudent.objects.filter(
+            # Get unique subjects from assessment papers (ordered by code)
+            papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom')
+            ).select_related('subject').order_by('subject__code')
+
+            subjects = []
+            seen_subjects = set()
+            subject_max_scores = {}
+            for paper in papers:
+                subj_id = paper.subject.id
+                if subj_id not in subject_max_scores:
+                    subject_max_scores[subj_id] = 0
+                subject_max_scores[subj_id] += paper.max_score
+
+                if subj_id not in seen_subjects:
+                    subjects.append({
+                        'id': subj_id,
+                        'code': paper.subject.code,
+                        'name': paper.subject.name,
+                        'abbreviation': paper.subject.abbreviation
+                    })
+                    seen_subjects.add(subj_id)
+
+            # Get enrolled students with stored mean_score and mean_grade
+            # Only include students with complete results
+            enrolled_query = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                mean_score__isnull=False  # Only students with calculated results
+            ).select_related('student', 'classroom', 'classroom__stream')
 
             if classroom:
                 enrolled_query = enrolled_query.filter(classroom=classroom)
 
-            enrolled_students = enrolled_query.all()
+            # Order by mean_score descending to get rankings
+            enrolled_students = list(enrolled_query.order_by('-mean_score'))
 
-            # Get all papers
-            assessment_papers = AssessmentPaper.objects.filter(
-                assessment=assessment
-            ).select_related('subject').order_by('subject__name')
+            # Prefetch ALL results in one query for subject scores
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids
+            ).select_related('assessment_paper', 'assessment_paper__subject')
 
-            # Build student data with scores
+            # Build results index by enrollment
+            results_by_enrollment = {}
+            for result in all_results:
+                eid = result.assessment_student_id
+                if eid not in results_by_enrollment:
+                    results_by_enrollment[eid] = []
+                results_by_enrollment[eid].append(result)
+
+            # Build student data using stored values
             students_data = []
 
-            for enrollment in enrolled_students:
-                subjects_list = []
-                total_score = 0
-                subject_count = 0
+            for idx, enrollment in enumerate(enrolled_students):
+                # Use stored mean_score and mean_grade
+                mean_score = round(float(enrollment.mean_score)) if enrollment.mean_score else 0
+                mean_grade = enrollment.mean_grade or '-'
 
-                for paper in assessment_papers:
-                    try:
-                        result = AssessmentResult.objects.get(
-                            assessment_student=enrollment,
-                            assessment_paper=paper
-                        )
-                        score = float(result.score) if result.score and result.status == 'present' else 0
-                        if result.status == 'present' and result.score:
-                            total_score += score
-                            subject_count += 1
-                    except AssessmentResult.DoesNotExist:
-                        score = '-'
+                # Get subject scores from results
+                results = results_by_enrollment.get(enrollment.id, [])
 
-                    subjects_list.append({
-                        'subject_abbreviation': paper.subject.abbreviation,
-                        'score': score
-                    })
+                # Aggregate raw scores per subject
+                subject_raw_totals = {}
+                for result in results:
+                    subj_id = result.assessment_paper.subject.id
+                    if subj_id not in subject_raw_totals:
+                        subject_raw_totals[subj_id] = 0
+                    if result.score is not None and result.status == 'present':
+                        subject_raw_totals[subj_id] += float(result.score)
 
-                # Calculate mean
-                mean_score = total_score / subject_count if subject_count > 0 else 0
+                # Calculate percentage per subject
+                subjects_dict = {}
+                total_percentage = 0
+                for subject in subjects:
+                    subj_id = subject['id']
+                    if subj_id in subject_raw_totals:
+                        max_score = subject_max_scores.get(subj_id, 0)
+                        if max_score > 0:
+                            percentage = round((subject_raw_totals[subj_id] / max_score) * 100)
+                            subjects_dict[subj_id] = {
+                                'score': percentage,
+                                'is_assigned': True
+                            }
+                            total_percentage += percentage
+                        else:
+                            subjects_dict[subj_id] = {'score': None, 'is_assigned': True}
+                    else:
+                        subjects_dict[subj_id] = {'score': None, 'is_assigned': True}
 
-                # Get mean grade using subject grading
-                mean_grade = '-'
-                if mean_score > 0 and assessment_papers.exists():
-                    first_paper = assessment_papers.first()
-                    subject_gradings = SubjectGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        subject=first_paper.subject
-                    ).order_by('-min_score')
-
-                    for grading in subject_gradings:
-                        min_val = float(grading.min_score)
-                        max_val = float(grading.max_score)
-                        if min_val <= mean_score <= max_val:
-                            mean_grade = grading.grade
-                            break
+                # Get stream display
+                stream_display = ''
+                if enrollment.classroom:
+                    if enrollment.classroom.stream and enrollment.classroom.stream.abbreviation:
+                        stream_display = enrollment.classroom.stream.abbreviation
+                    elif enrollment.classroom.stream:
+                        stream_display = enrollment.classroom.stream.name
 
                 students_data.append({
                     'student_id': enrollment.student.id,
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'admission_number': enrollment.student.admission_number,
-                    'subjects': subjects_list,
-                    'total': round(total_score, 1),
+                    'classroom_name': stream_display,
+                    'position': idx + 1,  # Position based on sorted order
+                    'subjects': subjects_dict,
+                    'total': round(total_percentage),
                     'mean': mean_score,
                     'grade': mean_grade
                 })
 
-            # Sort by mean score descending
-            students_data_sorted = sorted(students_data, key=lambda x: x['mean'], reverse=True)
-
             # Get top 5 and bottom 5
-            top_5 = students_data_sorted[:5]
-            bottom_5 = students_data_sorted[-5:][::-1]  # Reverse to show lowest first
+            top_5 = students_data[:5]
+            bottom_5 = students_data[-5:] if len(students_data) > 5 else []
 
             # Build response
             response_data = {
@@ -6120,14 +6160,17 @@ class TopBottomPerformersView(APIView):
                     'term_name': assessment.term.name,
                     'level_name': assessment.curriculum_level.name,
                     'assessment_type_name': assessment.assessment_type.name,
-                    'is_combined': assessment.is_combined
+                    'is_combined': assessment.is_combined,
+                    'show_ranking': assessment.show_ranking
                 },
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
+                    'full_name': classroom.name
                 } if classroom else None,
+                'subjects': subjects,  # List of subjects for table headers
                 'view_type': view_type,
+                'total_students': len(students_data),
                 'top_performers': top_5,
                 'bottom_performers': bottom_5
             }

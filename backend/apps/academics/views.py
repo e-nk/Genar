@@ -5576,37 +5576,45 @@ class SubjectAnalysisView(APIView):
 
             enrolled_students = enrolled_query.all()
 
-            # Get all subjects in the assessment
+            # Get all subjects in the assessment, ordered by code
             assessment_subjects = Subject.objects.filter(
                 assessment_papers__assessment=assessment
-            ).distinct().order_by('name')
+            ).distinct().order_by('code', 'name')
+
+            # Pre-load OverallGrading entries for grade lookup (percentage-based)
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_percentage(percentage):
+                """Get grade from percentage using OverallGrading."""
+                for og in overall_gradings:
+                    if og.min_score <= percentage <= og.max_score:
+                        return og.grade
+                return '-'
 
             # Calculate subject statistics
             subjects_data = []
             total_grade_counts = {grade.abbreviation: 0 for grade in grades}
-            total_score_sum = 0
-            total_students = 0
+            all_percentages = []
 
             for subject in assessment_subjects:
-                # Get papers for this subject
-                subject_papers = AssessmentPaper.objects.filter(
+                # Get papers for this subject and calculate max score
+                subject_papers = list(AssessmentPaper.objects.filter(
                     assessment=assessment,
                     subject=subject
-                )
+                ))
 
-                if not subject_papers.exists():
+                if not subject_papers:
                     continue
 
-                # Get subject grading ranges
-                subject_gradings = SubjectGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    subject=subject
-                ).order_by('-min_score')
+                subject_max_score = sum(p.max_score for p in subject_papers)
 
                 # Initialize grade counts using abbreviation
                 grade_counts = {grade.abbreviation: 0 for grade in grades}
-                score_sum = 0
-                students_with_results = 0
+                subject_percentages = []
 
                 # Process each enrolled student
                 for enrollment in enrolled_students:
@@ -5618,62 +5626,44 @@ class SubjectAnalysisView(APIView):
                     )
 
                     if subject_results.exists():
-                        # Calculate total score across all papers
-                        total_score = sum(float(r.score) for r in subject_results if r.score)
-                        score_sum += total_score
-                        students_with_results += 1
+                        # Calculate total raw score across all papers
+                        raw_total = sum(float(r.score) for r in subject_results if r.score)
 
-                        # Find the appropriate grade using subject grading
-                        student_grade_abbrev = None
-                        for grading in subject_gradings:
-                            if float(grading.min_score) <= total_score <= float(grading.max_score):
-                                student_grade_abbrev = grading.grade
-                                break
+                        # Calculate percentage
+                        if subject_max_score > 0:
+                            percentage = round((raw_total / subject_max_score) * 100)
+                        else:
+                            percentage = 0
+
+                        subject_percentages.append(percentage)
+                        all_percentages.append(percentage)
+
+                        # Find the appropriate grade using percentage
+                        student_grade = get_grade_from_percentage(percentage)
 
                         # Increment grade count if valid grade found
-                        if student_grade_abbrev and student_grade_abbrev in grade_counts:
-                            grade_counts[student_grade_abbrev] += 1
-                            total_grade_counts[student_grade_abbrev] += 1
+                        if student_grade and student_grade in grade_counts:
+                            grade_counts[student_grade] += 1
+                            total_grade_counts[student_grade] += 1
 
-                # Calculate mean
-                mean_score = score_sum / students_with_results if students_with_results > 0 else 0
-                total_score_sum += score_sum
-                total_students += students_with_results
-
-                # Determine mean grade using subject grading
-                mean_grade = '-'
-                if mean_score > 0:
-                    for grading in subject_gradings:
-                        if float(grading.min_score) <= mean_score <= float(grading.max_score):
-                            mean_grade = grading.grade
-                            break
+                # Calculate mean percentage for this subject
+                mean_percentage = sum(subject_percentages) / len(subject_percentages) if subject_percentages else 0
+                mean_grade = get_grade_from_percentage(mean_percentage) if mean_percentage > 0 else '-'
 
                 subjects_data.append({
                     'subject_id': subject.id,
                     'subject_name': subject.name,
+                    'subject_code': subject.code,
                     'subject_abbreviation': subject.abbreviation,
-                    'enrolled': students_with_results,
+                    'enrolled': len(subject_percentages),
                     'grade_counts': grade_counts,
-                    'mean_score': round(mean_score, 2),
+                    'mean_score': round(mean_percentage, 2),
                     'mean_grade': mean_grade
                 })
 
             # Calculate overall statistics
-            overall_mean = total_score_sum / total_students if total_students > 0 else 0
-            overall_grade = '-'
-
-            # Use first subject's grading to determine overall grade
-            if assessment_subjects.exists():
-                first_subject = assessment_subjects.first()
-                subject_gradings = SubjectGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    subject=first_subject
-                ).order_by('-min_score')
-
-                for grading in subject_gradings:
-                    if float(grading.min_score) <= overall_mean <= float(grading.max_score):
-                        overall_grade = grading.grade
-                        break
+            overall_mean_percentage = sum(all_percentages) / len(all_percentages) if all_percentages else 0
+            overall_grade = get_grade_from_percentage(overall_mean_percentage) if overall_mean_percentage > 0 else '-'
 
             # Build response
             response_data = {
@@ -5695,7 +5685,7 @@ class SubjectAnalysisView(APIView):
                 'overall': {
                     'total_enrolled': len(enrolled_students),
                     'grade_counts': total_grade_counts,
-                    'mean_score': round(overall_mean, 2),
+                    'mean_score': round(overall_mean_percentage, 2),
                     'mean_grade': overall_grade
                 }
             }

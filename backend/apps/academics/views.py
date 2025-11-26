@@ -4154,35 +4154,200 @@ class AssessmentClassroomStatsView(APIView):
             if enrolled_students_count > 0 and assessment_classrooms.count() == 0:
                 logger.warning(f"Assessment {assessment_id} has {enrolled_students_count} enrolled students but no AssessmentClassroom records. Run populate_assessment_classrooms command.")
 
-            # Build classrooms data
+            # Pre-load grading criteria for this assessment
+            from apps.academics.models import GradingCriteria
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subject_ids
+                    })
+
+            # Pre-load all OverallGrading entries
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
+            def calculate_total_using_criteria(student_subject_scores):
+                """Calculate total and count using grading criteria."""
+                if not criteria_cache:
+                    total = sum(student_subject_scores.values())
+                    count = len(student_subject_scores)
+                    return (total, count)
+
+                selected_subject_ids = set()
+                total_score = 0
+                total_count = 0
+
+                for criteria in criteria_cache:
+                    available_scores = []
+                    for subject_id in criteria['subject_ids']:
+                        if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                            available_scores.append({
+                                'subject_id': subject_id,
+                                'score': student_subject_scores[subject_id]
+                            })
+
+                    available_scores.sort(key=lambda x: x['score'], reverse=True)
+                    picks_to_make = min(criteria['best_pick'], len(available_scores))
+
+                    for i in range(picks_to_make):
+                        selected = available_scores[i]
+                        selected_subject_ids.add(selected['subject_id'])
+                        total_score += selected['score']
+                        total_count += 1
+
+                return (total_score, total_count)
+
+            # Get all papers for this assessment to calculate max scores per subject
+            all_papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject')
+
+            subject_max_scores = {}
+            for paper in all_papers:
+                subject_id = paper.subject.id
+                if subject_id not in subject_max_scores:
+                    subject_max_scores[subject_id] = 0
+                subject_max_scores[subject_id] += paper.max_score
+
+            # Get all enrollments for this assessment grouped by classroom
+            all_enrollments = list(AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom'))
+
+            # Get all results for these enrollments
+            enrollment_ids = [e.id for e in all_enrollments]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids,
+                status='present'
+            ).select_related('assessment_paper__subject')
+
+            # Build results by enrollment
+            results_by_enrollment = {}
+            for result in all_results:
+                eid = result.assessment_student_id
+                if eid not in results_by_enrollment:
+                    results_by_enrollment[eid] = []
+                results_by_enrollment[eid].append(result)
+
+            # Calculate mean score for each classroom
+            classroom_stats = {}  # {classroom_id: {'mean_scores': [], 'total_enrolled': 0, ...}}
+
+            for enroll in all_enrollments:
+                classroom_id = enroll.classroom_id
+                if classroom_id not in classroom_stats:
+                    classroom_stats[classroom_id] = {
+                        'mean_scores': [],
+                        'total_enrolled': 0,
+                        'completed': 0,
+                        'pending': 0
+                    }
+
+                classroom_stats[classroom_id]['total_enrolled'] += 1
+
+                enroll_results = results_by_enrollment.get(enroll.id, [])
+
+                if not enroll_results:
+                    classroom_stats[classroom_id]['pending'] += 1
+                    continue
+
+                # Calculate raw totals per subject
+                subject_raw_totals = {}
+                for res in enroll_results:
+                    if res.score is not None:
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in subject_raw_totals:
+                            subject_raw_totals[subj_id] = 0
+                        subject_raw_totals[subj_id] += float(res.score)
+
+                # Convert to percentages
+                subject_percentages = {}
+                for subj_id, raw_total in subject_raw_totals.items():
+                    max_score = subject_max_scores.get(subj_id, 0)
+                    if max_score > 0:
+                        subject_percentages[subj_id] = round((raw_total / max_score) * 100)
+                    else:
+                        subject_percentages[subj_id] = 0
+
+                # Calculate mean using criteria
+                total, count = calculate_total_using_criteria(subject_percentages)
+                mean = total / count if count > 0 else 0
+
+                classroom_stats[classroom_id]['mean_scores'].append(mean)
+                classroom_stats[classroom_id]['completed'] += 1
+
+            # Build classrooms data with calculated values
             classrooms_data = []
+            all_mean_scores = []
+
             for ac in assessment_classrooms:
+                classroom_id = ac.classroom.id
+                stats = classroom_stats.get(classroom_id, {
+                    'mean_scores': [],
+                    'total_enrolled': ac.total_enrolled or 0,
+                    'completed': ac.completed_count or 0,
+                    'pending': ac.pending_count or 0
+                })
+
+                # Calculate classroom mean
+                mean_scores = stats['mean_scores']
+                if mean_scores:
+                    classroom_mean = sum(mean_scores) / len(mean_scores)
+                    all_mean_scores.extend(mean_scores)
+                else:
+                    classroom_mean = 0
+
+                classroom_grade = get_grade_from_score(classroom_mean) if classroom_mean > 0 else '-'
+
+                # Determine status
+                total_enrolled = stats['total_enrolled']
+                completed = stats['completed']
+                pending = stats['pending']
+
+                if completed == total_enrolled and total_enrolled > 0:
+                    status = 'complete'
+                elif completed > 0:
+                    status = 'partial'
+                else:
+                    status = 'pending'
+
                 classrooms_data.append({
                     'id': ac.classroom.id,
                     'name': ac.classroom.name,
-                    'full_name': ac.classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
-                    'mean_grade': ac.mean_grade or '-',
-                    'mean_score': float(ac.mean_score) if ac.mean_score else 0.0,
-                    'average_total': float(ac.mean_score) if ac.mean_score else 0.0,
-                    'status': ac.status,
-                    'total_enrolled': ac.total_enrolled,
-                    'completed': ac.completed_count,
-                    'pending': ac.pending_count,
+                    'full_name': ac.classroom.name,
+                    'mean_grade': classroom_grade,
+                    'mean_score': round(classroom_mean, 2),
+                    'average_total': round(classroom_mean, 2),
+                    'status': status,
+                    'total_enrolled': total_enrolled,
+                    'completed': completed,
+                    'pending': pending,
                 })
 
             # Calculate overall statistics
-            from django.db.models import Sum, Avg
-            overall_aggregates = assessment_classrooms.aggregate(
-                total_enrolled=Sum('total_enrolled'),
-                total_completed=Sum('completed_count'),
-                total_pending=Sum('pending_count'),
-                avg_mean_score=Avg('mean_score')
-            )
+            total_enrolled = sum(c['total_enrolled'] for c in classrooms_data)
+            total_completed = sum(c['completed'] for c in classrooms_data)
+            total_pending = sum(c['pending'] for c in classrooms_data)
 
-            total_enrolled = overall_aggregates['total_enrolled'] or 0
-            total_completed = overall_aggregates['total_completed'] or 0
-            total_pending = overall_aggregates['total_pending'] or 0
-            avg_mean_score = overall_aggregates['avg_mean_score'] or 0
+            if all_mean_scores:
+                avg_mean_score = sum(all_mean_scores) / len(all_mean_scores)
+            else:
+                avg_mean_score = 0
 
             # Determine overall status
             if total_completed == total_enrolled and total_enrolled > 0:
@@ -4192,21 +4357,13 @@ class AssessmentClassroomStatsView(APIView):
             else:
                 overall_status = 'pending'
 
-            # Calculate overall grade using OverallGrading
-            overall_grade = '-'
-            if avg_mean_score and assessment.grading_preset:
-                overall_grading = OverallGrading.objects.filter(
-                    grading_preset=assessment.grading_preset,
-                    min_score__lte=float(avg_mean_score),
-                    max_score__gte=float(avg_mean_score)
-                ).first()
-                if overall_grading:
-                    overall_grade = overall_grading.grade
+            # Calculate overall grade
+            overall_grade = get_grade_from_score(avg_mean_score) if avg_mean_score > 0 else '-'
 
             overall_stats = {
                 'mean_grade': overall_grade,
-                'mean_score': round(float(avg_mean_score), 2),
-                'average_total': round(float(avg_mean_score), 2),
+                'mean_score': round(avg_mean_score, 2),
+                'average_total': round(avg_mean_score, 2),
                 'status': overall_status,
                 'total_enrolled': total_enrolled,
                 'completed': total_completed,
@@ -4339,15 +4496,16 @@ class ClassroomResultsView(APIView):
             # All students in the classroom will see all these subjects
             papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject').order_by('subject__name')
+            ).select_related('subject').order_by('subject__code')
 
-            # Build unique subjects list
+            # Build unique subjects list (ordered by subject code)
             subjects = []
             seen_subjects = set()
             for paper in papers:
                 if paper.subject.id not in seen_subjects:
                     subjects.append({
                         'id': paper.subject.id,
+                        'code': paper.subject.code,
                         'name': paper.subject.name,
                         'abbreviation': paper.subject.abbreviation
                     })
@@ -6915,8 +7073,8 @@ class AssessmentResultsOverviewView(APIView):
                         'status': submission_status,
                     })
 
-            # Sort by subject name, then classroom
-            results_data.sort(key=lambda x: (x['subject_name'], x['classroom_name']))
+            # Sort by subject code, then classroom
+            results_data.sort(key=lambda x: (x['subject_code'] or '', x['classroom_name']))
 
             return Response({
                 'results': results_data

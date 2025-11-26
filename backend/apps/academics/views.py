@@ -5360,6 +5360,27 @@ class SubjectRankingView(APIView):
             # Get subject
             subject = Subject.objects.get(id=subject_id)
 
+            # Calculate max score for this subject
+            subject_papers = AssessmentPaper.objects.filter(
+                assessment=assessment,
+                subject=subject
+            )
+            subject_max_score = sum(p.max_score for p in subject_papers)
+
+            # Pre-load all OverallGrading entries for grade lookup
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
             # Get classroom if specified
             classroom = None
             view_type = 'overall'
@@ -5368,49 +5389,63 @@ class SubjectRankingView(APIView):
                 view_type = 'classroom'
 
             # Base query for enrolled students
-            enrolled_students = AssessmentStudent.objects.filter(
+            enrolled_students = list(AssessmentStudent.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom')
+            ).select_related('student', 'classroom'))
 
             # Filter by classroom if specified
             if classroom:
-                enrolled_students = enrolled_students.filter(classroom=classroom)
+                enrolled_students = [e for e in enrolled_students if e.classroom_id == int(classroom_id)]
+
+            # Prefetch all results for this subject
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids,
+                assessment_paper__subject_id=int(subject_id),
+                status='present'
+            ).select_related('assessment_paper')
+
+            # Build results by enrollment
+            results_by_enrollment = {}
+            for result in all_results:
+                eid = result.assessment_student_id
+                if eid not in results_by_enrollment:
+                    results_by_enrollment[eid] = []
+                results_by_enrollment[eid].append(result)
 
             # Build rankings list
             rankings = []
+            all_scores = []
 
             for enrollment in enrolled_students:
-                # Get results for this student for the specified subject
-                results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment,
-                    assessment_paper__subject=subject,
-                    status='present'
-                ).select_related('assessment_paper')
+                results = results_by_enrollment.get(enrollment.id, [])
 
-                if not results.exists():
+                if not results:
                     continue
 
-                # Calculate average score for this subject (if multiple papers)
-                scores = []
-                grades = []
-                for result in results:
-                    if result.score:
-                        scores.append(float(result.score))
-                    if result.grade and result.grade != '-':
-                        grades.append(result.grade)
+                # Calculate raw total for this subject
+                raw_total = sum(float(r.score) for r in results if r.score is not None)
 
-                if not scores:
+                if raw_total == 0:
                     continue
 
-                avg_score = sum(scores) / len(scores)
-                student_grade = grades[0] if grades else '-'
+                # Calculate percentage score for grading
+                if subject_max_score > 0:
+                    percentage = round((raw_total / subject_max_score) * 100)
+                else:
+                    percentage = 0
+
+                # Get grade from percentage
+                student_grade = get_grade_from_score(percentage)
+
+                all_scores.append(raw_total)
 
                 rankings.append({
                     'student_id': enrollment.student.id,
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'admission_number': enrollment.student.admission_number,
-                    'classroom_name': enrollment.classroom.name if enrollment.classroom else '',  # classroom.name already contains: year + curriculum_code + level + stream
-                    'score': round(avg_score, 0),
+                    'classroom_name': enrollment.classroom.abbreviation if enrollment.classroom and enrollment.classroom.abbreviation else (enrollment.classroom.name if enrollment.classroom else ''),
+                    'score': raw_total,
                     'grade': student_grade
                 })
 
@@ -5418,6 +5453,12 @@ class SubjectRankingView(APIView):
             rankings = sorted(rankings, key=lambda x: x['score'], reverse=True)
             for idx, student in enumerate(rankings):
                 student['rank'] = idx + 1
+
+            # Calculate mean score (raw) and grade (from percentage)
+            mean_score = sum(all_scores) / len(all_scores) if all_scores else 0
+            # Calculate mean percentage for grade lookup
+            mean_percentage = round((mean_score / subject_max_score) * 100) if subject_max_score > 0 and mean_score > 0 else 0
+            mean_grade = get_grade_from_score(mean_percentage) if mean_percentage > 0 else '-'
 
             return Response({
                 'assessment': {
@@ -5430,17 +5471,20 @@ class SubjectRankingView(APIView):
                 },
                 'subject': {
                     'id': subject.id,
+                    'code': subject.code,
                     'name': subject.name,
                     'abbreviation': subject.abbreviation
                 },
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
+                    'full_name': classroom.name
                 } if classroom else None,
                 'view_type': view_type,
                 'rankings': rankings,
-                'total_students': len(rankings)
+                'total_students': len(rankings),
+                'mean_score': round(mean_score, 2),
+                'mean_grade': mean_grade
             })
 
         except Assessment.DoesNotExist:

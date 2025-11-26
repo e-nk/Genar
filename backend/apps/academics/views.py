@@ -5754,53 +5754,139 @@ class MarkSheetsView(APIView):
                 classroom=classroom
             ).select_related('student', 'classroom__stream').order_by('student__first_name', 'student__last_name')
 
-            # Get all subjects/papers in this assessment
-            assessment_papers = AssessmentPaper.objects.filter(
+            # Get all papers in this assessment, ordered by subject code then paper name
+            assessment_papers = list(AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject').order_by('subject__name')
+            ).select_related('subject').order_by('subject__code', 'subject__name', 'name'))
+
+            # Group papers by subject
+            subjects_dict = {}
+            for paper in assessment_papers:
+                subj_id = paper.subject.id
+                if subj_id not in subjects_dict:
+                    subjects_dict[subj_id] = {
+                        'subject_id': subj_id,
+                        'subject_code': paper.subject.code,
+                        'subject_name': paper.subject.name,
+                        'subject_abbreviation': paper.subject.abbreviation,
+                        'papers': [],
+                        'max_score': 0
+                    }
+                subjects_dict[subj_id]['papers'].append({
+                    'paper_id': paper.id,
+                    'paper_name': paper.name,
+                    'max_score': paper.max_score
+                })
+                subjects_dict[subj_id]['max_score'] += paper.max_score
+
+            # Convert to ordered list (by subject code)
+            subjects_list = sorted(subjects_dict.values(), key=lambda x: x['subject_code'])
+
+            # Calculate total max score for all papers
+            total_max_score = sum(p.max_score for p in assessment_papers)
+
+            # Pre-load OverallGrading entries for grade lookup (percentage-based)
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_percentage(percentage):
+                """Get grade from percentage using OverallGrading."""
+                for og in overall_gradings:
+                    if og.min_score <= percentage <= og.max_score:
+                        return og.grade
+                return '-'
+
+            # Prefetch all results for all students
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids
+            ).select_related('assessment_paper')
+
+            # Build results lookup by enrollment and paper
+            results_lookup = {}
+            for result in all_results:
+                key = (result.assessment_student_id, result.assessment_paper_id)
+                results_lookup[key] = result
+
+            # Build subject headers for the table
+            subject_headers = []
+            for subj in subjects_list:
+                subject_headers.append({
+                    'subject_id': subj['subject_id'],
+                    'subject_code': subj['subject_code'],
+                    'subject_abbreviation': subj['subject_abbreviation'],
+                    'papers': [{'paper_id': p['paper_id'], 'paper_name': p['paper_name']} for p in subj['papers']]
+                })
 
             # Build student mark sheets
             students_data = []
 
             for enrollment in enrolled_students:
-                # Get subject scores
-                subjects_list = []
-                total_score = 0
-                subject_count = 0
+                # Get scores for each subject with individual papers
+                student_subjects = []
+                total_raw_score = 0
 
-                for paper in assessment_papers:
-                    # Get result for this paper
-                    try:
-                        result = AssessmentResult.objects.get(
-                            assessment_student=enrollment,
-                            assessment_paper=paper
-                        )
-                        score = float(result.score) if result.score and result.status == 'present' else '-'
-                        if isinstance(score, float):
-                            total_score += score
-                            subject_count += 1
-                    except AssessmentResult.DoesNotExist:
-                        score = '-'
+                for subj in subjects_list:
+                    subject_papers_scores = []
+                    subject_total = 0
+                    has_any_score = False
 
-                    subjects_list.append({
-                        'subject_name': paper.subject.name,
-                        'subject_abbreviation': paper.subject.abbreviation,
-                        'score': score
+                    for paper_info in subj['papers']:
+                        # Get result for this paper
+                        result = results_lookup.get((enrollment.id, paper_info['paper_id']))
+
+                        if result and result.score is not None and result.status == 'present':
+                            score = float(result.score)
+                            subject_total += score
+                            total_raw_score += score
+                            has_any_score = True
+                            # Format score
+                            formatted_score = int(score) if score == int(score) else round(score, 1)
+                        else:
+                            formatted_score = '-'
+
+                        subject_papers_scores.append({
+                            'paper_id': paper_info['paper_id'],
+                            'paper_name': paper_info['paper_name'],
+                            'score': formatted_score
+                        })
+
+                    student_subjects.append({
+                        'subject_id': subj['subject_id'],
+                        'subject_code': subj['subject_code'],
+                        'subject_name': subj['subject_name'],
+                        'subject_abbreviation': subj['subject_abbreviation'],
+                        'papers': subject_papers_scores,
+                        'total': round(subject_total, 1) if has_any_score else '-'
                     })
+
+                # Calculate mean percentage
+                if total_max_score > 0 and total_raw_score > 0:
+                    mean_percentage = round((total_raw_score / total_max_score) * 100, 2)
+                else:
+                    mean_percentage = 0
+
+                # Get grade from mean percentage
+                grade = get_grade_from_percentage(mean_percentage) if mean_percentage > 0 else '-'
 
                 students_data.append({
                     'admission_number': enrollment.student.admission_number,
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'gender': enrollment.student.gender,
                     'stream': classroom.stream.abbreviation if classroom.stream else '-',
-                    'subjects': subjects_list,
-                    'total': round(total_score, 1),
+                    'subjects': student_subjects,
+                    'total': round(total_raw_score, 1),
+                    'mean': mean_percentage,
+                    'grade': grade,
                     'position': None  # Will be calculated after sorting
                 })
 
-            # Sort by total score (descending) and assign positions
+            # Sort by mean (descending) and assign positions
             if assessment.show_ranking:
-                students_data = sorted(students_data, key=lambda x: x['total'], reverse=True)
+                students_data = sorted(students_data, key=lambda x: x['mean'], reverse=True)
                 for idx, student in enumerate(students_data):
                     student['position'] = idx + 1
             else:
@@ -5823,6 +5909,7 @@ class MarkSheetsView(APIView):
                     'name': classroom.name,
                     'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
                 },
+                'subject_headers': subject_headers,
                 'students': students_data
             }
 

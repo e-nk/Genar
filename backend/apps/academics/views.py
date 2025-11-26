@@ -5298,7 +5298,7 @@ class GradeDistributionView(APIView):
                 } if subject else None,
                 'distribution': distribution_list,
                 'total_students': total_students,
-                'mean_score': round(overall_mean_score, 2),
+                'mean_score': round(overall_mean_score),
                 'mean_grade': overall_mean_grade
             })
 
@@ -5493,7 +5493,7 @@ class SubjectRankingView(APIView):
                 'view_type': view_type,
                 'rankings': rankings,
                 'total_students': len(rankings),
-                'mean_score': round(mean_score, 2),
+                'mean_score': round(mean_score),
                 'mean_grade': mean_grade
             })
 
@@ -5657,7 +5657,7 @@ class SubjectAnalysisView(APIView):
                     'subject_abbreviation': subject.abbreviation,
                     'enrolled': len(subject_percentages),
                     'grade_counts': grade_counts,
-                    'mean_score': round(mean_percentage, 2),
+                    'mean_score': round(mean_percentage),
                     'mean_grade': mean_grade
                 })
 
@@ -5685,7 +5685,7 @@ class SubjectAnalysisView(APIView):
                 'overall': {
                     'total_enrolled': len(enrolled_students),
                     'grade_counts': total_grade_counts,
-                    'mean_score': round(overall_mean_percentage, 2),
+                    'mean_score': round(overall_mean_percentage),
                     'mean_grade': overall_grade
                 }
             }
@@ -5930,8 +5930,8 @@ class MarkSheetsView(APIView):
                 # Calculate total and mean using grading criteria (best_pick logic)
                 total_percentage, considered_count = calculate_total_using_criteria(student_subject_scores)
 
-                # Calculate mean
-                mean_score = round(total_percentage / considered_count, 2) if considered_count > 0 else 0
+                # Calculate mean (rounded to whole number)
+                mean_score = round(total_percentage / considered_count) if considered_count > 0 else 0
 
                 # Get grade from mean percentage
                 grade = get_grade_from_percentage(mean_score) if mean_score > 0 else '-'
@@ -5942,7 +5942,7 @@ class MarkSheetsView(APIView):
                     'gender': enrollment.student.gender,
                     'stream': classroom.stream.abbreviation if classroom.stream else '-',
                     'subjects': student_subjects,
-                    'total': round(total_percentage, 1),
+                    'total': round(total_percentage),
                     'mean': mean_score,
                     'grade': grade,
                     'position': None  # Will be calculated after sorting

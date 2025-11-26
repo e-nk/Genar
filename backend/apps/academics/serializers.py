@@ -539,18 +539,22 @@ class AssessmentPaperSerializer(serializers.ModelSerializer):
             'abbreviation', 'max_score', 'percentage_score', 'percentage_manual',
             'status', 'created_at', 'updated_at'
         ]
-        read_only_fields = ['id', 'code', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'code', 'percentage_manual', 'created_at', 'updated_at']
 
     def create(self, validated_data):
         """Create a paper and set percentage_manual based on whether percentage_score was provided."""
         # If percentage_score is provided by user, mark it as manual
+        # percentage_manual is read-only, so we set it directly
         if 'percentage_score' in validated_data and validated_data['percentage_score'] is not None:
             validated_data['percentage_manual'] = True
+        else:
+            validated_data['percentage_manual'] = False
         return super().create(validated_data)
 
     def update(self, instance, validated_data):
         """Update a paper and handle percentage_manual flag."""
         # If percentage_score is explicitly provided, mark as manual
+        # percentage_manual is read-only in the API, but we set it internally
         if 'percentage_score' in validated_data:
             if validated_data['percentage_score'] is not None:
                 validated_data['percentage_manual'] = True

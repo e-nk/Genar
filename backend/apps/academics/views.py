@@ -3592,8 +3592,11 @@ class AssessmentPaperCreateView(APIView):
 
             serializer = AssessmentPaperSerializer(data=data)
             if serializer.is_valid():
-                serializer.save()
-                return Response(serializer.data, status=status.HTTP_201_CREATED)
+                paper = serializer.save()
+                # Refresh from database to get updated percentage_score after recalculation
+                paper.refresh_from_db()
+                # Return fresh serialized data
+                return Response(AssessmentPaperSerializer(paper).data, status=status.HTTP_201_CREATED)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except Assessment.DoesNotExist:
             return Response({
@@ -3654,8 +3657,10 @@ class AssessmentPaperDetailView(APIView):
 
             serializer = AssessmentPaperSerializer(paper, data=request.data, partial=True)
             if serializer.is_valid():
-                serializer.save()
-                return Response(serializer.data)
+                updated_paper = serializer.save()
+                # Refresh from database to get updated percentage_score after recalculation
+                updated_paper.refresh_from_db()
+                return Response(AssessmentPaperSerializer(updated_paper).data)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
         except AssessmentPaper.DoesNotExist:
             return Response({

@@ -5087,108 +5087,167 @@ class GradeDistributionView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Base query for enrolled students
-            enrolled_students = AssessmentStudent.objects.filter(
+            # Get all papers for this assessment to calculate max scores per subject
+            all_papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom')
+            ).select_related('subject')
+
+            subject_max_scores = {}
+            for paper in all_papers:
+                subj_id = paper.subject.id
+                if subj_id not in subject_max_scores:
+                    subject_max_scores[subj_id] = 0
+                subject_max_scores[subj_id] += paper.max_score
+
+            # Pre-load grading criteria for this assessment
+            from apps.academics.models import GradingCriteria
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subj_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subj_ids
+                    })
+
+            # Pre-load all OverallGrading entries
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
+            def calculate_total_using_criteria(student_subject_scores):
+                """Calculate total and count using grading criteria."""
+                if not criteria_cache:
+                    total = sum(student_subject_scores.values())
+                    count = len(student_subject_scores)
+                    return (total, count)
+
+                selected_subject_ids = set()
+                total_score = 0
+                total_count = 0
+
+                for criteria in criteria_cache:
+                    available_scores = []
+                    for subj_id in criteria['subject_ids']:
+                        if subj_id not in selected_subject_ids and subj_id in student_subject_scores:
+                            available_scores.append({
+                                'subject_id': subj_id,
+                                'score': student_subject_scores[subj_id]
+                            })
+
+                    available_scores.sort(key=lambda x: x['score'], reverse=True)
+                    picks_to_make = min(criteria['best_pick'], len(available_scores))
+
+                    for i in range(picks_to_make):
+                        selected = available_scores[i]
+                        selected_subject_ids.add(selected['subject_id'])
+                        total_score += selected['score']
+                        total_count += 1
+
+                return (total_score, total_count)
+
+            # Base query for enrolled students
+            enrolled_students = list(AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom'))
 
             # Filter by classroom if provided
             classroom = None
             if classroom_id:
                 classroom = Class.objects.get(id=classroom_id, curriculum_level__curriculum__branch=branch)
-                enrolled_students = enrolled_students.filter(classroom=classroom)
-            else:
-                # Default to first classroom if none specified
-                first_enrollment = enrolled_students.first()
-                if first_enrollment and first_enrollment.classroom:
-                    classroom = first_enrollment.classroom
-                    enrolled_students = enrolled_students.filter(classroom=classroom)
+                enrolled_students = [e for e in enrolled_students if e.classroom_id == int(classroom_id)]
 
             # Get subject if provided
             subject = None
             if subject_id:
                 subject = Subject.objects.get(id=subject_id)
 
+            # Prefetch all results for enrolled students
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids,
+                status='present'
+            ).select_related('assessment_paper', 'assessment_paper__subject')
+
+            # Build results by enrollment
+            results_by_enrollment = {}
+            for result in all_results:
+                eid = result.assessment_student_id
+                if eid not in results_by_enrollment:
+                    results_by_enrollment[eid] = []
+                results_by_enrollment[eid].append(result)
+
             # Build grade distribution
             grade_distribution = {}
             total_students = 0
+            all_mean_scores = []
 
             for enrollment in enrolled_students:
-                # Get results for this student
-                results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment,
-                    status='present'
-                ).select_related('assessment_paper', 'assessment_paper__subject')
+                results = results_by_enrollment.get(enrollment.id, [])
 
-                # Filter by subject if provided
                 if subject:
-                    results = results.filter(assessment_paper__subject=subject)
+                    # For specific subject - calculate percentage for that subject
+                    subject_raw_total = 0
+                    subject_grades = []
+                    for result in results:
+                        if result.assessment_paper.subject_id == int(subject_id):
+                            if result.score is not None:
+                                subject_raw_total += float(result.score)
+                            if result.grade and result.grade != '-':
+                                subject_grades.append(result.grade)
 
-                # Calculate grade for this student
-                if subject:
-                    # For specific subject - get average grade for that subject
-                    subject_results = results.filter(assessment_paper__subject=subject)
-                    if subject_results.exists():
-                        # Get all grades for this subject
-                        grades = [r.grade for r in subject_results if r.grade and r.grade != '-']
-                        if grades:
-                            student_grade = grades[0]  # Use first grade (could be most common)
-                        else:
-                            continue
+                    max_score = subject_max_scores.get(int(subject_id), 0)
+                    if max_score > 0 and subject_raw_total > 0:
+                        percentage = round((subject_raw_total / max_score) * 100)
+                        student_grade = get_grade_from_score(percentage)
+                        all_mean_scores.append(percentage)
                     else:
                         continue
                 else:
-                    # For overall - use mean grade
-                    # Group by subject first
-                    subject_results = {}
+                    # For overall - use mean grade with grading criteria
+                    subject_raw_totals = {}
                     for result in results:
-                        subject_id_key = result.assessment_paper.subject.id
-                        if subject_id_key not in subject_results:
-                            subject_results[subject_id_key] = {'scores': [], 'grades': []}
+                        subj_id = result.assessment_paper.subject.id
+                        if subj_id not in subject_raw_totals:
+                            subject_raw_totals[subj_id] = 0
+                        if result.score is not None:
+                            subject_raw_totals[subj_id] += float(result.score)
 
-                        if result.score:
-                            subject_results[subject_id_key]['scores'].append(float(result.score))
-                        if result.grade and result.grade != '-':
-                            subject_results[subject_id_key]['grades'].append(result.grade)
+                    # Convert to percentages
+                    subject_percentages = {}
+                    for subj_id, raw_total in subject_raw_totals.items():
+                        max_score = subject_max_scores.get(subj_id, 0)
+                        if max_score > 0:
+                            subject_percentages[subj_id] = round((raw_total / max_score) * 100)
+                        else:
+                            subject_percentages[subj_id] = 0
 
-                    # Calculate mean score
-                    total_score = 0
-                    subject_count = 0
-                    for subj_data in subject_results.values():
-                        if subj_data['scores']:
-                            avg_score = sum(subj_data['scores']) / len(subj_data['scores'])
-                            total_score += avg_score
-                            subject_count += 1
+                    if not subject_percentages:
+                        continue
 
+                    # Calculate mean using criteria
+                    total_score, subject_count = calculate_total_using_criteria(subject_percentages)
                     if subject_count == 0:
                         continue
 
                     mean_score = total_score / subject_count
+                    student_grade = get_grade_from_score(mean_score)
+                    all_mean_scores.append(mean_score)
 
-                    # Get grade for mean score
-                    from apps.academics.models import SubjectGrading
-                    # Use first subject's grading (assuming consistent grading)
-                    if subject_results:
-                        first_subject_id = list(subject_results.keys())[0]
-                        first_subject = Subject.objects.get(id=first_subject_id)
-
-                        subject_gradings = SubjectGrading.objects.filter(
-                            grading_preset=assessment.grading_preset,
-                            subject=first_subject
-                        ).order_by('-min_score')
-
-                        student_grade = '-'
-                        for sg in subject_gradings:
-                            min_score = float(sg.min_score)
-                            max_score = float(sg.max_score)
-                            if min_score <= mean_score <= max_score:
-                                student_grade = sg.grade
-                                break
-
-                        if student_grade == '-':
-                            continue
-                    else:
-                        continue
+                if student_grade == '-':
+                    continue
 
                 # Add to distribution
                 if student_grade not in grade_distribution:
@@ -5200,13 +5259,20 @@ class GradeDistributionView(APIView):
                 })
                 total_students += 1
 
-            # Convert to list format
+            # Calculate overall mean
+            overall_mean_score = sum(all_mean_scores) / len(all_mean_scores) if all_mean_scores else 0
+            overall_mean_grade = get_grade_from_score(overall_mean_score) if overall_mean_score > 0 else '-'
+
+            # Convert to list format with percentages
             distribution_list = []
             for grade in sorted(grade_distribution.keys()):
                 students = grade_distribution[grade]
+                count = len(students)
+                percentage = (count / total_students * 100) if total_students > 0 else 0
                 distribution_list.append({
                     'grade': grade,
-                    'count': len(students),
+                    'count': count,
+                    'percentage': round(percentage, 1),
                     'students': students
                 })
 
@@ -5222,15 +5288,18 @@ class GradeDistributionView(APIView):
                 'classroom': {
                     'id': classroom.id,
                     'name': classroom.name,
-                    'full_name': classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
+                    'full_name': classroom.name
                 } if classroom else None,
                 'subject': {
                     'id': subject.id,
+                    'code': subject.code,
                     'name': subject.name,
                     'abbreviation': subject.abbreviation
                 } if subject else None,
                 'distribution': distribution_list,
-                'total_students': total_students
+                'total_students': total_students,
+                'mean_score': round(overall_mean_score, 2),
+                'mean_grade': overall_mean_grade
             })
 
         except Assessment.DoesNotExist:

@@ -5757,7 +5757,7 @@ class MarkSheetsView(APIView):
             # Get all papers in this assessment, ordered by subject code then paper name
             assessment_papers = list(AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject').order_by('subject__code', 'subject__name', 'name'))
+            ).select_related('subject').order_by('subject__code', 'subject__name', 'paper_name'))
 
             # Group papers by subject
             subjects_dict = {}
@@ -5774,7 +5774,7 @@ class MarkSheetsView(APIView):
                     }
                 subjects_dict[subj_id]['papers'].append({
                     'paper_id': paper.id,
-                    'paper_name': paper.name,
+                    'paper_name': paper.paper_name,
                     'max_score': paper.max_score
                 })
                 subjects_dict[subj_id]['max_score'] += paper.max_score

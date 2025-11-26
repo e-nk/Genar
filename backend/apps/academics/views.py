@@ -4451,8 +4451,8 @@ class ClassroomResultsView(APIView):
                     'admission_number': enrollment.student.admission_number,
                     'position': None,  # Will be calculated later if ranking is enabled
                     'subjects': subjects_dict,
-                    'total': round(total_percentage, 2),  # Sum of selected subject percentages
-                    'mean': round(mean_score, 2),  # Mean of selected subjects
+                    'total': round(total_percentage),  # Sum of selected subject percentages (rounded to whole number)
+                    'mean': round(mean_score),  # Mean of selected subjects (rounded to whole number)
                     'grade': mean_grade,
                     'subjects_considered': considered_count  # Number of subjects used in calculation
                 })
@@ -4546,8 +4546,8 @@ class ClassroomResultsView(APIView):
                 'subjects': subjects,
                 'students': students_data,
                 'subject_averages': subject_averages,
-                'total_average': round(total_average, 2),
-                'mean_average': round(mean_average, 2),
+                'total_average': round(total_average),
+                'mean_average': round(mean_average),
                 'grade_average': grade_average
             })
 

@@ -6482,6 +6482,9 @@ class StudentAssessmentReportView(APIView):
                     'teacher_initials': teacher_initials,
                 })
 
+            # Sort subject results by subject code
+            subject_results.sort(key=lambda x: x['subject_code'] or '')
+
             # Generate results overview - flat list of all assessments in chronological order
             # Each assessment will have: level_abbr, assessment_abbr, total, mean_grade, position
             results_overview = []

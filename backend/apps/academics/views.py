@@ -5391,7 +5391,7 @@ class SubjectRankingView(APIView):
             # Base query for enrolled students
             enrolled_students = list(AssessmentStudent.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom'))
+            ).select_related('student', 'classroom', 'classroom__stream'))
 
             # Filter by classroom if specified
             if classroom:
@@ -5440,11 +5440,21 @@ class SubjectRankingView(APIView):
 
                 all_scores.append(raw_total)
 
+                # Get stream abbreviation or name for classroom display
+                stream_display = ''
+                if enrollment.classroom:
+                    if enrollment.classroom.stream and enrollment.classroom.stream.abbreviation:
+                        stream_display = enrollment.classroom.stream.abbreviation
+                    elif enrollment.classroom.stream:
+                        stream_display = enrollment.classroom.stream.name
+                    else:
+                        stream_display = enrollment.classroom.name
+
                 rankings.append({
                     'student_id': enrollment.student.id,
                     'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
                     'admission_number': enrollment.student.admission_number,
-                    'classroom_name': enrollment.classroom.abbreviation if enrollment.classroom and enrollment.classroom.abbreviation else (enrollment.classroom.name if enrollment.classroom else ''),
+                    'classroom_name': stream_display,
                     'score': raw_total,
                     'grade': student_grade
                 })

@@ -39,10 +39,19 @@ interface Classroom {
   full_name: string;
 }
 
-interface SubjectScore {
+interface PaperScore {
+  paper_id: number;
+  paper_name: string;
+  score: number | string;
+}
+
+interface SubjectWithPapers {
+  subject_id: number;
+  subject_code: string;
   subject_name: string;
   subject_abbreviation: string;
-  score: number | string;
+  papers: PaperScore[];
+  total: number | string;
 }
 
 interface StudentMarkSheet {
@@ -50,14 +59,24 @@ interface StudentMarkSheet {
   student_name: string;
   gender: string;
   stream: string;
-  subjects: SubjectScore[];
+  subjects: SubjectWithPapers[];
   total: number;
-  position: number;
+  mean: number;
+  grade: string;
+  position: number | string;
+}
+
+interface SubjectHeader {
+  subject_id: number;
+  subject_code: string;
+  subject_abbreviation: string;
+  papers: { paper_id: number; paper_name: string }[];
 }
 
 interface MarkSheetData {
   assessment: Assessment;
   classroom: Classroom;
+  subject_headers: SubjectHeader[];
   students: StudentMarkSheet[];
 }
 
@@ -215,150 +234,171 @@ export default function MarkSheetsPage() {
 
       <div id="print-container">
         <A4Container>
-          <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <ClipboardList className="w-6 h-6 text-gray-700" />
-                <h1 className="text-2xl font-bold text-gray-900">Mark Sheets</h1>
-              </div>
-              <div className="flex items-center gap-2 no-print">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-4 no-print">
+            <div className="flex items-center gap-2">
+              <ClipboardList className="w-5 h-5 text-school-primary-navy" />
+              <h1 className="text-xl font-semibold text-school-primary-navy">Mark Sheets</h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowFilterModal(true)}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
+              >
+                <Funnel className="w-4 h-4" />
+                Filter
+              </button>
+              <button
+                onClick={handlePrint}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
+              >
+                <Printer className="w-4 h-4" />
+                Print
+              </button>
+              <div className="relative">
                 <button
-                  onClick={() => setShowFilterModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+                  onClick={() => setShowActionsMenu(!showActionsMenu)}
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
                 >
-                  <Funnel className="w-4 h-4" />
-                  Filter
+                  Actions
+                  <ChevronDown className="w-4 h-4" />
                 </button>
-                <div className="relative">
-                  <button
-                    onClick={() => setShowActionsMenu(!showActionsMenu)}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
-                  >
-                    Actions
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                  {showActionsMenu && (
-                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
-                      <button
-                        onClick={handlePrint}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                      >
-                        <Printer className="w-4 h-4" />
-                        Print
-                      </button>
+                {showActionsMenu && (
+                  <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                    <div className="p-1">
                       <button
                         onClick={handleDownloadPDF}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <Download className="w-4 h-4" />
-                        Download PDF
+                        <span>Download PDF</span>
                       </button>
                       <button
                         onClick={handleDownloadExcel}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <FileSpreadsheet className="w-4 h-4" />
-                        Download Excel
-                      </button>
-                      <button
-                        onClick={handlePrintAllReports}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                      >
-                        <FileText className="w-4 h-4" />
-                        All Reports
+                        <span>Download Excel</span>
                       </button>
                       <button
                         onClick={handleBackToReports}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <School className="w-4 h-4" />
-                        Reports and Analysis
+                        <span>Reports & Analysis</span>
                       </button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </div>
+          </div>
 
-            {/* Assessment Info */}
-            <div className="bg-school-primary-navy text-white p-4 rounded-lg">
-              <h2 className="text-lg font-semibold">
-                {data.assessment.academic_year_name} - {data.assessment.term_name}{' '}
-                {data.assessment.assessment_type_name}
-              </h2>
-              <p className="text-sm text-white/80">{data.assessment.level_name}</p>
+          {/* Print Header - only visible when printing */}
+          <div className="print-header hidden print:block mb-4">
+            <div className="flex items-center gap-2 mb-3">
+              <ClipboardList className="w-6 h-6 text-school-primary-navy" />
+              <h1 className="text-2xl font-bold text-school-primary-navy">Mark Sheets</h1>
             </div>
+          </div>
 
-            {/* Classroom Info */}
-            <div className="text-sm text-gray-700">
-              <span className="font-medium">Classroom:</span>{' '}
-              <span className="text-gray-900">{data.classroom.full_name}</span>
-            </div>
+          {/* Assessment Info */}
+          <div className="mb-3">
+            <h2 className="text-base font-medium text-gray-900 mb-1">
+              {data.assessment.academic_year_name} {data.assessment.level_name} {data.assessment.term_name}{' '}
+              {data.assessment.is_combined ? 'Combined' : data.assessment.assessment_type_name}
+            </h2>
+            <p className="text-sm text-gray-700">
+              {data.classroom.full_name} ({data.students.length} students)
+            </p>
+          </div>
 
-            {/* Mark Sheets Table */}
-            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+          {/* Mark Sheets Table */}
+          <div className="bg-white border border-gray-200 rounded overflow-hidden">
+            {data.students.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <p>No mark sheet data available</p>
+              </div>
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
-                  <thead className="border-b border-gray-200 bg-gray-50">
+                  <thead className="bg-gray-50 border-b border-gray-200">
+                    {/* First row: Subject abbreviations spanning their papers + subject total */}
                     <tr>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Adm No.</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Name</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Gender</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Stream</th>
-                      {data.students.length > 0 &&
-                        data.students[0].subjects.map((subject, idx) => (
-                          <th key={idx} className="text-center py-2 px-2 text-xs font-bold text-gray-700">
+                      <th rowSpan={2} className="text-left py-2 px-2 text-xs font-medium text-gray-700 sticky left-0 bg-gray-50 z-10 border-b border-gray-200">Name</th>
+                      <th rowSpan={2} className="text-center py-2 px-2 text-xs font-medium text-gray-700 border-b border-gray-200">ADM.NO.</th>
+                      {data.subject_headers.map((subject) => (
+                        <th
+                          key={subject.subject_id}
+                          colSpan={subject.papers.length + 1}
+                          className="text-center py-1 px-1 text-xs font-medium text-gray-700 border-b border-l border-gray-200"
+                        >
+                          {subject.subject_abbreviation}
+                        </th>
+                      ))}
+                      <th rowSpan={2} className="text-center py-2 px-2 text-xs font-medium text-gray-700 border-b border-l border-gray-200">Total</th>
+                      <th rowSpan={2} className="text-center py-2 px-2 text-xs font-medium text-gray-700 border-b border-gray-200">Mean</th>
+                      <th rowSpan={2} className="text-center py-2 px-2 text-xs font-medium text-gray-700 border-b border-gray-200">Grade</th>
+                    </tr>
+                    {/* Second row: Paper names (PP1, PP2, etc.) + subject abbreviation for total */}
+                    <tr>
+                      {data.subject_headers.map((subject) => (
+                        <React.Fragment key={`papers-${subject.subject_id}`}>
+                          {subject.papers.map((paper) => (
+                            <th key={paper.paper_id} className="text-center py-1 px-1 text-xs font-medium text-gray-500 border-l border-gray-200">
+                              {paper.paper_name}
+                            </th>
+                          ))}
+                          <th className="text-center py-1 px-1 text-xs font-medium text-gray-700 bg-gray-100">
                             {subject.subject_abbreviation}
                           </th>
-                        ))}
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Total</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Pos.</th>
+                        </React.Fragment>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {data.students.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan={7}
-                          className="text-center py-8 text-gray-500 text-xs"
-                        >
-                          No mark sheet data available
+                    {data.students.map((student, idx) => (
+                      <tr key={idx} className="hover:bg-gray-50">
+                        <td className="py-1.5 px-2 text-xs sticky left-0 bg-white z-10">
+                          <span className="font-medium text-gray-900">
+                            {student.position && student.position !== '-' && (
+                              <span className="text-school-primary-navy mr-1">{student.position}</span>
+                            )}
+                            {student.student_name}
+                          </span>
+                        </td>
+                        <td className="py-1.5 px-2 text-xs text-center text-gray-600">
+                          {student.admission_number}
+                        </td>
+                        {student.subjects.map((subject) => (
+                          <React.Fragment key={`scores-${subject.subject_id}`}>
+                            {subject.papers.map((paper) => (
+                              <td key={paper.paper_id} className="py-1.5 px-1 text-xs text-center text-gray-700 border-l border-gray-100">
+                                {paper.score}
+                              </td>
+                            ))}
+                            <td className="py-1.5 px-1 text-xs text-center font-semibold text-gray-900 bg-gray-50">
+                              {subject.total}
+                            </td>
+                          </React.Fragment>
+                        ))}
+                        <td className="py-1.5 px-2 text-xs text-center font-semibold text-gray-900 border-l border-gray-200">
+                          {student.total}
+                        </td>
+                        <td className="py-1.5 px-2 text-xs text-center font-semibold text-gray-900">
+                          {student.mean}
+                        </td>
+                        <td className="py-1.5 px-2 text-xs text-center">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-medium">
+                            {student.grade}
+                          </span>
                         </td>
                       </tr>
-                    ) : (
-                      data.students.map((student, idx) => (
-                        <tr key={idx} className="hover:bg-gray-50">
-                          <td className="py-2 px-3 text-xs text-gray-900">
-                            {student.admission_number}
-                          </td>
-                          <td className="py-2 px-3 text-xs text-gray-700">
-                            {student.student_name}
-                          </td>
-                          <td className="py-2 px-3 text-xs text-gray-700">
-                            {student.gender}
-                          </td>
-                          <td className="py-2 px-3 text-xs text-gray-700">
-                            {student.stream}
-                          </td>
-                          {student.subjects.map((subject, subIdx) => (
-                            <td key={subIdx} className="py-2 px-2 text-xs text-center text-gray-700">
-                              {subject.score}
-                            </td>
-                          ))}
-                          <td className="py-2 px-3 text-xs font-semibold text-gray-900">
-                            {student.total}
-                          </td>
-                          <td className="py-2 px-3 text-xs font-bold text-school-primary-navy">
-                            {student.position}
-                          </td>
-                        </tr>
-                      ))
-                    )}
+                    ))}
                   </tbody>
                 </table>
               </div>
-            </div>
+            )}
           </div>
         </A4Container>
       </div>

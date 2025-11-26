@@ -576,8 +576,8 @@ ${data.branch.name} call ${data.branch.phone}`;
                       <span className="text-gray-700">{data.current_performance.assessment_name}</span>
                     </td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.total_score}</td>
-                    <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_score.toFixed(1)}</td>
-                    <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_points.toFixed(1)}</td>
+                    <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_score}</td>
+                    <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_points}</td>
                     <td className="px-2 py-1.5 text-center font-extrabold text-gray-900 border border-gray-300">{data.current_performance.mean_grade}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.class_position}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.overall_position}</td>
@@ -595,10 +595,10 @@ ${data.branch.name} call ${data.branch.phone}`;
                           {data.previous_performance ? data.previous_performance.total_score : '-'}
                         </td>
                         <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">
-                          {data.previous_performance ? data.previous_performance.mean_score.toFixed(1) : '-'}
+                          {data.previous_performance ? data.previous_performance.mean_score : '-'}
                         </td>
                         <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">
-                          {data.previous_performance ? data.previous_performance.mean_points.toFixed(1) : '-'}
+                          {data.previous_performance ? data.previous_performance.mean_points : '-'}
                         </td>
                         <td className="px-2 py-1.5 text-center font-extrabold text-gray-900 border border-gray-300">
                           {data.previous_performance ? data.previous_performance.mean_grade : '-'}
@@ -618,7 +618,7 @@ ${data.branch.name} call ${data.branch.phone}`;
                           {data.previous_performance ? (
                             <span className={data.current_performance.total_score - data.previous_performance.total_score >= 0 ? 'text-green-600' : 'text-red-600'}>
                               {data.current_performance.total_score - data.previous_performance.total_score > 0 ? '+' : ''}
-                              {(data.current_performance.total_score - data.previous_performance.total_score).toFixed(0)}
+                              {data.current_performance.total_score - data.previous_performance.total_score}
                             </span>
                           ) : '-'}
                         </td>
@@ -626,7 +626,7 @@ ${data.branch.name} call ${data.branch.phone}`;
                           {data.previous_performance ? (
                             <span className={data.current_performance.mean_score - data.previous_performance.mean_score >= 0 ? 'text-green-600' : 'text-red-600'}>
                               {data.current_performance.mean_score - data.previous_performance.mean_score > 0 ? '+' : ''}
-                              {(data.current_performance.mean_score - data.previous_performance.mean_score).toFixed(1)}
+                              {data.current_performance.mean_score - data.previous_performance.mean_score}
                             </span>
                           ) : '-'}
                         </td>

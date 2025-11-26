@@ -358,10 +358,10 @@ export default function ClassroomResultsPage() {
                       );
                     })}
                     <td className="py-1.5 px-2 text-xs text-center font-semibold text-gray-900">
-                      {student.total.toFixed(2)}
+                      {student.total}
                     </td>
                     <td className="py-1.5 px-2 text-xs text-center font-semibold text-gray-900">
-                      {student.mean.toFixed(2)}
+                      {student.mean}
                     </td>
                     <td className="py-1.5 px-2 text-xs text-center">
                       <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-medium">
@@ -401,10 +401,10 @@ export default function ClassroomResultsPage() {
                     );
                   })}
                   <td className="py-1.5 px-2 text-xs text-center font-bold text-school-primary-navy">
-                    {data.total_average.toFixed(2)}
+                    {data.total_average}
                   </td>
                   <td className="py-1.5 px-2 text-xs text-center font-bold text-school-primary-navy">
-                    {data.mean_average.toFixed(2)}
+                    {data.mean_average}
                   </td>
                   <td className="py-1.5 px-2 text-xs text-center">
                     <span className="inline-flex items-center px-2 py-0.5 rounded bg-school-primary-navy text-white font-bold">

@@ -176,7 +176,7 @@ export default function ResultsOverviewPage() {
               {combos.map((combo, index) => (
                 <tr key={`${combo.subject_id}-${combo.classroom_id}-${index}`} className="hover:bg-gray-50">
                   <td className="py-2 px-3 text-xs">
-                    <div className="font-medium text-school-primary-navy">{combo.subject_name}</div>
+                    <div className="font-medium text-school-primary-navy">{combo.subject_code} {combo.subject_name}</div>
                     <div className="text-gray-500 text-xs">{combo.paper_count} paper(s) • Max: {combo.total_max_score}</div>
                   </td>
                   <td className="py-2 px-3 text-xs">

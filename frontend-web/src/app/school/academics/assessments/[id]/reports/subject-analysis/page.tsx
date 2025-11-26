@@ -214,151 +214,157 @@ export default function SubjectAnalysisPage() {
 
       <div id="print-container">
         <A4Container>
-          <div className="space-y-6">
-            {/* Header */}
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <TrendingUpDown className="w-6 h-6 text-gray-700" />
-                <h1 className="text-2xl font-bold text-gray-900">Subject Analysis</h1>
-              </div>
-              <div className="flex items-center gap-2 no-print">
+          {/* Header */}
+          <div className="flex items-center justify-between mb-4 no-print">
+            <div className="flex items-center gap-2">
+              <TrendingUpDown className="w-5 h-5 text-school-primary-navy" />
+              <h1 className="text-xl font-semibold text-school-primary-navy">Subject Analysis</h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowFilterModal(true)}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
+              >
+                <Funnel className="w-4 h-4" />
+                Filter
+              </button>
+              <button
+                onClick={handlePrint}
+                className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
+              >
+                <Printer className="w-4 h-4" />
+                Print
+              </button>
+              <div className="relative">
                 <button
-                  onClick={() => setShowFilterModal(true)}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+                  onClick={() => setShowActionsMenu(!showActionsMenu)}
+                  className="flex items-center gap-2 px-3 py-1.5 text-sm bg-white border border-gray-300 rounded hover:bg-gray-50"
                 >
-                  <Funnel className="w-4 h-4" />
-                  Filter
+                  Actions
+                  <ChevronDown className="w-4 h-4" />
                 </button>
-                <div className="relative">
-                  <button
-                    onClick={() => setShowActionsMenu(!showActionsMenu)}
-                    className="inline-flex items-center gap-2 px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
-                  >
-                    Actions
-                    <ChevronDown className="w-4 h-4" />
-                  </button>
-                  {showActionsMenu && (
-                    <div className="absolute right-0 top-full mt-1 w-56 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-10">
-                      <button
-                        onClick={handlePrint}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                      >
-                        <Printer className="w-4 h-4" />
-                        Print
-                      </button>
+                {showActionsMenu && (
+                  <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
+                    <div className="p-1">
                       <button
                         onClick={handleDownloadPDF}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <Download className="w-4 h-4" />
-                        Download PDF
+                        <span>Download PDF</span>
                       </button>
                       <button
                         onClick={handleDownloadExcel}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <FileSpreadsheet className="w-4 h-4" />
-                        Download Excel
-                      </button>
-                      <button
-                        onClick={handlePrintAllReports}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                      >
-                        <FileText className="w-4 h-4" />
-                        All Reports
+                        <span>Download Excel</span>
                       </button>
                       <button
                         onClick={handleBackToReports}
-                        className="flex items-center gap-2 w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
+                        className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                       >
                         <School className="w-4 h-4" />
-                        Reports and Analysis
+                        <span>Reports & Analysis</span>
                       </button>
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
             </div>
+          </div>
 
-            {/* Assessment Info */}
-            <div className="bg-school-primary-navy text-white p-4 rounded-lg">
-              <h2 className="text-lg font-semibold">
-                {data.assessment.academic_year_name} - {data.assessment.term_name}{' '}
-                {data.assessment.assessment_type_name}
-              </h2>
-              <p className="text-sm text-white/80">{data.assessment.level_name}</p>
+          {/* Print Header - only visible when printing */}
+          <div className="print-header hidden print:block mb-4">
+            <div className="flex items-center gap-2 mb-3">
+              <TrendingUpDown className="w-6 h-6 text-school-primary-navy" />
+              <h1 className="text-2xl font-bold text-school-primary-navy">Subject Analysis</h1>
             </div>
+          </div>
 
-            {/* Classroom Info */}
-            {data.classroom && (
-              <div className="text-sm text-gray-700">
-                <span className="font-medium">Classroom:</span>{' '}
-                <span className="text-gray-900">{data.classroom.full_name}</span>
+          {/* Assessment Info */}
+          <div className="mb-3">
+            <h2 className="text-base font-medium text-gray-900 mb-1">
+              {data.assessment.academic_year_name} {data.assessment.level_name} {data.assessment.term_name}{' '}
+              {data.assessment.is_combined ? 'Combined' : data.assessment.assessment_type_name}
+            </h2>
+            <p className="text-sm text-gray-700">
+              {data.classroom ? data.classroom.full_name : 'All Classrooms'}
+              {' '}({data.overall.total_enrolled} students)
+            </p>
+          </div>
+
+          {/* Subject Analysis Table */}
+          <div className="bg-white border border-gray-200 rounded overflow-hidden">
+            {data.subjects.length === 0 ? (
+              <div className="text-center py-12 text-gray-500">
+                <p>No subject analysis data available</p>
               </div>
-            )}
-
-            {/* Subject Analysis Table */}
-            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+            ) : (
               <div className="overflow-x-auto">
                 <table className="w-full">
-                  <thead className="border-b border-gray-200 bg-gray-50">
+                  <thead className="bg-gray-50 border-b border-gray-200">
                     <tr>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Subject</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Enrolled</th>
+                      <th className="text-left py-2 px-2 text-xs font-medium text-gray-700 sticky left-0 bg-gray-50 z-10">Subject</th>
+                      <th className="text-center py-2 px-2 text-xs font-medium text-gray-700">Entry</th>
                       {data.grades.map((grade) => (
-                        <th key={grade.abbreviation} className="text-center py-2 px-2 text-xs font-bold text-gray-700">
+                        <th key={grade.abbreviation} className="text-center py-2 px-2 text-xs font-medium text-gray-700">
                           {grade.abbreviation}
                         </th>
                       ))}
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Mean</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">M.Grade</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Compare</th>
-                      <th className="text-left py-2 px-3 text-xs font-bold text-gray-700">Deviation</th>
+                      <th className="text-center py-2 px-2 text-xs font-medium text-gray-700">Mean</th>
+                      <th className="text-center py-2 px-2 text-xs font-medium text-gray-700">Grade</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-200">
-                    {data.subjects.length === 0 ? (
-                      <tr>
-                        <td colSpan={data.grades.length + 6} className="text-center py-8 text-gray-500 text-xs">
-                          No subject analysis data available
+                    {data.subjects.map((subject) => (
+                      <tr key={subject.subject_id} className="hover:bg-gray-50">
+                        <td className="py-1.5 px-2 text-xs sticky left-0 bg-white z-10">
+                          <span className="font-medium text-gray-900">{subject.subject_abbreviation}</span>
+                        </td>
+                        <td className="py-1.5 px-2 text-xs text-center text-gray-600">{subject.enrolled}</td>
+                        {data.grades.map((grade) => (
+                          <td key={grade.abbreviation} className="py-1.5 px-2 text-xs text-center text-gray-700">
+                            {subject.grade_counts[grade.abbreviation] || 0}
+                          </td>
+                        ))}
+                        <td className="py-1.5 px-2 text-xs text-center font-semibold text-gray-900">
+                          {subject.mean_score.toFixed(2)}
+                        </td>
+                        <td className="py-1.5 px-2 text-xs text-center">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-medium">
+                            {subject.mean_grade}
+                          </span>
                         </td>
                       </tr>
-                    ) : (
-                      data.subjects.map((subject) => (
-                        <tr key={subject.subject_id} className="hover:bg-gray-50">
-                          <td className="py-2 px-3 text-xs text-gray-900">{subject.subject_abbreviation}</td>
-                          <td className="py-2 px-3 text-xs text-gray-700">{subject.enrolled}</td>
-                          {data.grades.map((grade) => (
-                            <td key={grade.abbreviation} className="py-2 px-2 text-xs text-center text-gray-700">
-                              {subject.grade_counts[grade.abbreviation] || 0}
-                            </td>
-                          ))}
-                          <td className="py-2 px-3 text-xs text-gray-900">{subject.mean_score.toFixed(0)}</td>
-                          <td className="py-2 px-3 text-xs font-bold text-school-primary-navy">{subject.mean_grade}</td>
-                          <td className="py-2 px-3 text-xs text-gray-700">-</td>
-                          <td className="py-2 px-3 text-xs text-gray-700">-</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                  <tfoot className="border-t-2 border-gray-300 bg-gray-50">
-                    <tr>
-                      <td className="py-2 px-3 text-xs font-bold text-gray-900">Overall</td>
-                      <td className="py-2 px-3 text-xs font-bold text-gray-900">{data.overall.total_enrolled}</td>
+                    ))}
+
+                    {/* Overall Row */}
+                    <tr className="bg-school-primary-navy/5 font-semibold border-t-2 border-school-primary-navy">
+                      <td className="py-1.5 px-2 text-xs sticky left-0 bg-school-primary-navy/5 z-10">
+                        <span className="font-bold text-school-primary-navy">Overall</span>
+                      </td>
+                      <td className="py-1.5 px-2 text-xs text-center font-bold text-school-primary-navy">
+                        {data.overall.total_enrolled}
+                      </td>
                       {data.grades.map((grade) => (
-                        <td key={grade.abbreviation} className="py-2 px-2 text-xs text-center font-bold text-gray-900">
+                        <td key={grade.abbreviation} className="py-1.5 px-2 text-xs text-center font-bold text-school-primary-navy">
                           {data.overall.grade_counts[grade.abbreviation] || 0}
                         </td>
                       ))}
-                      <td className="py-2 px-3 text-xs font-bold text-gray-900">{data.overall.mean_score.toFixed(0)}</td>
-                      <td className="py-2 px-3 text-xs font-bold text-school-primary-navy">{data.overall.mean_grade}</td>
-                      <td className="py-2 px-3 text-xs text-gray-700">-</td>
-                      <td className="py-2 px-3 text-xs text-gray-700">-</td>
+                      <td className="py-1.5 px-2 text-xs text-center font-bold text-school-primary-navy">
+                        {data.overall.mean_score.toFixed(2)}
+                      </td>
+                      <td className="py-1.5 px-2 text-xs text-center">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded bg-school-primary-navy text-white font-bold">
+                          {data.overall.mean_grade}
+                        </span>
+                      </td>
                     </tr>
-                  </tfoot>
+                  </tbody>
                 </table>
               </div>
-            </div>
+            )}
           </div>
         </A4Container>
       </div>

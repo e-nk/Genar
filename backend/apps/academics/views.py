@@ -4787,75 +4787,159 @@ class OverallStudentResultsView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Get all subjects from this assessment's papers
+            # Get all subjects from this assessment's papers (ordered by code)
             papers = AssessmentPaper.objects.filter(
                 assessment=assessment
-            ).select_related('subject').order_by('subject__name')
+            ).select_related('subject').order_by('subject__code')
 
-            # Build unique subjects list
+            # Build unique subjects list (ordered by code)
             subjects = []
             seen_subjects = set()
             for paper in papers:
                 if paper.subject.id not in seen_subjects:
                     subjects.append({
                         'id': paper.subject.id,
+                        'code': paper.subject.code,
                         'name': paper.subject.name,
                         'abbreviation': paper.subject.abbreviation
                     })
                     seen_subjects.add(paper.subject.id)
 
+            # Pre-calculate max scores for each subject (sum of all paper max_scores)
+            subject_max_scores = {}
+            for paper in papers:
+                subject_id = paper.subject.id
+                if subject_id not in subject_max_scores:
+                    subject_max_scores[subject_id] = 0
+                subject_max_scores[subject_id] += paper.max_score
+
+            # Pre-load grading criteria for this assessment
+            from apps.academics.models import GradingCriteria
+            criteria_cache = []
+            if assessment.grading_preset:
+                criteria_list = GradingCriteria.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).prefetch_related('considered_subjects__subject').order_by('priority')
+                for criteria in criteria_list:
+                    subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                    criteria_cache.append({
+                        'best_pick': criteria.best_pick,
+                        'subject_ids': subject_ids
+                    })
+
+            # Pre-load all OverallGrading entries
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                """Get grade from pre-loaded OverallGrading entries."""
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
+            def calculate_total_using_criteria(student_subject_scores):
+                """Calculate total and count using grading criteria."""
+                if not criteria_cache:
+                    total = sum(student_subject_scores.values())
+                    count = len(student_subject_scores)
+                    return (total, count)
+
+                selected_subject_ids = set()
+                total_score = 0
+                total_count = 0
+
+                for criteria in criteria_cache:
+                    available_scores = []
+                    for subject_id in criteria['subject_ids']:
+                        if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                            available_scores.append({
+                                'subject_id': subject_id,
+                                'score': student_subject_scores[subject_id]
+                            })
+
+                    available_scores.sort(key=lambda x: x['score'], reverse=True)
+                    picks_to_make = min(criteria['best_pick'], len(available_scores))
+
+                    for i in range(picks_to_make):
+                        selected = available_scores[i]
+                        selected_subject_ids.add(selected['subject_id'])
+                        total_score += selected['score']
+                        total_count += 1
+
+                return (total_score, total_count)
+
             # Get all enrolled students for this assessment (across all classrooms)
-            enrolled_students = AssessmentStudent.objects.filter(
+            enrolled_students = list(AssessmentStudent.objects.filter(
                 assessment=assessment
-            ).select_related('student', 'classroom').order_by('student__first_name', 'student__last_name')
+            ).select_related('student', 'classroom').order_by('student__first_name', 'student__last_name'))
+
+            # OPTIMIZATION: Prefetch ALL results for ALL students in one query
+            enrollment_ids = [e.id for e in enrolled_students]
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids
+            ).select_related('assessment_paper', 'assessment_paper__subject')
+
+            # Build index of results by enrollment_id
+            results_by_enrollment = {}
+            for result in all_results:
+                enrollment_id = result.assessment_student_id
+                if enrollment_id not in results_by_enrollment:
+                    results_by_enrollment[enrollment_id] = []
+                results_by_enrollment[enrollment_id].append(result)
 
             # Build students data with their results
             students_data = []
             for enrollment in enrolled_students:
-                # Get all results for this student
-                results = AssessmentResult.objects.filter(
-                    assessment_student=enrollment
-                ).select_related('assessment_paper', 'assessment_paper__subject')
+                # Get results from pre-fetched data
+                results = results_by_enrollment.get(enrollment.id, [])
 
-                # Organize results by subject (combine papers within subject)
+                # Organize results by subject - store raw scores for percentage calculation
                 subject_results = {}
                 for result in results:
                     subject_id = result.assessment_paper.subject.id
 
                     if subject_id not in subject_results:
                         subject_results[subject_id] = {
-                            'scores': [],
+                            'raw_total': 0,
                             'grades': [],
-                            'points': []
                         }
 
-                    if result.score and result.status == 'present':
-                        subject_results[subject_id]['scores'].append(float(result.score))
+                    if result.score is not None and result.status == 'present':
+                        subject_results[subject_id]['raw_total'] += float(result.score)
                     if result.grade and result.grade != '-':
                         subject_results[subject_id]['grades'].append(result.grade)
-                    if result.points:
-                        subject_results[subject_id]['points'].append(float(result.points))
 
                 # Build subjects dict for ALL assessment subjects
+                # Calculate percentage scores
                 subjects_dict = {}
-                total_score = 0
-                subject_count = 0
+                subject_percentage_scores = {}  # For grading criteria calculation
 
                 for subject in subjects:
                     subject_id = subject['id']
 
-                    if subject_id in subject_results and subject_results[subject_id]['scores']:
+                    if subject_id in subject_results and subject_results[subject_id]['raw_total'] > 0:
                         # Student has results for this subject
                         data = subject_results[subject_id]
-                        avg_score = sum(data['scores']) / len(data['scores'])
-                        total_score += avg_score
-                        subject_count += 1
+                        raw_total = data['raw_total']
+                        max_score = subject_max_scores.get(subject_id, 0)
+
+                        # Calculate percentage score
+                        if max_score > 0:
+                            percentage = round((raw_total / max_score) * 100)
+                        else:
+                            percentage = 0
+
+                        subject_percentage_scores[subject_id] = percentage
 
                         # Use most common grade or first grade
                         grade = data['grades'][0] if data['grades'] else '-'
 
                         subjects_dict[subject_id] = {
-                            'score': round(avg_score, 2),
+                            'score': percentage,  # Percentage score (whole number)
                             'grade': grade,
                             'is_assigned': True
                         }
@@ -4867,37 +4951,17 @@ class OverallStudentResultsView(APIView):
                             'is_assigned': True
                         }
 
-                # Calculate mean
+                # Calculate total and mean using grading criteria
+                total_score, subject_count = calculate_total_using_criteria(subject_percentage_scores)
                 mean_score = total_score / subject_count if subject_count > 0 else 0
 
-                # Get mean grade using grading preset
-                mean_grade = '-'
-                if mean_score > 0:
-                    # Calculate mean as percentage (assuming total is 100)
-                    percentage = mean_score
-
-                    # Get SubjectGrading records for the first subject (assuming consistent grading)
-                    if subjects:
-                        first_subject_id = subjects[0]['id']
-                        from apps.academics.models import Subject, SubjectGrading
-                        subject = Subject.objects.get(id=first_subject_id)
-
-                        subject_gradings = SubjectGrading.objects.filter(
-                            grading_preset=assessment.grading_preset,
-                            subject=subject
-                        ).order_by('-min_score')
-
-                        for sg in subject_gradings:
-                            min_score = float(sg.min_score)
-                            max_score = float(sg.max_score)
-                            if min_score <= percentage <= max_score:
-                                mean_grade = sg.grade
-                                break
+                # Get mean grade using OverallGrading
+                mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
 
                 # Get classroom name
                 classroom_name = ''
                 if enrollment.classroom:
-                    classroom_name = enrollment.classroom.name  # classroom.name already contains: year + curriculum_code + level + stream
+                    classroom_name = enrollment.classroom.name
 
                 students_data.append({
                     'enrollment_id': enrollment.id,
@@ -4907,8 +4971,8 @@ class OverallStudentResultsView(APIView):
                     'classroom_name': classroom_name,
                     'position': None,  # Will be calculated later if ranking is enabled
                     'subjects': subjects_dict,
-                    'total': round(total_score, 2),
-                    'mean': round(mean_score, 2),
+                    'total': round(total_score),  # Whole number
+                    'mean': round(mean_score),    # Whole number
                     'grade': mean_grade
                 })
 
@@ -4923,8 +4987,6 @@ class OverallStudentResultsView(APIView):
 
             # Calculate subject averages
             subject_averages = []
-            total_average = 0
-            mean_average = 0
             total_students = len(students_data)
 
             for subject in subjects:
@@ -4955,25 +5017,11 @@ class OverallStudentResultsView(APIView):
                 total_average = sum(s['total'] for s in students_data) / total_students
                 mean_average = sum(s['mean'] for s in students_data) / total_students
 
-                # Get grade average
-                grade_average = '-'
-                if mean_average > 0 and subjects:
-                    first_subject_id = subjects[0]['id']
-                    from apps.academics.models import Subject, SubjectGrading
-                    subject = Subject.objects.get(id=first_subject_id)
-
-                    subject_gradings = SubjectGrading.objects.filter(
-                        grading_preset=assessment.grading_preset,
-                        subject=subject
-                    ).order_by('-min_score')
-
-                    for sg in subject_gradings:
-                        min_score = float(sg.min_score)
-                        max_score = float(sg.max_score)
-                        if min_score <= mean_average <= max_score:
-                            grade_average = sg.grade
-                            break
+                # Get grade average using OverallGrading
+                grade_average = get_grade_from_score(mean_average) if mean_average > 0 else '-'
             else:
+                total_average = 0
+                mean_average = 0
                 grade_average = '-'
 
             return Response({
@@ -4989,10 +5037,12 @@ class OverallStudentResultsView(APIView):
                 'subjects': subjects,
                 'students': students_data,
                 'subject_averages': subject_averages,
-                'total_average': round(total_average, 2),
-                'mean_average': round(mean_average, 2),
+                'total_average': round(total_average),
+                'mean_average': round(mean_average),
                 'grade_average': grade_average,
-                'total_students': total_students
+                'total_students': total_students,
+                'overall_mean_score': round(mean_average),
+                'overall_mean_grade': grade_average
             })
 
         except Assessment.DoesNotExist:

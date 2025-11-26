@@ -5693,6 +5693,55 @@ class StudentAssessmentReportView(APIView):
 
         return (total_score, total_count)
 
+    def _calculate_total_using_criteria_with_points(self, grading_preset, student_subject_scores, subject_points_dict):
+        """
+        Calculate total, count, and total points using grading criteria.
+        Returns (total_score, subjects_count, total_points)
+        """
+        from apps.academics.models import GradingCriteria, GradingCriteriaSubject
+
+        criteria_list = GradingCriteria.objects.filter(
+            grading_preset=grading_preset
+        ).prefetch_related('considered_subjects__subject').order_by('priority')
+
+        if not criteria_list.exists():
+            total = sum(student_subject_scores.values())
+            count = len(student_subject_scores)
+            points = sum(subject_points_dict.values())
+            return (total, count, points)
+
+        selected_subject_ids = set()
+        total_score = 0
+        total_count = 0
+        total_points = 0
+
+        for criteria in criteria_list:
+            criteria_subjects = GradingCriteriaSubject.objects.filter(
+                grading_criteria=criteria
+            ).select_related('subject')
+
+            available_scores = []
+            for cs in criteria_subjects:
+                subject_id = cs.subject.id
+                if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                    available_scores.append({
+                        'subject_id': subject_id,
+                        'score': student_subject_scores[subject_id],
+                        'points': subject_points_dict.get(subject_id, 0)
+                    })
+
+            available_scores.sort(key=lambda x: x['score'], reverse=True)
+            picks_to_make = min(criteria.best_pick, len(available_scores))
+
+            for i in range(picks_to_make):
+                selected = available_scores[i]
+                selected_subject_ids.add(selected['subject_id'])
+                total_score += selected['score']
+                total_points += selected['points']
+                total_count += 1
+
+        return (total_score, total_count, total_points)
+
     def get(self, request, assessment_id, student_id):
         """Get student's complete assessment report data."""
         branch = getattr(request, 'active_branch', None)
@@ -5776,25 +5825,23 @@ class StudentAssessmentReportView(APIView):
                     subject_max_scores[subject_id] = 0
                 subject_max_scores[subject_id] += paper.max_score
 
-            total_points = 0
-            grades = []
-
             # Group by subject and calculate raw totals for percentage calculation
             subject_scores = {}
             for result in results:
                 if result.status == 'present' and result.score is not None:
                     subject_id = result.assessment_paper.subject.id
                     if subject_id not in subject_scores:
-                        subject_scores[subject_id] = {'raw_total': 0, 'points': [], 'grades': []}
+                        subject_scores[subject_id] = {'raw_total': 0, 'grades': []}
 
                     subject_scores[subject_id]['raw_total'] += float(result.score)
-                    if result.points:
-                        subject_scores[subject_id]['points'].append(float(result.points))
                     if result.grade and result.grade != '-':
                         subject_scores[subject_id]['grades'].append(result.grade)
 
-            # Calculate percentage scores for each subject
+            # Calculate percentage scores for each subject and get points from Grade model
             subject_percentage_scores = {}  # {subject_id: percentage}
+            subject_points_dict = {}  # {subject_id: points}
+            from apps.academics.models import Grade
+
             for subject_id, subject_data in subject_scores.items():
                 max_score = subject_max_scores.get(subject_id, 0)
                 if max_score > 0:
@@ -5803,21 +5850,27 @@ class StudentAssessmentReportView(APIView):
                     percentage = 0
                 subject_percentage_scores[subject_id] = percentage
 
-                if subject_data['points']:
-                    avg_points = sum(subject_data['points']) / len(subject_data['points'])
-                    total_points += avg_points
+                # Get points from Grade model based on grade abbreviation
+                subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
+                subject_points = 0
+                if subject_grade and subject_grade != '-':
+                    grade_obj = Grade.objects.filter(
+                        curriculum=assessment.grading_preset.curriculum,
+                        abbreviation=subject_grade
+                    ).first()
+                    if grade_obj:
+                        subject_points = grade_obj.points
+                subject_points_dict[subject_id] = subject_points
 
-                if subject_data['grades']:
-                    grades.append(subject_data['grades'][0])
-
-            # Use grading criteria to calculate total and mean
-            total_score, considered_count = self._calculate_total_using_criteria(
+            # Use grading criteria to calculate total, mean, and mean_points
+            total_score, considered_count, total_points = self._calculate_total_using_criteria_with_points(
                 assessment.grading_preset,
-                subject_percentage_scores
+                subject_percentage_scores,
+                subject_points_dict
             )
 
             mean_score = total_score / considered_count if considered_count > 0 else 0
-            mean_points = total_points / len(subject_scores) if subject_scores else 0
+            mean_points = total_points / considered_count if considered_count > 0 else 0
 
             # Determine mean grade using OverallGrading based on mean_score
             mean_grade = '-'
@@ -5908,7 +5961,7 @@ class StudentAssessmentReportView(APIView):
                 'assessment_name': current_assessment_name,
                 'total_score': round(total_score),  # Whole number
                 'mean_score': round(mean_score),  # Whole number
-                'mean_points': round(mean_points, 1),
+                'mean_points': round(mean_points, 2),  # Points from Grade model
                 'mean_grade': mean_grade,
                 'class_position': class_position,
                 'overall_position': overall_position,
@@ -6071,7 +6124,17 @@ class StudentAssessmentReportView(APIView):
                 # Calculate subject percentage score and get grade
                 subject_percentage = subject_percentage_scores.get(subject_id, 0)
                 subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
-                subject_points = subject_data['points'][0] if subject_data['points'] else 0
+
+                # Get points from Grade model based on grade abbreviation
+                subject_points = 0
+                if subject_grade and subject_grade != '-':
+                    from apps.academics.models import Grade
+                    grade_obj = Grade.objects.filter(
+                        curriculum=assessment.grading_preset.curriculum,
+                        abbreviation=subject_grade
+                    ).first()
+                    if grade_obj:
+                        subject_points = grade_obj.points
 
                 # Calculate actual subject position (overall rank among all students in this subject)
                 # Get all students' scores for this subject in this assessment
@@ -6146,7 +6209,7 @@ class StudentAssessmentReportView(APIView):
                     'papers': papers_data,
                     'total_score': subject_percentage,  # Percentage score (whole number)
                     'grade': subject_grade,
-                    'points': round(subject_points, 1),
+                    'points': subject_points,  # Integer points from Grade model
                     'position': subject_position,
                     'remarks': subject_remarks,
                     'teacher_initials': teacher_initials,
@@ -6218,21 +6281,41 @@ class StudentAssessmentReportView(APIView):
                     status='present'
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
-                # Calculate total from subject averages
-                assess_subject_scores = {}
+                # Calculate subject max scores for this assessment
+                assess_papers = AssessmentPaper.objects.filter(
+                    assessment=assess
+                ).select_related('subject')
+                assess_subject_max_scores = {}
+                for paper in assess_papers:
+                    subj_id = paper.subject.id
+                    if subj_id not in assess_subject_max_scores:
+                        assess_subject_max_scores[subj_id] = 0
+                    assess_subject_max_scores[subj_id] += paper.max_score
+
+                # Calculate raw totals per subject
+                assess_subject_raw_totals = {}
                 for res in assess_results:
                     if res.score:
                         subj_id = res.assessment_paper.subject.id
-                        if subj_id not in assess_subject_scores:
-                            assess_subject_scores[subj_id] = []
-                        assess_subject_scores[subj_id].append(float(res.score))
+                        if subj_id not in assess_subject_raw_totals:
+                            assess_subject_raw_totals[subj_id] = 0
+                        assess_subject_raw_totals[subj_id] += float(res.score)
 
-                assess_total = 0
-                assess_subject_count = 0
-                for scores_list in assess_subject_scores.values():
-                    if scores_list:
-                        assess_total += sum(scores_list) / len(scores_list)
-                        assess_subject_count += 1
+                # Calculate percentage scores for each subject
+                assess_subject_percentage_scores = {}
+                for subj_id, raw_total in assess_subject_raw_totals.items():
+                    max_score = assess_subject_max_scores.get(subj_id, 0)
+                    if max_score > 0:
+                        percentage = round((raw_total / max_score) * 100)
+                    else:
+                        percentage = 0
+                    assess_subject_percentage_scores[subj_id] = percentage
+
+                # Use grading criteria to calculate total and count
+                assess_total, assess_subject_count = self._calculate_total_using_criteria(
+                    assess.grading_preset,
+                    assess_subject_percentage_scores
+                )
 
                 # Calculate mean score for grading
                 assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
@@ -6260,18 +6343,30 @@ class StudentAssessmentReportView(APIView):
                         status='present'
                     ).select_related('assessment_paper__subject')
 
-                    enroll_subject_scores = {}
+                    # Calculate raw totals per subject for this enrollment
+                    enroll_subject_raw_totals = {}
                     for res in enroll_results:
                         if res.score:
                             subj_id = res.assessment_paper.subject.id
-                            if subj_id not in enroll_subject_scores:
-                                enroll_subject_scores[subj_id] = []
-                            enroll_subject_scores[subj_id].append(float(res.score))
+                            if subj_id not in enroll_subject_raw_totals:
+                                enroll_subject_raw_totals[subj_id] = 0
+                            enroll_subject_raw_totals[subj_id] += float(res.score)
 
-                    enroll_total = 0
-                    for scores_list in enroll_subject_scores.values():
-                        if scores_list:
-                            enroll_total += sum(scores_list) / len(scores_list)
+                    # Calculate percentage scores for each subject
+                    enroll_subject_percentage_scores = {}
+                    for subj_id, raw_total in enroll_subject_raw_totals.items():
+                        max_score = assess_subject_max_scores.get(subj_id, 0)
+                        if max_score > 0:
+                            percentage = round((raw_total / max_score) * 100)
+                        else:
+                            percentage = 0
+                        enroll_subject_percentage_scores[subj_id] = percentage
+
+                    # Use grading criteria to calculate total
+                    enroll_total, _ = self._calculate_total_using_criteria(
+                        assess.grading_preset,
+                        enroll_subject_percentage_scores
+                    )
 
                     assess_student_scores.append({
                         'student_id': enroll.student.id,
@@ -6291,7 +6386,7 @@ class StudentAssessmentReportView(APIView):
                 results_overview.append({
                     'level_abbr': level_abbr,
                     'assessment_abbr': assessment_abbr,
-                    'total': round(assess_total, 0),
+                    'total': round(assess_total),
                     'mean_grade': assess_mean_grade,
                     'position': assess_rank,
                     'total_students': assess_total_students,

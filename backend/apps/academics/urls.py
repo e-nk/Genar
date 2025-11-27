@@ -126,6 +126,7 @@ urlpatterns = [
 	path('assessments/<int:assessment_id>/mark-sheets/', views.MarkSheetsView.as_view(), name='mark-sheets'),
 	path('assessments/<int:assessment_id>/top-bottom/', views.TopBottomPerformersView.as_view(), name='top-bottom-performers'),
 	path('assessments/<int:assessment_id>/subject-top-bottom/', views.SubjectTopBottomView.as_view(), name='subject-top-bottom'),
+	path('assessments/<int:assessment_id>/deviation-ranking/', views.DeviationRankingView.as_view(), name='deviation-ranking'),
 
 	# ===== ASSESSMENT RESULTS =====
 	path('assessments/<int:assessment_id>/results/', views.AssessmentResultsOverviewView.as_view(), name='assessment-results-overview'),

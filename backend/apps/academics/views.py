@@ -6405,6 +6405,207 @@ class SubjectTopBottomView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class DeviationRankingView(APIView):
+    """Get deviation ranking comparing current assessment to previous assessment.
+
+    Uses stored mean_score from AssessmentStudent to calculate deviation.
+    Shows most improved and most dropped students.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get deviation ranking data."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get current assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classroom filter (optional)
+            classroom_id = request.query_params.get('classroom_id')
+            classroom = None
+            view_type = 'overall'
+
+            if classroom_id:
+                classroom = Class.objects.select_related(
+                    'stream'
+                ).get(id=classroom_id, curriculum_level__curriculum__branch=branch)
+                view_type = 'classroom'
+
+            # Find the previous assessment (same curriculum_level, earlier created_at)
+            previous_assessment = Assessment.objects.filter(
+                curriculum_level=assessment.curriculum_level,
+                academic_year=assessment.academic_year,
+                grading_preset__curriculum__branch=branch,
+                created_at__lt=assessment.created_at
+            ).select_related(
+                'academic_year', 'term', 'curriculum_level', 'assessment_type'
+            ).order_by('-created_at').first()
+
+            if not previous_assessment:
+                return Response({
+                    'assessment': {
+                        'id': assessment.id,
+                        'academic_year_name': assessment.academic_year.name,
+                        'term_name': assessment.term.name,
+                        'level_name': assessment.curriculum_level.name,
+                        'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                        'is_combined': assessment.is_combined,
+                        'show_ranking': assessment.show_ranking
+                    },
+                    'previous_assessment': None,
+                    'classroom': {
+                        'id': classroom.id,
+                        'name': classroom.name,
+                        'full_name': classroom.name
+                    } if classroom else None,
+                    'view_type': view_type,
+                    'total_students': 0,
+                    'message': 'No previous assessment found for comparison',
+                    'most_improved': [],
+                    'most_dropped': []
+                }, status=status.HTTP_200_OK)
+
+            # Get current assessment enrollments with stored mean_score
+            current_enrollments = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                mean_score__isnull=False
+            ).select_related('student', 'classroom', 'classroom__stream')
+
+            if classroom:
+                current_enrollments = current_enrollments.filter(classroom=classroom)
+
+            current_enrollments = list(current_enrollments)
+
+            # Get student IDs from current assessment
+            current_student_ids = [e.student_id for e in current_enrollments]
+
+            # Get previous assessment enrollments for the same students
+            previous_enrollments = AssessmentStudent.objects.filter(
+                assessment=previous_assessment,
+                student_id__in=current_student_ids,
+                mean_score__isnull=False
+            ).select_related('student')
+
+            # Build lookup of previous mean_score by student_id
+            previous_scores = {e.student_id: float(e.mean_score) for e in previous_enrollments}
+
+            # Calculate deviations
+            deviations = []
+            for enrollment in current_enrollments:
+                student_id = enrollment.student_id
+                current_score = float(enrollment.mean_score) if enrollment.mean_score else 0
+
+                # Get previous score
+                previous_score = previous_scores.get(student_id)
+
+                if previous_score is None:
+                    # Student wasn't in previous assessment, skip
+                    continue
+
+                deviation = round(current_score - previous_score)
+
+                # Get stream display
+                stream_display = ''
+                if enrollment.classroom:
+                    if enrollment.classroom.stream and enrollment.classroom.stream.abbreviation:
+                        stream_display = enrollment.classroom.stream.abbreviation
+                    elif enrollment.classroom.stream:
+                        stream_display = enrollment.classroom.stream.name
+
+                deviations.append({
+                    'student_id': enrollment.student.id,
+                    'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                    'admission_number': enrollment.student.admission_number,
+                    'classroom_name': stream_display,
+                    'current_score': round(current_score),
+                    'previous_score': round(previous_score),
+                    'deviation': deviation,
+                    'current_grade': enrollment.mean_grade or '-'
+                })
+
+            # Sort by deviation
+            # Most improved: highest positive deviation (sorted descending)
+            # Most dropped: highest negative deviation (sorted ascending)
+            deviations_sorted = sorted(deviations, key=lambda x: x['deviation'], reverse=True)
+
+            # Assign deviation ranks
+            for idx, student in enumerate(deviations_sorted):
+                student['deviation_rank'] = idx + 1
+
+            # Get top 5 most improved (highest positive deviations)
+            most_improved = [d for d in deviations_sorted if d['deviation'] > 0][:5]
+
+            # Get top 5 most dropped (highest negative deviations)
+            most_dropped = [d for d in deviations_sorted if d['deviation'] < 0][-5:]
+            most_dropped.reverse()  # Show worst drop first
+
+            # Build previous assessment name
+            prev_name = f"{previous_assessment.term.name} {'Combined' if previous_assessment.is_combined else (previous_assessment.assessment_type.name if previous_assessment.assessment_type else '')}"
+
+            # Build response
+            response_data = {
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                    'show_ranking': assessment.show_ranking
+                },
+                'previous_assessment': {
+                    'id': previous_assessment.id,
+                    'name': prev_name,
+                    'term_name': previous_assessment.term.name,
+                    'assessment_type_name': previous_assessment.assessment_type.name if previous_assessment.assessment_type else '',
+                    'is_combined': previous_assessment.is_combined
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': classroom.name
+                } if classroom else None,
+                'view_type': view_type,
+                'total_students': len(deviations),
+                'all_deviations': deviations_sorted,
+                'most_improved': most_improved,
+                'most_dropped': most_dropped
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching deviation ranking: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch deviation ranking'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

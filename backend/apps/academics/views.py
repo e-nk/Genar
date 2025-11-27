@@ -7807,12 +7807,15 @@ class AssessmentResultsOverviewView(APIView):
 
                     # Count submitted results across ALL papers for this subject
                     # A student is "submitted" if they have scores for ALL papers of the subject
+                    # OR if they have absent/irregularity status (which counts as submitted)
                     total_paper_results = 0
                     for paper in subject_papers:
                         paper_submitted = AssessmentResult.objects.filter(
                             assessment_paper=paper,
-                            assessment_student__classroom=classroom,
-                            score__isnull=False
+                            assessment_student__classroom=classroom
+                        ).filter(
+                            # Either has a score OR has absent/irregularity status
+                            Q(score__isnull=False) | Q(status__in=['absent', 'irregularity'])
                         ).count()
                         total_paper_results += paper_submitted
 

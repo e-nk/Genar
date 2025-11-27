@@ -1298,10 +1298,24 @@ class AssessmentPaper(models.Model):
 
     def _recalculate_subject_percentages(self):
         """
-        Recalculate percentages for all papers in this subject based on max_score ratio.
-        Only recalculates for papers that are NOT manually set (percentage_manual=False).
+        Recalculate percentages for all papers in this subject.
+
+        Logic:
+        1. If there are manual percentages set, subtract them from 100%
+        2. Distribute the remaining percentage among non-manual papers based on max_score ratio
+        3. This ensures total always adds up to 100%
+
+        Example:
+        - PP1 has manual 60%, PP2 is auto
+        - PP2 gets remaining 40%
+
+        Example with max_score ratio:
+        - PP1 (max=30) manual 60%, PP2 (max=20) auto, PP3 (max=50) auto
+        - Remaining = 100 - 60 = 40%
+        - PP2: (20/(20+50)) * 40 = 11.43%
+        - PP3: (50/(20+50)) * 40 = 28.57%
         """
-        # Get ALL papers for this subject to calculate total max_score
+        # Get ALL papers for this subject
         all_papers = list(AssessmentPaper.objects.filter(
             assessment=self.assessment,
             subject=self.subject
@@ -1310,19 +1324,46 @@ class AssessmentPaper(models.Model):
         if not all_papers:
             return
 
-        # Calculate total max_score from ALL papers
-        total_max_score = sum(float(p.max_score) for p in all_papers)
+        # Separate manual and auto papers
+        manual_papers = [p for p in all_papers if p.percentage_manual]
+        auto_papers = [p for p in all_papers if not p.percentage_manual]
 
-        if total_max_score == 0:
+        # Calculate total manual percentage used
+        manual_percentage_used = sum(float(p.percentage_score or 0) for p in manual_papers)
+
+        # Calculate remaining percentage for auto papers
+        remaining_percentage = 100 - manual_percentage_used
+
+        # If remaining is negative or zero, no auto papers should have percentage
+        if remaining_percentage <= 0:
+            for paper in auto_papers:
+                AssessmentPaper.objects.filter(id=paper.id).update(
+                    percentage_score=0
+                )
             return
 
-        # Update percentage scores ONLY for auto-calculated papers (percentage_manual=False)
-        for paper in all_papers:
-            if not paper.percentage_manual:
-                new_percentage = (float(paper.max_score) / total_max_score) * 100
+        # If no auto papers, nothing to distribute
+        if not auto_papers:
+            return
+
+        # Calculate total max_score from auto papers only
+        auto_total_max_score = sum(float(p.max_score) for p in auto_papers)
+
+        if auto_total_max_score == 0:
+            # Distribute equally if no max_score
+            equal_share = remaining_percentage / len(auto_papers)
+            for paper in auto_papers:
                 AssessmentPaper.objects.filter(id=paper.id).update(
-                    percentage_score=round(new_percentage, 2)
+                    percentage_score=round(equal_share, 2)
                 )
+            return
+
+        # Distribute remaining percentage based on max_score ratio
+        for paper in auto_papers:
+            new_percentage = (float(paper.max_score) / auto_total_max_score) * remaining_percentage
+            AssessmentPaper.objects.filter(id=paper.id).update(
+                percentage_score=round(new_percentage, 2)
+            )
 
 
 class AssessmentStudent(models.Model):

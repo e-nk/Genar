@@ -3511,7 +3511,7 @@ class AssessmentPaperListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, assessment_id):
-        """Get all papers for an assessment with subject grading status."""
+        """Get all papers for an assessment with subject percentage totals and status."""
         branch = getattr(request, 'active_branch', None)
 
         if not branch:
@@ -3533,21 +3533,32 @@ class AssessmentPaperListView(APIView):
                 assessment=assessment
             ).select_related('subject').order_by('subject', 'paper_number')
 
-            # Get subject grading statuses for this grading preset (check if has_grading exists)
-            subject_grading_map = {}
-            subjects_with_grading = SubjectGrading.objects.filter(
-                grading_preset=assessment.grading_preset
-            ).values_list('subject_id', flat=True).distinct()
-            
-            for subject_id in subjects_with_grading:
-                subject_grading_map[subject_id] = True
+            # Calculate total percentage per subject
+            subject_totals = {}
+            for paper in papers:
+                subj_id = paper.subject_id
+                if subj_id not in subject_totals:
+                    subject_totals[subj_id] = {
+                        'total_percentage': 0,
+                        'total_max_score': 0
+                    }
+                if paper.percentage_score:
+                    subject_totals[subj_id]['total_percentage'] += float(paper.percentage_score)
+                subject_totals[subj_id]['total_max_score'] += paper.max_score
 
-            # Build response with subject grading status
+            # Build response with subject percentage totals
+            # Status is 'complete' if total percentage = 100, otherwise 'pending'
             papers_data = []
             for paper in papers:
                 paper_data = AssessmentPaperSerializer(paper).data
-                # Add subject grading status (has_grading)
-                paper_data['subject_has_grading'] = subject_grading_map.get(paper.subject_id, False)
+                subj_id = paper.subject_id
+                total_pct = subject_totals.get(subj_id, {}).get('total_percentage', 0)
+                total_max = subject_totals.get(subj_id, {}).get('total_max_score', 0)
+
+                # Subject status based on whether papers add up to 100%
+                paper_data['subject_total_percentage'] = round(total_pct, 2)
+                paper_data['subject_total_max_score'] = total_max
+                paper_data['subject_status'] = 'complete' if abs(total_pct - 100) < 0.01 else 'pending'
                 papers_data.append(paper_data)
 
             return Response({

@@ -1691,36 +1691,22 @@ class AssessmentResult(models.Model):
         """
         Get grade for Absent/Irregularity statuses.
 
-        These should use the lowest grade range in the grading preset (0-0.4%)
-        which is typically defined as grade "XY" with 0 points.
+        - Absent: Grade is 'X' with 0 points
+        - Irregularity: Grade is 'Y' with 0 points
 
         Returns tuple of (grade, points, remarks).
         """
         try:
-            assessment = self.assessment_student.assessment
-            grading_preset = assessment.grading_preset
-            subject = self.assessment_paper.subject
+            # Determine grade based on status
+            if self.status == 'absent':
+                grade = 'X'
+            elif self.status == 'irregularity':
+                grade = 'Y'
+            else:
+                grade = 'XY'  # fallback
 
-            # Get the lowest grade range for this subject (min_score = 0)
-            lowest_grading = SubjectGrading.objects.filter(
-                grading_preset=grading_preset,
-                subject=subject
-            ).order_by('min_score').first()  # Get lowest grade (0-0.4% = XY)
-
-            if not lowest_grading:
-                # No grading configuration - return default
-                return ('XY', 0, self.status.title())
-
-            # Get points from Grade model
-            grade_obj = Grade.objects.filter(
-                curriculum=grading_preset.curriculum,
-                name=lowest_grading.grade
-            ).first()
-
-            points = float(grade_obj.points) if grade_obj and grade_obj.points else 0
-
-            # Return the grade (XY), points (0), and status as remarks
-            return (lowest_grading.grade, points, self.status.title())
+            # Return the grade, 0 points, and status as remarks
+            return (grade, 0, self.status.title())
 
         except Exception as e:
             # Log error and return defaults

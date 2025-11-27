@@ -8279,15 +8279,18 @@ class SubjectResultsSubmissionView(APIView):
                         assessment_paper=paper
                     ).first()
 
-                    if existing_result and existing_result.score is not None:
+                    if existing_result:
                         student_data['papers'][paper.id] = {
-                            'score': float(existing_result.score),
+                            'score': float(existing_result.score) if existing_result.score is not None else None,
                             'grade': existing_result.grade,
                             'status': existing_result.status,
                         }
-                        total_score += float(existing_result.score)
+                        if existing_result.score is not None and existing_result.status == 'present':
+                            total_score += float(existing_result.score)
                         if existing_result.status in ['absent', 'irregularity']:
                             student_data['status'] = existing_result.status
+                        if existing_result.score is None and existing_result.status == 'present':
+                            all_papers_entered = False
                     else:
                         student_data['papers'][paper.id] = {
                             'score': None,
@@ -8296,8 +8299,16 @@ class SubjectResultsSubmissionView(APIView):
                         }
                         all_papers_entered = False
 
-                # Calculate total grade if all papers have scores
-                if all_papers_entered and student_data['status'] == 'present':
+                # Determine total grade based on overall status
+                if student_data['status'] == 'absent':
+                    student_data['total_score'] = 0
+                    student_data['total_grade'] = 'X'
+                    student_data['total_points'] = 0
+                elif student_data['status'] == 'irregularity':
+                    student_data['total_score'] = 0
+                    student_data['total_grade'] = 'Y'
+                    student_data['total_points'] = 0
+                elif all_papers_entered:
                     # Calculate percentage and get grade
                     percentage = (total_score / total_max_score) * 100 if total_max_score > 0 else 0
                     student_data['total_score'] = round(percentage)  # Store percentage, not raw total

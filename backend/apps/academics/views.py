@@ -6194,6 +6194,217 @@ class TopBottomPerformersView(APIView):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+class SubjectTopBottomView(APIView):
+    """Get top 5 and bottom 5 performers for each subject in an assessment.
+
+    Uses existing AssessmentResult data - no recalculation needed.
+    Returns top/bottom performers per subject, optionally filtered by classroom.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        """Get top and bottom 5 performers for each subject."""
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get assessment
+            assessment = Assessment.objects.select_related(
+                'academic_year',
+                'term',
+                'curriculum_level',
+                'assessment_type',
+                'grading_preset__curriculum'
+            ).get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get classroom filter (optional)
+            classroom_id = request.query_params.get('classroom_id')
+            classroom = None
+            view_type = 'overall'
+
+            if classroom_id:
+                classroom = Class.objects.select_related(
+                    'stream'
+                ).get(id=classroom_id, curriculum_level__curriculum__branch=branch)
+                view_type = 'classroom'
+
+            # Get all unique subjects from assessment papers (sorted by code)
+            papers = AssessmentPaper.objects.filter(
+                assessment=assessment
+            ).select_related('subject').order_by('subject__code')
+
+            subjects = []
+            seen_subjects = set()
+            subject_max_scores = {}
+
+            for paper in papers:
+                subj_id = paper.subject.id
+                if subj_id not in subject_max_scores:
+                    subject_max_scores[subj_id] = 0
+                subject_max_scores[subj_id] += paper.max_score
+
+                if subj_id not in seen_subjects:
+                    subjects.append({
+                        'id': subj_id,
+                        'code': paper.subject.code,
+                        'name': paper.subject.name,
+                        'abbreviation': paper.subject.abbreviation
+                    })
+                    seen_subjects.add(subj_id)
+
+            # Pre-load OverallGrading for grade lookup
+            overall_gradings = []
+            if assessment.grading_preset:
+                overall_gradings = list(OverallGrading.objects.filter(
+                    grading_preset=assessment.grading_preset
+                ).order_by('min_score'))
+
+            def get_grade_from_score(score):
+                for og in overall_gradings:
+                    if og.min_score <= score <= og.max_score:
+                        return og.grade
+                return '-'
+
+            # Get enrolled students
+            enrolled_query = AssessmentStudent.objects.filter(
+                assessment=assessment
+            ).select_related('student', 'classroom', 'classroom__stream')
+
+            if classroom:
+                enrolled_query = enrolled_query.filter(classroom=classroom)
+
+            enrolled_students = list(enrolled_query)
+            enrollment_ids = [e.id for e in enrolled_students]
+
+            # Build enrollment lookup for quick access
+            enrollment_lookup = {e.id: e for e in enrolled_students}
+
+            # Prefetch ALL results in one query
+            all_results = AssessmentResult.objects.filter(
+                assessment_student_id__in=enrollment_ids,
+                status='present'
+            ).select_related('assessment_paper', 'assessment_paper__subject')
+
+            # Build results by subject and enrollment
+            # Structure: {subject_id: {enrollment_id: raw_total}}
+            results_by_subject = {}
+            for result in all_results:
+                subj_id = result.assessment_paper.subject_id
+                eid = result.assessment_student_id
+
+                if subj_id not in results_by_subject:
+                    results_by_subject[subj_id] = {}
+
+                if eid not in results_by_subject[subj_id]:
+                    results_by_subject[subj_id][eid] = 0
+
+                if result.score is not None:
+                    results_by_subject[subj_id][eid] += float(result.score)
+
+            # Build top/bottom for each subject
+            subject_rankings = []
+
+            for subject in subjects:
+                subj_id = subject['id']
+                max_score = subject_max_scores.get(subj_id, 0)
+                subject_results = results_by_subject.get(subj_id, {})
+
+                # Build student rankings for this subject
+                rankings = []
+                for eid, raw_total in subject_results.items():
+                    if raw_total == 0:
+                        continue
+
+                    enrollment = enrollment_lookup.get(eid)
+                    if not enrollment:
+                        continue
+
+                    # Calculate percentage
+                    percentage = round((raw_total / max_score) * 100) if max_score > 0 else 0
+                    grade = get_grade_from_score(percentage)
+
+                    # Get stream display
+                    stream_display = ''
+                    if enrollment.classroom:
+                        if enrollment.classroom.stream and enrollment.classroom.stream.abbreviation:
+                            stream_display = enrollment.classroom.stream.abbreviation
+                        elif enrollment.classroom.stream:
+                            stream_display = enrollment.classroom.stream.name
+
+                    rankings.append({
+                        'student_id': enrollment.student.id,
+                        'student_name': f"{enrollment.student.first_name} {enrollment.student.last_name}",
+                        'admission_number': enrollment.student.admission_number,
+                        'classroom_name': stream_display,
+                        'score': percentage,
+                        'grade': grade
+                    })
+
+                # Sort by score descending and assign ranks
+                rankings = sorted(rankings, key=lambda x: x['score'], reverse=True)
+                for idx, student in enumerate(rankings):
+                    student['rank'] = idx + 1
+
+                # Get top 5 and bottom 5
+                top_5 = rankings[:5]
+                bottom_5 = rankings[-5:] if len(rankings) > 5 else []
+
+                # Only include subjects with results
+                if rankings:
+                    subject_rankings.append({
+                        'subject': subject,
+                        'total_students': len(rankings),
+                        'top_performers': top_5,
+                        'bottom_performers': bottom_5
+                    })
+
+            # Build response
+            response_data = {
+                'assessment': {
+                    'id': assessment.id,
+                    'academic_year_name': assessment.academic_year.name,
+                    'term_name': assessment.term.name,
+                    'level_name': assessment.curriculum_level.name,
+                    'assessment_type_name': assessment.assessment_type.name if assessment.assessment_type else '',
+                    'is_combined': assessment.is_combined,
+                    'show_ranking': assessment.show_ranking
+                },
+                'classroom': {
+                    'id': classroom.id,
+                    'name': classroom.name,
+                    'full_name': classroom.name
+                } if classroom else None,
+                'view_type': view_type,
+                'total_students': len(enrolled_students),
+                'subject_rankings': subject_rankings
+            }
+
+            return Response(response_data, status=status.HTTP_200_OK)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Class.DoesNotExist:
+            return Response({
+                'error': 'Classroom not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching subject top/bottom performers: {e}", exc_info=True)
+            return Response({
+                'error': 'Failed to fetch subject performers'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class StudentAssessmentReportView(APIView):
     """Get comprehensive assessment report for a specific student."""
     permission_classes = [IsAuthenticated]

@@ -4396,9 +4396,135 @@ class ClassroomResultsView(APIView):
     """Get detailed results for all students in a classroom for an assessment."""
     permission_classes = [IsAuthenticated]
 
+    def _calculate_total_using_criteria_with_xy(self, grading_preset, student_subject_scores, subject_grades, criteria_cache=None):
+        """
+        Calculate total and count of considered subjects using grading criteria,
+        with proper handling of X (absent) and Y (irregularity) grades.
+
+        X/Y Rules:
+        1. If ANY subject has Y (irregularity) grade → final grade = 'Y'
+        2. If Priority 1 subject has X (absent) grade → final grade = 'X'
+        3. For Priority 2+, skip X subjects and use alternatives if available
+        4. If not enough subjects can be selected due to X absences → final grade = 'X'
+
+        Args:
+            grading_preset: The GradingPreset instance
+            student_subject_scores: Dict of {subject_id: percentage_score}
+            subject_grades: Dict of {subject_id: grade_string} - to check for X/Y
+            criteria_cache: Optional pre-loaded criteria data with priority info
+
+        Returns:
+            tuple: (total_score, subjects_count, special_grade)
+            special_grade is 'X', 'Y', or None if normal calculation
+        """
+        # Check for Y (irregularity) in ANY subject - automatic Y grade
+        for subject_id, grade in subject_grades.items():
+            if grade == 'Y':
+                return (0, 0, 'Y')
+
+        # Use cached criteria if provided, otherwise fetch
+        if criteria_cache is not None:
+            criteria_data = criteria_cache
+        else:
+            from apps.academics.models import GradingCriteria
+            criteria_list = GradingCriteria.objects.filter(
+                grading_preset=grading_preset
+            ).prefetch_related('considered_subjects__subject').order_by('priority')
+
+            if not criteria_list.exists():
+                # No criteria - use all subjects
+                # Check if any X in subjects
+                for subject_id, grade in subject_grades.items():
+                    if grade == 'X':
+                        return (0, 0, 'X')
+                total = sum(student_subject_scores.values())
+                count = len(student_subject_scores)
+                return (total, count, None)
+
+            # Build criteria data structure with priority
+            criteria_data = []
+            for criteria in criteria_list:
+                subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                criteria_data.append({
+                    'priority': criteria.priority,
+                    'best_pick': criteria.best_pick,
+                    'subject_ids': subject_ids
+                })
+
+        # If no criteria defined, fall back to simple sum
+        if not criteria_data:
+            # Check if any X in subjects
+            for subject_id, grade in subject_grades.items():
+                if grade == 'X':
+                    return (0, 0, 'X')
+            total = sum(student_subject_scores.values())
+            count = len(student_subject_scores)
+            return (total, count, None)
+
+        # Calculate total required subjects across all criteria
+        total_required = sum(c['best_pick'] for c in criteria_data)
+
+        selected_subject_ids = set()
+        total_score = 0
+        total_count = 0
+
+        for criteria in criteria_data:
+            priority = criteria.get('priority', 1)
+            best_pick = criteria['best_pick']
+
+            # Get available subjects (not already picked)
+            available_scores = []
+            has_x_in_priority = False
+
+            for subject_id in criteria['subject_ids']:
+                if subject_id in selected_subject_ids:
+                    continue
+
+                subject_grade = subject_grades.get(subject_id, '')
+
+                # Check for X (absent) in this priority group
+                if subject_grade == 'X':
+                    has_x_in_priority = True
+                    # For Priority 1, X means automatic X final grade
+                    if priority == 1:
+                        return (0, 0, 'X')
+                    # For other priorities, skip this subject (try to use alternatives)
+                    continue
+
+                # Only include if student has a valid score
+                if subject_id in student_subject_scores:
+                    available_scores.append({
+                        'subject_id': subject_id,
+                        'score': student_subject_scores[subject_id]
+                    })
+
+            # Sort by score descending to get the best ones
+            available_scores.sort(key=lambda x: x['score'], reverse=True)
+
+            # Pick the best N (where N = best_pick)
+            picks_to_make = min(best_pick, len(available_scores))
+
+            # If we can't make enough picks for this priority and it's priority 1
+            if picks_to_make < best_pick and priority == 1:
+                return (0, 0, 'X')
+
+            for i in range(picks_to_make):
+                selected = available_scores[i]
+                selected_subject_ids.add(selected['subject_id'])
+                total_score += selected['score']
+                total_count += 1
+
+        # After processing all criteria, check if we selected enough subjects
+        # If total selected is less than required, and it's due to X absences → X grade
+        if total_count < total_required:
+            return (0, 0, 'X')
+
+        return (total_score, total_count, None)
+
     def _calculate_total_using_criteria(self, grading_preset, student_subject_scores, criteria_cache=None):
         """
         Calculate total and count of considered subjects using grading criteria.
+        (Legacy method - does not handle X/Y grades)
 
         Logic:
         1. Get all grading criteria sorted by priority
@@ -4550,7 +4676,7 @@ class ClassroomResultsView(APIView):
                     results_by_enrollment[enrollment_id] = []
                 results_by_enrollment[enrollment_id].append(result)
 
-            # OPTIMIZATION: Pre-load grading criteria once
+            # OPTIMIZATION: Pre-load grading criteria once (including priority for X/Y handling)
             from apps.academics.models import GradingCriteria
             criteria_cache = []
             if assessment.grading_preset:
@@ -4560,6 +4686,7 @@ class ClassroomResultsView(APIView):
                 for criteria in criteria_list:
                     subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
                     criteria_cache.append({
+                        'priority': criteria.priority,  # Include priority for X/Y handling
                         'best_pick': criteria.best_pick,
                         'subject_ids': subject_ids
                     })
@@ -4596,7 +4723,9 @@ class ClassroomResultsView(APIView):
                             'paper_count': 0,
                             'grades': [],
                             'points': [],
-                            'has_retake': False  # Track if any paper is a retake
+                            'has_retake': False,  # Track if any paper is a retake
+                            'has_absent': False,  # Track if any paper is absent
+                            'has_irregularity': False  # Track if any paper has irregularity
                         }
 
                     # Count scores for present and retake statuses
@@ -4605,6 +4734,10 @@ class ClassroomResultsView(APIView):
                         subject_results[subject_id]['paper_count'] += 1
                     if result.status == 'retake':
                         subject_results[subject_id]['has_retake'] = True
+                    if result.status == 'absent':
+                        subject_results[subject_id]['has_absent'] = True
+                    if result.status == 'irregularity':
+                        subject_results[subject_id]['has_irregularity'] = True
                     if result.grade and result.grade != '-':
                         subject_results[subject_id]['grades'].append(result.grade)
                     if result.points:
@@ -4613,33 +4746,64 @@ class ClassroomResultsView(APIView):
                 # Build subjects dict for ALL assessment subjects
                 subjects_dict = {}
                 student_subject_scores = {}  # Store {subject_id: percentage} for criteria calculation
+                subject_grades = {}  # Store {subject_id: grade} for X/Y checking
 
                 for subject in subjects:
                     subject_id = subject['id']
                     max_score = subject_max_scores.get(subject_id, 0)
 
-                    if subject_id in subject_results and subject_results[subject_id]['paper_count'] > 0:
-                        # Student has results for this subject
+                    if subject_id in subject_results:
                         data = subject_results[subject_id]
-                        raw_total = data['raw_total']
 
-                        # Calculate percentage: (sum of paper scores / sum of max scores) * 100
-                        if max_score > 0:
-                            percentage = round((raw_total / max_score) * 100)
+                        # Check for X (absent) or Y (irregularity) status
+                        if data['has_irregularity']:
+                            # Irregularity in subject - grade is Y
+                            subject_grades[subject_id] = 'Y'
+                            subjects_dict[subject_id] = {
+                                'score': 0,
+                                'grade': 'Y',
+                                'is_assigned': True,
+                                'is_retake': data['has_retake']
+                            }
+                        elif data['has_absent']:
+                            # Absent in subject - grade is X
+                            subject_grades[subject_id] = 'X'
+                            subjects_dict[subject_id] = {
+                                'score': 0,
+                                'grade': 'X',
+                                'is_assigned': True,
+                                'is_retake': data['has_retake']
+                            }
+                        elif data['paper_count'] > 0:
+                            # Student has valid results for this subject
+                            raw_total = data['raw_total']
+
+                            # Calculate percentage: (sum of paper scores / sum of max scores) * 100
+                            if max_score > 0:
+                                percentage = round((raw_total / max_score) * 100)
+                            else:
+                                percentage = 0
+
+                            student_subject_scores[subject_id] = percentage
+
+                            # Use most common grade or first grade
+                            grade = data['grades'][0] if data['grades'] else '-'
+                            subject_grades[subject_id] = grade
+
+                            subjects_dict[subject_id] = {
+                                'score': percentage,
+                                'grade': grade,
+                                'is_assigned': True,
+                                'is_retake': data['has_retake']
+                            }
                         else:
-                            percentage = 0
-
-                        student_subject_scores[subject_id] = percentage
-
-                        # Use most common grade or first grade
-                        grade = data['grades'][0] if data['grades'] else '-'
-
-                        subjects_dict[subject_id] = {
-                            'score': percentage,  # This is now the percentage score
-                            'grade': grade,
-                            'is_assigned': True,
-                            'is_retake': data['has_retake']  # Include retake indicator
-                        }
+                            # No valid scores yet
+                            subjects_dict[subject_id] = {
+                                'score': None,
+                                'grade': '-',
+                                'is_assigned': True,
+                                'is_retake': False
+                            }
                     else:
                         # No results yet for this subject - show "-"
                         subjects_dict[subject_id] = {
@@ -4649,18 +4813,25 @@ class ClassroomResultsView(APIView):
                             'is_retake': False
                         }
 
-                # Calculate total and mean using grading criteria (with cached criteria)
-                total_percentage, considered_count = self._calculate_total_using_criteria(
+                # Calculate total and mean using grading criteria with X/Y handling
+                total_percentage, considered_count, special_grade = self._calculate_total_using_criteria_with_xy(
                     assessment.grading_preset,
                     student_subject_scores,
+                    subject_grades,
                     criteria_cache=criteria_cache
                 )
 
-                # Calculate mean
-                mean_score = total_percentage / considered_count if considered_count > 0 else 0
-
-                # Get mean grade using cached OverallGrading
-                mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
+                # Determine final mean grade
+                if special_grade:
+                    # X or Y grade determined by criteria rules
+                    mean_grade = special_grade
+                    mean_score = 0
+                    total_percentage = 0
+                else:
+                    # Calculate mean normally
+                    mean_score = total_percentage / considered_count if considered_count > 0 else 0
+                    # Get mean grade using cached OverallGrading
+                    mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
 
                 students_data.append({
                     'enrollment_id': enrollment.id,
@@ -4677,9 +4848,9 @@ class ClassroomResultsView(APIView):
 
             # Calculate rankings if enabled
             if assessment.show_ranking and students_data:
-                # Separate students with XY grade (absent/irregular) from ranked students
-                ranked_students = [s for s in students_data if s['grade'] != 'XY']
-                unranked_students = [s for s in students_data if s['grade'] == 'XY']
+                # Separate students with X, Y, or XY grade (absent/irregular) from ranked students
+                ranked_students = [s for s in students_data if s['grade'] not in ['X', 'Y', 'XY']]
+                unranked_students = [s for s in students_data if s['grade'] in ['X', 'Y', 'XY']]
 
                 # Sort ranked students by mean score descending (highest score = position 1)
                 ranked_students = sorted(ranked_students, key=lambda x: x['mean'], reverse=True)
@@ -4688,7 +4859,7 @@ class ClassroomResultsView(APIView):
                 for idx, student in enumerate(ranked_students):
                     student['position'] = idx + 1
 
-                # Unranked students (XY grade) get no position
+                # Unranked students (X/Y/XY grade) get no position
                 for student in unranked_students:
                     student['position'] = None
 
@@ -4841,7 +5012,7 @@ class OverallStudentResultsView(APIView):
                     subject_max_scores[subject_id] = 0
                 subject_max_scores[subject_id] += paper.max_score
 
-            # Pre-load grading criteria for this assessment
+            # Pre-load grading criteria for this assessment (including priority for X/Y handling)
             from apps.academics.models import GradingCriteria
             criteria_cache = []
             if assessment.grading_preset:
@@ -4851,6 +5022,7 @@ class OverallStudentResultsView(APIView):
                 for criteria in criteria_list:
                     subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
                     criteria_cache.append({
+                        'priority': criteria.priority,  # Include priority for X/Y handling
                         'best_pick': criteria.best_pick,
                         'subject_ids': subject_ids
                     })
@@ -4869,28 +5041,59 @@ class OverallStudentResultsView(APIView):
                         return og.grade
                 return '-'
 
-            def calculate_total_using_criteria(student_subject_scores):
-                """Calculate total and count using grading criteria."""
+            def calculate_total_using_criteria_with_xy(student_subject_scores, subject_grades):
+                """Calculate total and count using grading criteria with X/Y handling."""
+                # Check for Y (irregularity) in ANY subject
+                for subject_id, grade in subject_grades.items():
+                    if grade == 'Y':
+                        return (0, 0, 'Y')
+
                 if not criteria_cache:
+                    # No criteria - any X means automatic X
+                    for subject_id, grade in subject_grades.items():
+                        if grade == 'X':
+                            return (0, 0, 'X')
                     total = sum(student_subject_scores.values())
                     count = len(student_subject_scores)
-                    return (total, count)
+                    return (total, count, None)
+
+                # Calculate total required subjects
+                total_required = sum(c['best_pick'] for c in criteria_cache)
 
                 selected_subject_ids = set()
                 total_score = 0
                 total_count = 0
 
                 for criteria in criteria_cache:
+                    priority = criteria.get('priority', 1)
+                    best_pick = criteria['best_pick']
                     available_scores = []
+
                     for subject_id in criteria['subject_ids']:
-                        if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                        if subject_id in selected_subject_ids:
+                            continue
+
+                        subject_grade = subject_grades.get(subject_id, '')
+
+                        # Check for X (absent) in this priority group
+                        if subject_grade == 'X':
+                            # Priority 1 absent = automatic X final grade
+                            if priority == 1:
+                                return (0, 0, 'X')
+                            continue  # Skip this subject for other priorities
+
+                        if subject_id in student_subject_scores:
                             available_scores.append({
                                 'subject_id': subject_id,
                                 'score': student_subject_scores[subject_id]
                             })
 
                     available_scores.sort(key=lambda x: x['score'], reverse=True)
-                    picks_to_make = min(criteria['best_pick'], len(available_scores))
+                    picks_to_make = min(best_pick, len(available_scores))
+
+                    # If we can't make enough picks for priority 1
+                    if picks_to_make < best_pick and priority == 1:
+                        return (0, 0, 'X')
 
                     for i in range(picks_to_make):
                         selected = available_scores[i]
@@ -4898,7 +5101,11 @@ class OverallStudentResultsView(APIView):
                         total_score += selected['score']
                         total_count += 1
 
-                return (total_score, total_count)
+                # Check if enough subjects selected
+                if total_count < total_required:
+                    return (0, 0, 'X')
+
+                return (total_score, total_count, None)
 
             # Get all enrolled students for this assessment (across all classrooms)
             enrolled_students = list(AssessmentStudent.objects.filter(
@@ -4925,7 +5132,7 @@ class OverallStudentResultsView(APIView):
                 # Get results from pre-fetched data
                 results = results_by_enrollment.get(enrollment.id, [])
 
-                # Organize results by subject - store raw scores for percentage calculation
+                # Organize results by subject - store raw scores and track X/Y statuses
                 subject_results = {}
                 for result in results:
                     subject_id = result.assessment_paper.subject.id
@@ -4933,44 +5140,75 @@ class OverallStudentResultsView(APIView):
                     if subject_id not in subject_results:
                         subject_results[subject_id] = {
                             'raw_total': 0,
+                            'paper_count': 0,
                             'grades': [],
+                            'has_absent': False,
+                            'has_irregularity': False
                         }
 
-                    if result.score is not None and result.status == 'present':
+                    if result.score is not None and result.status in ['present', 'retake']:
                         subject_results[subject_id]['raw_total'] += float(result.score)
+                        subject_results[subject_id]['paper_count'] += 1
+                    if result.status == 'absent':
+                        subject_results[subject_id]['has_absent'] = True
+                    if result.status == 'irregularity':
+                        subject_results[subject_id]['has_irregularity'] = True
                     if result.grade and result.grade != '-':
                         subject_results[subject_id]['grades'].append(result.grade)
 
                 # Build subjects dict for ALL assessment subjects
-                # Calculate percentage scores
                 subjects_dict = {}
                 subject_percentage_scores = {}  # For grading criteria calculation
+                subject_grades = {}  # For X/Y checking
 
                 for subject in subjects:
                     subject_id = subject['id']
+                    max_score = subject_max_scores.get(subject_id, 0)
 
-                    if subject_id in subject_results and subject_results[subject_id]['raw_total'] > 0:
-                        # Student has results for this subject
+                    if subject_id in subject_results:
                         data = subject_results[subject_id]
-                        raw_total = data['raw_total']
-                        max_score = subject_max_scores.get(subject_id, 0)
 
-                        # Calculate percentage score
-                        if max_score > 0:
-                            percentage = round((raw_total / max_score) * 100)
+                        # Check for X (absent) or Y (irregularity) status
+                        if data['has_irregularity']:
+                            subject_grades[subject_id] = 'Y'
+                            subjects_dict[subject_id] = {
+                                'score': 0,
+                                'grade': 'Y',
+                                'is_assigned': True
+                            }
+                        elif data['has_absent']:
+                            subject_grades[subject_id] = 'X'
+                            subjects_dict[subject_id] = {
+                                'score': 0,
+                                'grade': 'X',
+                                'is_assigned': True
+                            }
+                        elif data['paper_count'] > 0:
+                            raw_total = data['raw_total']
+
+                            # Calculate percentage score
+                            if max_score > 0:
+                                percentage = round((raw_total / max_score) * 100)
+                            else:
+                                percentage = 0
+
+                            subject_percentage_scores[subject_id] = percentage
+
+                            # Use most common grade or first grade
+                            grade = data['grades'][0] if data['grades'] else '-'
+                            subject_grades[subject_id] = grade
+
+                            subjects_dict[subject_id] = {
+                                'score': percentage,
+                                'grade': grade,
+                                'is_assigned': True
+                            }
                         else:
-                            percentage = 0
-
-                        subject_percentage_scores[subject_id] = percentage
-
-                        # Use most common grade or first grade
-                        grade = data['grades'][0] if data['grades'] else '-'
-
-                        subjects_dict[subject_id] = {
-                            'score': percentage,  # Percentage score (whole number)
-                            'grade': grade,
-                            'is_assigned': True
-                        }
+                            subjects_dict[subject_id] = {
+                                'score': None,
+                                'grade': '-',
+                                'is_assigned': True
+                            }
                     else:
                         # No results yet for this subject - show "-"
                         subjects_dict[subject_id] = {
@@ -4979,12 +5217,19 @@ class OverallStudentResultsView(APIView):
                             'is_assigned': True
                         }
 
-                # Calculate total and mean using grading criteria
-                total_score, subject_count = calculate_total_using_criteria(subject_percentage_scores)
-                mean_score = total_score / subject_count if subject_count > 0 else 0
+                # Calculate total and mean using grading criteria with X/Y handling
+                total_score, subject_count, special_grade = calculate_total_using_criteria_with_xy(
+                    subject_percentage_scores, subject_grades
+                )
 
-                # Get mean grade using OverallGrading
-                mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
+                # Determine final mean grade
+                if special_grade:
+                    mean_grade = special_grade
+                    mean_score = 0
+                    total_score = 0
+                else:
+                    mean_score = total_score / subject_count if subject_count > 0 else 0
+                    mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
 
                 # Get classroom name
                 classroom_name = ''
@@ -5006,9 +5251,9 @@ class OverallStudentResultsView(APIView):
 
             # Calculate rankings if enabled
             if assessment.show_ranking and students_data:
-                # Separate students with XY grade (absent/irregular) from ranked students
-                ranked_students = [s for s in students_data if s['grade'] != 'XY']
-                unranked_students = [s for s in students_data if s['grade'] == 'XY']
+                # Separate students with X, Y, or XY grade (absent/irregular) from ranked students
+                ranked_students = [s for s in students_data if s['grade'] not in ['X', 'Y', 'XY']]
+                unranked_students = [s for s in students_data if s['grade'] in ['X', 'Y', 'XY']]
 
                 # Sort ranked students by mean score descending (highest score = position 1)
                 ranked_students = sorted(ranked_students, key=lambda x: x['mean'], reverse=True)
@@ -5017,7 +5262,7 @@ class OverallStudentResultsView(APIView):
                 for idx, student in enumerate(ranked_students):
                     student['position'] = idx + 1
 
-                # Unranked students (XY grade) get no position
+                # Unranked students (X/Y/XY grade) get no position
                 for student in unranked_students:
                     student['position'] = None
 
@@ -6103,12 +6348,12 @@ class TopBottomPerformersView(APIView):
 
             # Get enrolled students with stored mean_score and mean_grade
             # Only include students with complete results
-            # Exclude XY (absent/irregular) students from rankings
+            # Exclude X, Y, XY (absent/irregular) students from rankings
             enrolled_query = AssessmentStudent.objects.filter(
                 assessment=assessment,
                 mean_score__isnull=False  # Only students with calculated results
             ).exclude(
-                mean_grade='XY'  # Exclude absent/irregular students
+                mean_grade__in=['X', 'Y', 'XY']  # Exclude absent/irregular students
             ).select_related('student', 'classroom', 'classroom__stream')
 
             if classroom:
@@ -6552,8 +6797,8 @@ class DeviationRankingView(APIView):
                 student_id = enrollment.student_id
                 current_score = float(enrollment.mean_score) if enrollment.mean_score else 0
 
-                # Skip XY (absent/irregular) students from deviation ranking
-                if enrollment.mean_grade == 'XY':
+                # Skip X, Y, XY (absent/irregular) students from deviation ranking
+                if enrollment.mean_grade in ['X', 'Y', 'XY']:
                     continue
 
                 # Get previous score
@@ -6679,6 +6924,7 @@ class StudentAssessmentReportView(APIView):
             for criteria in criteria_list:
                 subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
                 criteria_data.append({
+                    'priority': criteria.priority,
                     'best_pick': criteria.best_pick,
                     'subject_ids': subject_ids
                 })
@@ -6712,11 +6958,24 @@ class StudentAssessmentReportView(APIView):
 
         return (total_score, total_count)
 
-    def _calculate_total_using_criteria_with_points(self, grading_preset, student_subject_scores, subject_points_dict, criteria_cache=None):
+    def _calculate_total_using_criteria_with_xy(self, grading_preset, student_subject_scores, subject_grades, criteria_cache=None):
         """
-        Calculate total, count, and total points using grading criteria.
-        Returns (total_score, subjects_count, total_points)
+        Calculate total and count using grading criteria with X/Y handling.
+
+        X/Y Rules:
+        1. If ANY subject has Y (irregularity) → final grade = 'Y'
+        2. If Priority 1 subject has X (absent) → final grade = 'X'
+        3. For Priority 2+, skip X subjects and use alternatives if available
+        4. If not enough subjects can be selected due to X absences → final grade = 'X'
+
+        Returns: (total_score, subjects_count, special_grade)
+        special_grade is 'X', 'Y', or None if normal calculation
         """
+        # Check for Y (irregularity) in ANY subject
+        for subject_id, grade in subject_grades.items():
+            if grade == 'Y':
+                return (0, 0, 'Y')
+
         # Use cached criteria if provided
         if criteria_cache is not None:
             criteria_data = criteria_cache
@@ -6727,24 +6986,133 @@ class StudentAssessmentReportView(APIView):
             ).prefetch_related('considered_subjects__subject').order_by('priority')
 
             if not criteria_list.exists():
+                # No criteria - any X means automatic X
+                for subject_id, grade in subject_grades.items():
+                    if grade == 'X':
+                        return (0, 0, 'X')
                 total = sum(student_subject_scores.values())
                 count = len(student_subject_scores)
-                points = sum(subject_points_dict.values())
-                return (total, count, points)
+                return (total, count, None)
 
             criteria_data = []
             for criteria in criteria_list:
                 subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
                 criteria_data.append({
+                    'priority': criteria.priority,
                     'best_pick': criteria.best_pick,
                     'subject_ids': subject_ids
                 })
 
         if not criteria_data:
+            # No criteria - any X means automatic X
+            for subject_id, grade in subject_grades.items():
+                if grade == 'X':
+                    return (0, 0, 'X')
+            total = sum(student_subject_scores.values())
+            count = len(student_subject_scores)
+            return (total, count, None)
+
+        # Calculate total required subjects
+        total_required = sum(c['best_pick'] for c in criteria_data)
+
+        selected_subject_ids = set()
+        total_score = 0
+        total_count = 0
+
+        for criteria in criteria_data:
+            priority = criteria.get('priority', 1)
+            best_pick = criteria['best_pick']
+            available_scores = []
+
+            for subject_id in criteria['subject_ids']:
+                if subject_id in selected_subject_ids:
+                    continue
+
+                subject_grade = subject_grades.get(subject_id, '')
+
+                # Check for X (absent) in this priority group
+                if subject_grade == 'X':
+                    # Priority 1 absent = automatic X final grade
+                    if priority == 1:
+                        return (0, 0, 'X')
+                    continue  # Skip this subject for other priorities
+
+                if subject_id in student_subject_scores:
+                    available_scores.append({
+                        'subject_id': subject_id,
+                        'score': student_subject_scores[subject_id]
+                    })
+
+            available_scores.sort(key=lambda x: x['score'], reverse=True)
+            picks_to_make = min(best_pick, len(available_scores))
+
+            # If we can't make enough picks for priority 1
+            if picks_to_make < best_pick and priority == 1:
+                return (0, 0, 'X')
+
+            for i in range(picks_to_make):
+                selected = available_scores[i]
+                selected_subject_ids.add(selected['subject_id'])
+                total_score += selected['score']
+                total_count += 1
+
+        # Check if enough subjects selected
+        if total_count < total_required:
+            return (0, 0, 'X')
+
+        return (total_score, total_count, None)
+
+    def _calculate_total_using_criteria_with_points(self, grading_preset, student_subject_scores, subject_points_dict, subject_grades, criteria_cache=None):
+        """
+        Calculate total, count, and total points using grading criteria with X/Y handling.
+        Returns (total_score, subjects_count, total_points, special_grade)
+        special_grade is 'X', 'Y', or None if normal calculation
+        """
+        # Check for Y (irregularity) in ANY subject
+        for subject_id, grade in subject_grades.items():
+            if grade == 'Y':
+                return (0, 0, 0, 'Y')
+
+        # Use cached criteria if provided
+        if criteria_cache is not None:
+            criteria_data = criteria_cache
+        else:
+            from apps.academics.models import GradingCriteria
+            criteria_list = GradingCriteria.objects.filter(
+                grading_preset=grading_preset
+            ).prefetch_related('considered_subjects__subject').order_by('priority')
+
+            if not criteria_list.exists():
+                # No criteria - any X means automatic X
+                for subject_id, grade in subject_grades.items():
+                    if grade == 'X':
+                        return (0, 0, 0, 'X')
+                total = sum(student_subject_scores.values())
+                count = len(student_subject_scores)
+                points = sum(subject_points_dict.values())
+                return (total, count, points, None)
+
+            criteria_data = []
+            for criteria in criteria_list:
+                subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
+                criteria_data.append({
+                    'priority': criteria.priority,
+                    'best_pick': criteria.best_pick,
+                    'subject_ids': subject_ids
+                })
+
+        if not criteria_data:
+            # No criteria - any X means automatic X
+            for subject_id, grade in subject_grades.items():
+                if grade == 'X':
+                    return (0, 0, 0, 'X')
             total = sum(student_subject_scores.values())
             count = len(student_subject_scores)
             points = sum(subject_points_dict.values())
-            return (total, count, points)
+            return (total, count, points, None)
+
+        # Calculate total required subjects
+        total_required = sum(c['best_pick'] for c in criteria_data)
 
         selected_subject_ids = set()
         total_score = 0
@@ -6752,9 +7120,24 @@ class StudentAssessmentReportView(APIView):
         total_points = 0
 
         for criteria in criteria_data:
+            priority = criteria.get('priority', 1)
+            best_pick = criteria['best_pick']
             available_scores = []
+
             for subject_id in criteria['subject_ids']:
-                if subject_id not in selected_subject_ids and subject_id in student_subject_scores:
+                if subject_id in selected_subject_ids:
+                    continue
+
+                subject_grade = subject_grades.get(subject_id, '')
+
+                # Check for X (absent) in this priority group
+                if subject_grade == 'X':
+                    # Priority 1 absent = automatic X final grade
+                    if priority == 1:
+                        return (0, 0, 0, 'X')
+                    continue  # Skip this subject for other priorities
+
+                if subject_id in student_subject_scores:
                     available_scores.append({
                         'subject_id': subject_id,
                         'score': student_subject_scores[subject_id],
@@ -6762,7 +7145,11 @@ class StudentAssessmentReportView(APIView):
                     })
 
             available_scores.sort(key=lambda x: x['score'], reverse=True)
-            picks_to_make = min(criteria['best_pick'], len(available_scores))
+            picks_to_make = min(best_pick, len(available_scores))
+
+            # If we can't make enough picks for priority 1
+            if picks_to_make < best_pick and priority == 1:
+                return (0, 0, 0, 'X')
 
             for i in range(picks_to_make):
                 selected = available_scores[i]
@@ -6771,7 +7158,11 @@ class StudentAssessmentReportView(APIView):
                 total_points += selected['points']
                 total_count += 1
 
-        return (total_score, total_count, total_points)
+        # Check if enough subjects selected
+        if total_count < total_required:
+            return (0, 0, 0, 'X')
+
+        return (total_score, total_count, total_points, None)
 
     def get(self, request, assessment_id, student_id):
         """Get student's complete assessment report data."""
@@ -6857,18 +7248,31 @@ class StudentAssessmentReportView(APIView):
                 subject_max_scores[subject_id] += paper.max_score
 
             # Group by subject and calculate raw totals for percentage calculation
+            # Also track X/Y status per subject
             subject_scores = {}
             for result in results:
-                if result.status in ['present', 'retake'] and result.score is not None:
-                    subject_id = result.assessment_paper.subject.id
-                    if subject_id not in subject_scores:
-                        subject_scores[subject_id] = {'raw_total': 0, 'grades': [], 'has_retake': False}
+                subject_id = result.assessment_paper.subject.id
+                if subject_id not in subject_scores:
+                    subject_scores[subject_id] = {
+                        'raw_total': 0,
+                        'paper_count': 0,
+                        'grades': [],
+                        'has_retake': False,
+                        'has_absent': False,
+                        'has_irregularity': False
+                    }
 
+                if result.status in ['present', 'retake'] and result.score is not None:
                     subject_scores[subject_id]['raw_total'] += float(result.score)
-                    if result.grade and result.grade != '-':
-                        subject_scores[subject_id]['grades'].append(result.grade)
-                    if result.status == 'retake':
-                        subject_scores[subject_id]['has_retake'] = True
+                    subject_scores[subject_id]['paper_count'] += 1
+                if result.status == 'retake':
+                    subject_scores[subject_id]['has_retake'] = True
+                if result.status == 'absent':
+                    subject_scores[subject_id]['has_absent'] = True
+                if result.status == 'irregularity':
+                    subject_scores[subject_id]['has_irregularity'] = True
+                if result.grade and result.grade != '-':
+                    subject_scores[subject_id]['grades'].append(result.grade)
 
             # OPTIMIZATION: Pre-load Grade model entries for points lookup
             from apps.academics.models import Grade, GradingCriteria
@@ -6878,7 +7282,7 @@ class StudentAssessmentReportView(APIView):
                 for g in grades:
                     grade_points_map[g.abbreviation] = g.points
 
-            # OPTIMIZATION: Pre-load grading criteria once
+            # OPTIMIZATION: Pre-load grading criteria once (including priority for X/Y handling)
             criteria_cache = []
             if assessment.grading_preset:
                 criteria_list = GradingCriteria.objects.filter(
@@ -6887,6 +7291,7 @@ class StudentAssessmentReportView(APIView):
                 for criteria in criteria_list:
                     subject_ids = [cs.subject.id for cs in criteria.considered_subjects.all()]
                     criteria_cache.append({
+                        'priority': criteria.priority,  # Include priority for X/Y handling
                         'best_pick': criteria.best_pick,
                         'subject_ids': subject_ids
                     })
@@ -6913,36 +7318,57 @@ class StudentAssessmentReportView(APIView):
                 return None
 
             # Calculate percentage scores for each subject and get points from Grade model
+            # Also track subject grades for X/Y handling
             subject_percentage_scores = {}  # {subject_id: percentage}
             subject_points_dict = {}  # {subject_id: points}
+            subject_grades_dict = {}  # {subject_id: grade} for X/Y checking
 
             for subject_id, subject_data in subject_scores.items():
                 max_score = subject_max_scores.get(subject_id, 0)
-                if max_score > 0:
-                    percentage = round((subject_data['raw_total'] / max_score) * 100)
-                else:
-                    percentage = 0
-                subject_percentage_scores[subject_id] = percentage
 
-                # Get points from cached Grade model data
-                subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
-                subject_points = grade_points_map.get(subject_grade, 0) if subject_grade != '-' else 0
-                subject_points_dict[subject_id] = subject_points
+                # Check for X (absent) or Y (irregularity) status first
+                if subject_data['has_irregularity']:
+                    subject_grades_dict[subject_id] = 'Y'
+                    # Don't add to percentage scores (excluded from calculation)
+                elif subject_data['has_absent']:
+                    subject_grades_dict[subject_id] = 'X'
+                    # Don't add to percentage scores (excluded from calculation)
+                elif subject_data['paper_count'] > 0:
+                    if max_score > 0:
+                        percentage = round((subject_data['raw_total'] / max_score) * 100)
+                    else:
+                        percentage = 0
+                    subject_percentage_scores[subject_id] = percentage
 
-            # Use grading criteria to calculate total, mean, and mean_points (with cached criteria)
-            total_score, considered_count, total_points = self._calculate_total_using_criteria_with_points(
+                    # Get points from cached Grade model data
+                    subject_grade = subject_data['grades'][0] if subject_data['grades'] else '-'
+                    subject_grades_dict[subject_id] = subject_grade
+                    subject_points = grade_points_map.get(subject_grade, 0) if subject_grade != '-' else 0
+                    subject_points_dict[subject_id] = subject_points
+
+            # Use grading criteria to calculate total, mean, and mean_points with X/Y handling
+            total_score, considered_count, total_points, special_grade = self._calculate_total_using_criteria_with_points(
                 assessment.grading_preset,
                 subject_percentage_scores,
                 subject_points_dict,
+                subject_grades_dict,
                 criteria_cache=criteria_cache
             )
 
-            mean_score = total_score / considered_count if considered_count > 0 else 0
-            mean_points = total_points / considered_count if considered_count > 0 else 0
-
-            # Determine mean grade using cached OverallGrading
-            mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
-            overall_grading_entry = get_overall_grading_entry(mean_score) if mean_score > 0 else None
+            # Determine final mean grade
+            if special_grade:
+                # X or Y grade determined by criteria rules
+                mean_grade = special_grade
+                mean_score = 0
+                mean_points = 0
+                total_score = 0
+                overall_grading_entry = None
+            else:
+                mean_score = total_score / considered_count if considered_count > 0 else 0
+                mean_points = total_points / considered_count if considered_count > 0 else 0
+                # Determine mean grade using cached OverallGrading
+                mean_grade = get_grade_from_score(mean_score) if mean_score > 0 else '-'
+                overall_grading_entry = get_overall_grading_entry(mean_score) if mean_score > 0 else None
 
             # Calculate class position (within student's classroom/stream) and overall position (all streams in level)
             # OPTIMIZATION: Get all students and their results in bulk
@@ -6953,8 +7379,7 @@ class StudentAssessmentReportView(APIView):
             # Prefetch ALL results for ALL students in this assessment at once
             enrollment_ids = [e.id for e in all_enrollments]
             all_results = AssessmentResult.objects.filter(
-                assessment_student_id__in=enrollment_ids,
-                status__in=['present', 'retake']
+                assessment_student_id__in=enrollment_ids
             ).select_related('assessment_paper__subject')
 
             # Build index of results by enrollment_id
@@ -6965,66 +7390,87 @@ class StudentAssessmentReportView(APIView):
                     results_by_enrollment[enroll_id] = []
                 results_by_enrollment[enroll_id].append(result)
 
-            # Calculate mean scores for all students using same logic (percentage + criteria)
-            student_scores = []
+            # Calculate mean scores for all students using same logic with X/Y handling
+            student_scores_list = []
             for enroll in all_enrollments:
                 # Get results from prefetched data
                 enroll_results = results_by_enrollment.get(enroll.id, [])
 
-                # Group by subject and calculate raw totals
-                enroll_subject_raw = {}
+                # Group by subject and calculate raw totals, tracking X/Y status
+                enroll_subject_data = {}
                 for res in enroll_results:
-                    if res.score is not None:
-                        subj_id = res.assessment_paper.subject.id
-                        if subj_id not in enroll_subject_raw:
-                            enroll_subject_raw[subj_id] = 0
-                        enroll_subject_raw[subj_id] += float(res.score)
+                    subj_id = res.assessment_paper.subject.id
+                    if subj_id not in enroll_subject_data:
+                        enroll_subject_data[subj_id] = {
+                            'raw_total': 0,
+                            'paper_count': 0,
+                            'has_absent': False,
+                            'has_irregularity': False
+                        }
+                    if res.score is not None and res.status in ['present', 'retake']:
+                        enroll_subject_data[subj_id]['raw_total'] += float(res.score)
+                        enroll_subject_data[subj_id]['paper_count'] += 1
+                    if res.status == 'absent':
+                        enroll_subject_data[subj_id]['has_absent'] = True
+                    if res.status == 'irregularity':
+                        enroll_subject_data[subj_id]['has_irregularity'] = True
 
-                # Convert to percentages
+                # Convert to percentages and track X/Y grades
                 enroll_subject_percentages = {}
-                for subj_id, raw_total in enroll_subject_raw.items():
-                    max_score = subject_max_scores.get(subj_id, 0)
-                    if max_score > 0:
-                        enroll_subject_percentages[subj_id] = round((raw_total / max_score) * 100)
-                    else:
-                        enroll_subject_percentages[subj_id] = 0
+                enroll_subject_grades = {}
+                for subj_id, subj_data in enroll_subject_data.items():
+                    if subj_data['has_irregularity']:
+                        enroll_subject_grades[subj_id] = 'Y'
+                    elif subj_data['has_absent']:
+                        enroll_subject_grades[subj_id] = 'X'
+                    elif subj_data['paper_count'] > 0:
+                        max_score = subject_max_scores.get(subj_id, 0)
+                        if max_score > 0:
+                            enroll_subject_percentages[subj_id] = round((subj_data['raw_total'] / max_score) * 100)
+                        else:
+                            enroll_subject_percentages[subj_id] = 0
+                        enroll_subject_grades[subj_id] = ''  # Normal grade
 
-                # Use grading criteria to get total (with cached criteria)
-                enroll_total, enroll_count = self._calculate_total_using_criteria(
+                # Use grading criteria to get total with X/Y handling
+                enroll_total, enroll_count, enroll_special_grade = self._calculate_total_using_criteria_with_xy(
                     assessment.grading_preset,
                     enroll_subject_percentages,
+                    enroll_subject_grades,
                     criteria_cache=criteria_cache
                 )
-                enroll_mean = enroll_total / enroll_count if enroll_count > 0 else 0
 
-                # Get mean grade for this student (to check for XY)
-                enroll_mean_grade = get_grade_from_score(enroll_mean) if enroll_mean > 0 else '-'
+                if enroll_special_grade:
+                    enroll_mean = 0
+                    enroll_mean_grade = enroll_special_grade
+                else:
+                    enroll_mean = enroll_total / enroll_count if enroll_count > 0 else 0
+                    enroll_mean_grade = get_grade_from_score(enroll_mean) if enroll_mean > 0 else '-'
 
-                student_scores.append({
+                student_scores_list.append({
                     'student_id': enroll.student.id,
                     'classroom_id': enroll.classroom.id if enroll.classroom else None,
-                    'mean_score': enroll_mean,  # Use mean for ranking
-                    'mean_grade': enroll_mean_grade  # Track grade for XY exclusion
+                    'mean_score': enroll_mean,
+                    'mean_grade': enroll_mean_grade
                 })
 
             # Find current student's classroom
             current_classroom_id = enrollment.classroom.id if enrollment.classroom else None
 
-            # Check if current student has XY grade (absent/irregular) - should not have position
-            current_student_is_xy = mean_grade == 'XY'
+            # Check if current student has X, Y, or XY grade (absent/irregular) - should not have position
+            current_student_is_xy = mean_grade in ['X', 'Y', 'XY']
 
             if current_student_is_xy:
-                # XY students don't get ranked
+                # X/Y/XY students don't get ranked
                 overall_position = '-'
                 class_position = '-'
             else:
-                # Filter out XY students from ranking
-                rankable_students = [s for s in student_scores if s['mean_grade'] != 'XY']
+                # Filter out X, Y, XY students from ranking
+                rankable_students = [s for s in student_scores_list if s['mean_grade'] not in ['X', 'Y', 'XY']]
 
                 # Sort by mean score descending (highest first)
                 rankable_students.sort(key=lambda x: x['mean_score'], reverse=True)
 
-                # Calculate overall position (all students in level, excluding XY)
+                # Calculate overall position (all students in level, excluding X/Y/XY)
                 overall_rank = 1
                 overall_total = len(rankable_students)
                 for idx, s in enumerate(rankable_students):
@@ -7033,7 +7479,7 @@ class StudentAssessmentReportView(APIView):
                         break
                 overall_position = f"{overall_rank}/{overall_total}"
 
-                # Calculate class position (students in same classroom only, excluding XY)
+                # Calculate class position (students in same classroom only, excluding X/Y/XY)
                 class_students = [s for s in rankable_students if s['classroom_id'] == current_classroom_id]
                 class_rank = 1
                 class_total = len(class_students)

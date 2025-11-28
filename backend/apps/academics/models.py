@@ -1765,3 +1765,75 @@ class AssessmentResult(models.Model):
             logger = logging.getLogger(__name__)
             logger.error(f"Error getting absent/irregularity grade for result {self.id}: {e}")
             return ('XY', 0, self.status.title())
+
+
+class AssessmentCombination(models.Model):
+    """
+    Links source assessments to a combined assessment with percentage contributions.
+    Used to combine multiple assessments (e.g., CAT1, CAT2, CAT3) into one combined result.
+    """
+    combined_assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name='combination_items',
+        help_text='The combined assessment this belongs to'
+    )
+    source_assessment = models.ForeignKey(
+        Assessment,
+        on_delete=models.CASCADE,
+        related_name='used_in_combinations',
+        help_text='The source assessment being combined'
+    )
+    percentage_contribution = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        help_text='Percentage contribution of this assessment to the combined result'
+    )
+    order = models.IntegerField(
+        default=0,
+        help_text='Display order of the assessment in the combination'
+    )
+
+    # Metadata
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'assessment_combinations'
+        ordering = ['order', 'created_at']
+        unique_together = ['combined_assessment', 'source_assessment']
+
+    def __str__(self):
+        return f"{self.source_assessment} -> {self.combined_assessment} ({self.percentage_contribution}%)"
+
+    @classmethod
+    def get_total_percentage(cls, combined_assessment):
+        """Get total percentage contribution for a combined assessment."""
+        from django.db.models import Sum
+        result = cls.objects.filter(
+            combined_assessment=combined_assessment
+        ).aggregate(total=Sum('percentage_contribution'))
+        return result['total'] or 0
+
+    @classmethod
+    def auto_adjust_percentages(cls, combined_assessment, new_percentage):
+        """
+        Auto-adjust existing percentages to accommodate a new assessment.
+        Proportionally reduces existing percentages to make room for the new one.
+        """
+        existing_items = cls.objects.filter(combined_assessment=combined_assessment)
+        current_total = cls.get_total_percentage(combined_assessment)
+
+        if current_total + new_percentage > 100:
+            # Need to reduce existing percentages proportionally
+            reduction_needed = (current_total + new_percentage) - 100
+
+            for item in existing_items:
+                # Proportionally reduce each item's percentage
+                proportion = float(item.percentage_contribution) / float(current_total)
+                reduction = reduction_needed * proportion
+                item.percentage_contribution = max(0, float(item.percentage_contribution) - reduction)
+                item.save()
+
+        return new_percentage

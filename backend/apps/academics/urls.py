@@ -110,6 +110,13 @@ urlpatterns = [
 	path('assessments/<int:assessment_id>/toggle-close/', views.AssessmentToggleCloseView.as_view(), name='assessment-toggle-close'),
 	path('assessments/<int:assessment_id>/statistics/', views.AssessmentStatisticsView.as_view(), name='assessment-statistics'),
 
+	# ===== ASSESSMENT COMBINATIONS =====
+	path('assessments/<int:assessment_id>/combinations/', views.AssessmentCombinationListView.as_view(), name='assessment-combination-list'),
+	path('assessments/<int:assessment_id>/combinations/add/', views.AssessmentCombinationAddView.as_view(), name='assessment-combination-add'),
+	path('assessments/<int:assessment_id>/combinations/<int:combination_id>/', views.AssessmentCombinationDetailView.as_view(), name='assessment-combination-detail'),
+	path('assessments/<int:assessment_id>/combinations/combine/', views.AssessmentCombineView.as_view(), name='assessment-combine'),
+	path('assessments/<int:assessment_id>/available-for-combination/', views.AvailableAssessmentsForCombinationView.as_view(), name='available-for-combination'),
+
 	# ===== ASSESSMENT PAPERS =====
 	path('assessments/<int:assessment_id>/papers/', views.AssessmentPaperListView.as_view(), name='assessment-paper-list'),
 	path('assessments/<int:assessment_id>/papers/create/', views.AssessmentPaperCreateView.as_view(), name='assessment-paper-create'),

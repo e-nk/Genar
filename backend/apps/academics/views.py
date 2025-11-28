@@ -3,14 +3,14 @@ from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from django.db import transaction
-from django.db.models import Q, Avg
+from django.db.models import Q, Avg, Max
 from django.core.cache import cache
 
 from .models import (
     AcademicYear, Class, Curriculum, CurriculumLevel, Subject, Grade, GradeTag,
     GradingPreset, GradingPresetSubject, GradingCriteria, GradingCriteriaSubject,
     AssessmentType, SubjectGrading, OverallGrading, Term, Stream, Assessment, AssessmentPaper,
-    AssessmentStudent, AssessmentClassroom, AssessmentResult
+    AssessmentStudent, AssessmentClassroom, AssessmentResult, AssessmentCombination
 )
 from apps.students.models import Student
 from .serializers import (
@@ -9571,4 +9571,502 @@ class AssessmentStatisticsView(APIView):
             logger.error(f"Error fetching assessment statistics: {e}")
             return Response({
                 'error': 'Failed to fetch statistics'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class AssessmentCombinationListView(APIView):
+    """
+    List all assessments added to a combined assessment with their statistics.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get the combined assessment
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=True
+            )
+
+            # Get all combination items
+            combinations = AssessmentCombination.objects.filter(
+                combined_assessment=assessment
+            ).select_related(
+                'source_assessment',
+                'source_assessment__assessment_type',
+                'source_assessment__academic_year',
+                'source_assessment__term',
+                'source_assessment__curriculum_level'
+            ).order_by('order', 'created_at')
+
+            # Build response data with statistics for each source assessment
+            combination_data = []
+            total_percentage = 0
+
+            for combo in combinations:
+                source = combo.source_assessment
+
+                # Get grading statistics for source assessment
+                enrolled_count = AssessmentStudent.objects.filter(assessment=source).count()
+                graded_count = AssessmentStudent.objects.filter(
+                    assessment=source,
+                    results__isnull=False
+                ).distinct().count()
+
+                grading_status = 'complete' if graded_count > 0 and graded_count == enrolled_count else 'pending'
+
+                # Calculate mean grade and points
+                mean_grade = '-'
+                mean_points = 0
+
+                if graded_count > 0:
+                    # Get all results for this assessment
+                    results = AssessmentResult.objects.filter(
+                        assessment_student__assessment=source,
+                        status='present',
+                        points__isnull=False
+                    )
+                    if results.exists():
+                        avg_points = results.aggregate(avg=Avg('points'))['avg'] or 0
+                        mean_points = round(float(avg_points), 2)
+
+                        # Get grade from overall grading based on mean score
+                        avg_score_result = results.aggregate(avg=Avg('score'))
+                        if avg_score_result['avg']:
+                            avg_score = float(avg_score_result['avg'])
+                            overall_grading = OverallGrading.objects.filter(
+                                grading_preset=source.grading_preset,
+                                min_score__lte=avg_score,
+                                max_score__gte=avg_score
+                            ).first()
+                            if overall_grading:
+                                mean_grade = overall_grading.grade
+
+                combination_data.append({
+                    'id': combo.id,
+                    'source_assessment_id': source.id,
+                    'name': f"{source.academic_year.name} {source.curriculum_level.name} {source.term.name} {source.assessment_type.name}",
+                    'assessment_type_name': source.assessment_type.name,
+                    'mean_grade': mean_grade,
+                    'mean_points': mean_points,
+                    'grading_status': grading_status,
+                    'percentage': float(combo.percentage_contribution),
+                    'order': combo.order,
+                })
+
+                total_percentage += float(combo.percentage_contribution)
+
+            # Calculate deficit
+            deficit = max(0, 100 - total_percentage)
+            contribution_status = 'complete' if total_percentage == 100 else 'incomplete'
+
+            return Response({
+                'combinations': combination_data,
+                'total_percentage': round(total_percentage, 2),
+                'deficit': round(deficit, 2),
+                'contribution_status': contribution_status,
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Combined assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentCombinationAddView(APIView):
+    """
+    Add a source assessment to a combined assessment.
+    Auto-adjusts percentages if total exceeds 100%.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get the combined assessment
+            combined_assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=True
+            )
+
+            source_assessment_id = request.data.get('source_assessment_id')
+            percentage = request.data.get('percentage_contribution', 0)
+
+            if not source_assessment_id:
+                return Response({
+                    'error': 'Source assessment ID is required'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                percentage = float(percentage)
+                if percentage <= 0 or percentage > 100:
+                    return Response({
+                        'error': 'Percentage must be between 0 and 100'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+            except (ValueError, TypeError):
+                return Response({
+                    'error': 'Invalid percentage value'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get the source assessment
+            source_assessment = Assessment.objects.get(
+                id=source_assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=False  # Source must not be a combined assessment
+            )
+
+            # Check if already added
+            if AssessmentCombination.objects.filter(
+                combined_assessment=combined_assessment,
+                source_assessment=source_assessment
+            ).exists():
+                return Response({
+                    'error': 'This assessment is already added to the combination'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Auto-adjust percentages if needed
+            AssessmentCombination.auto_adjust_percentages(combined_assessment, percentage)
+
+            # Get the next order number
+            max_order = AssessmentCombination.objects.filter(
+                combined_assessment=combined_assessment
+            ).aggregate(max_order=Max('order'))['max_order'] or 0
+
+            # Create the combination
+            combination = AssessmentCombination.objects.create(
+                combined_assessment=combined_assessment,
+                source_assessment=source_assessment,
+                percentage_contribution=percentage,
+                order=max_order + 1
+            )
+
+            return Response({
+                'id': combination.id,
+                'source_assessment_id': source_assessment.id,
+                'name': f"{source_assessment.academic_year.name} {source_assessment.curriculum_level.name} {source_assessment.term.name} {source_assessment.assessment_type.name}",
+                'percentage': float(combination.percentage_contribution),
+                'message': 'Assessment added to combination successfully'
+            }, status=status.HTTP_201_CREATED)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentCombinationDetailView(APIView):
+    """
+    Get, update or delete a specific combination item.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, assessment_id, combination_id):
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Verify the combined assessment exists and belongs to this branch
+            Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=True
+            )
+
+            # Get and delete the combination
+            combination = AssessmentCombination.objects.get(
+                id=combination_id,
+                combined_assessment_id=assessment_id
+            )
+            combination.delete()
+
+            return Response({
+                'message': 'Assessment removed from combination successfully'
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Combined assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except AssessmentCombination.DoesNotExist:
+            return Response({
+                'error': 'Combination item not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AvailableAssessmentsForCombinationView(APIView):
+    """
+    Get assessments available to be added to a combined assessment.
+    Excludes already added assessments and other combined assessments.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request, assessment_id):
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get the combined assessment
+            combined_assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=True
+            )
+
+            # Get IDs of already added assessments
+            already_added_ids = AssessmentCombination.objects.filter(
+                combined_assessment=combined_assessment
+            ).values_list('source_assessment_id', flat=True)
+
+            # Get available assessments (same level, term, year - not combined, not already added)
+            available = Assessment.objects.filter(
+                grading_preset__curriculum__branch=branch,
+                academic_year=combined_assessment.academic_year,
+                term=combined_assessment.term,
+                curriculum_level=combined_assessment.curriculum_level,
+                is_combined=False
+            ).exclude(
+                id__in=already_added_ids
+            ).exclude(
+                id=assessment_id  # Exclude itself
+            ).select_related(
+                'assessment_type',
+                'academic_year',
+                'term',
+                'curriculum_level'
+            ).order_by('assessment_type__name')
+
+            # Search filter
+            search = request.query_params.get('search', '').strip()
+            if search:
+                available = available.filter(
+                    Q(assessment_type__name__icontains=search) |
+                    Q(academic_year__name__icontains=search) |
+                    Q(term__name__icontains=search)
+                )
+
+            assessments_data = [{
+                'id': a.id,
+                'name': f"{a.academic_year.name} {a.curriculum_level.name} {a.term.name} {a.assessment_type.name}",
+                'assessment_type_name': a.assessment_type.name,
+                'status': a.status,
+            } for a in available]
+
+            return Response({
+                'assessments': assessments_data
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Combined assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class AssessmentCombineView(APIView):
+    """
+    Combine all source assessments into the combined assessment.
+    Creates papers, enrolls students, and calculates weighted results.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        branch = getattr(request, 'active_branch', None)
+
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get the combined assessment
+            combined_assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch,
+                is_combined=True
+            )
+
+            # Verify total percentage is 100%
+            total_percentage = AssessmentCombination.get_total_percentage(combined_assessment)
+            if total_percentage != 100:
+                return Response({
+                    'error': f'Combined assessments must total 100%. Current total: {total_percentage}%'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Get all combination items
+            combinations = AssessmentCombination.objects.filter(
+                combined_assessment=combined_assessment
+            ).select_related('source_assessment')
+
+            if not combinations.exists():
+                return Response({
+                    'error': 'No assessments added to this combination'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Clear existing papers, students, results for this combined assessment
+            AssessmentResult.objects.filter(
+                assessment_student__assessment=combined_assessment
+            ).delete()
+            AssessmentStudent.objects.filter(assessment=combined_assessment).delete()
+            AssessmentPaper.objects.filter(assessment=combined_assessment).delete()
+
+            # Collect all unique subjects from source assessments
+            subjects_data = {}  # subject_id -> {subject, total_max_score, papers}
+
+            for combo in combinations:
+                source = combo.source_assessment
+                source_papers = AssessmentPaper.objects.filter(assessment=source)
+
+                for paper in source_papers:
+                    subject_id = paper.subject_id
+                    if subject_id not in subjects_data:
+                        subjects_data[subject_id] = {
+                            'subject': paper.subject,
+                            'total_max_score': 0,
+                            'contributions': []
+                        }
+
+                    # Calculate weighted max score
+                    weighted_max = float(paper.max_score) * (float(combo.percentage_contribution) / 100)
+                    subjects_data[subject_id]['total_max_score'] += weighted_max
+                    subjects_data[subject_id]['contributions'].append({
+                        'source_assessment': source,
+                        'paper': paper,
+                        'percentage': float(combo.percentage_contribution)
+                    })
+
+            # Create papers for combined assessment (one per subject)
+            created_papers = {}
+            for subject_id, data in subjects_data.items():
+                paper = AssessmentPaper.objects.create(
+                    assessment=combined_assessment,
+                    subject=data['subject'],
+                    paper_name=f"{data['subject'].name}",
+                    paper_number=1,
+                    abbreviation=data['subject'].abbreviation or data['subject'].code[:4].upper(),
+                    max_score=round(data['total_max_score']),
+                    percentage_score=100 / len(subjects_data) if subjects_data else 100,
+                )
+                created_papers[subject_id] = {
+                    'paper': paper,
+                    'contributions': data['contributions']
+                }
+
+            # Collect all unique students from source assessments
+            all_students = set()
+            student_classrooms = {}  # student_id -> classroom
+
+            for combo in combinations:
+                source_students = AssessmentStudent.objects.filter(
+                    assessment=combo.source_assessment
+                ).select_related('student', 'classroom')
+
+                for enrollment in source_students:
+                    all_students.add(enrollment.student_id)
+                    if enrollment.student_id not in student_classrooms:
+                        student_classrooms[enrollment.student_id] = enrollment.classroom
+
+            # Enroll students in combined assessment
+            enrolled_students = {}
+            for student_id in all_students:
+                enrollment = AssessmentStudent.objects.create(
+                    assessment=combined_assessment,
+                    student_id=student_id,
+                    classroom=student_classrooms.get(student_id)
+                )
+                enrolled_students[student_id] = enrollment
+
+            # Calculate weighted results for each student-subject
+            for subject_id, paper_data in created_papers.items():
+                combined_paper = paper_data['paper']
+                contributions = paper_data['contributions']
+
+                for student_id, combined_enrollment in enrolled_students.items():
+                    total_weighted_score = 0
+                    has_any_score = False
+                    status = 'present'
+
+                    for contribution in contributions:
+                        source_assessment = contribution['source_assessment']
+                        source_paper = contribution['paper']
+                        percentage = contribution['percentage']
+
+                        # Get student's enrollment in source assessment
+                        try:
+                            source_enrollment = AssessmentStudent.objects.get(
+                                assessment=source_assessment,
+                                student_id=student_id
+                            )
+
+                            # Get result for this paper
+                            result = AssessmentResult.objects.filter(
+                                assessment_student=source_enrollment,
+                                assessment_paper=source_paper
+                            ).first()
+
+                            if result and result.score is not None:
+                                # Weight the score by percentage
+                                weighted_score = float(result.score) * (percentage / 100)
+                                total_weighted_score += weighted_score
+                                has_any_score = True
+
+                                # Track worst status
+                                if result.status in ['absent', 'irregularity']:
+                                    if status == 'present':
+                                        status = result.status
+
+                        except AssessmentStudent.DoesNotExist:
+                            # Student not enrolled in this source assessment
+                            pass
+
+                    # Create result for combined assessment
+                    if has_any_score or status != 'present':
+                        AssessmentResult.objects.create(
+                            assessment_student=combined_enrollment,
+                            assessment_paper=combined_paper,
+                            score=round(total_weighted_score, 2) if has_any_score else None,
+                            status=status,
+                        )
+
+            # Update combined assessment status
+            combined_assessment.status = 'complete'
+            combined_assessment.save()
+
+            return Response({
+                'message': 'Assessments combined successfully',
+                'papers_created': len(created_papers),
+                'students_enrolled': len(enrolled_students),
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Combined assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error combining assessments: {e}")
+            return Response({
+                'error': f'Failed to combine assessments: {str(e)}'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

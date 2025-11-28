@@ -9118,6 +9118,7 @@ class SubjectResultsSubmissionView(APIView):
                     'term_name': assessment.term.name,
                     'level_name': assessment.curriculum_level.name,
                     'assessment_type_name': assessment.assessment_type.name,
+                    'is_closed': assessment.is_closed,
                 },
                 'subject': {
                     'id': subject.id,

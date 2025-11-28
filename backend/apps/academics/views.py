@@ -3685,6 +3685,45 @@ class AssessmentScheduleOpenView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
+class AssessmentToggleCloseView(APIView):
+    """Immediately close or open an assessment."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Toggle assessment closed status immediately."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can close/open assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Toggle the is_closed status
+            assessment.is_closed = not assessment.is_closed
+            # Clear any scheduled close/open times
+            assessment.close_at = None
+            assessment.open_at = None
+            assessment.save()
+
+            serializer = AssessmentSerializer(assessment)
+            return Response(serializer.data)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 # ===== ASSESSMENT PAPERS =====
 
 class AssessmentPaperListView(APIView):

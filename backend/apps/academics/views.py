@@ -3504,6 +3504,61 @@ class AssessmentDetailView(APIView):
                 'error': 'Assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
 
+
+class AssessmentDuplicateView(APIView):
+    """Duplicate an assessment (settings only, no data)."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Create a copy of the assessment settings."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can duplicate assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get the original assessment
+            original = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Create a duplicate with the same settings
+            duplicate = Assessment.objects.create(
+                academic_year=original.academic_year,
+                term=original.term,
+                curriculum_level=original.curriculum_level,
+                assessment_type=original.assessment_type,
+                grading_preset=original.grading_preset,
+                grading_option=original.grading_option,
+                decimal_points=original.decimal_points,
+                start_date=original.start_date,
+                end_date=original.end_date,
+                show_ranking=original.show_ranking,
+                is_combined=False,  # Duplicates start as non-combined
+                hide_parent_remarks=original.hide_parent_remarks,
+                hide_paper_results=original.hide_paper_results,
+                hide_previous_assessment=original.hide_previous_assessment,
+                category='submission',  # Reset to submission
+                status='pending',  # Reset to pending
+                is_closed=False,  # Reset to open
+            )
+
+            serializer = AssessmentSerializer(duplicate)
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 # ===== ASSESSMENT PAPERS =====
 
 class AssessmentPaperListView(APIView):

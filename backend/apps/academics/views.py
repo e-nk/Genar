@@ -8767,6 +8767,12 @@ class AssessmentResultsSubmissionView(APIView):
                 assessment=assessment
             )
 
+            # Check if assessment is closed
+            if assessment.is_closed:
+                return Response({
+                    'error': 'This assessment is closed. No changes can be made.'
+                }, status=status.HTTP_403_FORBIDDEN)
+
             # Get teacher (submitted_by)
             teacher = None
             if request.user.is_staff and hasattr(request.user, 'employee_profile'):
@@ -9192,6 +9198,12 @@ class SubjectResultsSubmissionView(APIView):
                 id=assessment_id,
                 grading_preset__curriculum__branch=branch
             )
+
+            # Check if assessment is closed
+            if assessment.is_closed:
+                return Response({
+                    'error': 'This assessment is closed. No changes can be made.'
+                }, status=status.HTTP_403_FORBIDDEN)
 
             # Get subject
             subject = Subject.objects.get(id=subject_id)

@@ -9679,6 +9679,13 @@ class AssessmentCombinationListView(APIView):
             return Response({
                 'error': 'Combined assessment not found'
             }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error fetching combinations: {e}")
+            return Response({
+                'error': f'Failed to load combinations: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class AssessmentCombinationAddView(APIView):

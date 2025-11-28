@@ -4677,12 +4677,23 @@ class ClassroomResultsView(APIView):
 
             # Calculate rankings if enabled
             if assessment.show_ranking and students_data:
-                # Sort by mean score descending (highest score = position 1)
-                students_data = sorted(students_data, key=lambda x: x['mean'], reverse=True)
+                # Separate students with XY grade (absent/irregular) from ranked students
+                ranked_students = [s for s in students_data if s['grade'] != 'XY']
+                unranked_students = [s for s in students_data if s['grade'] == 'XY']
 
-                # Assign positions
-                for idx, student in enumerate(students_data):
+                # Sort ranked students by mean score descending (highest score = position 1)
+                ranked_students = sorted(ranked_students, key=lambda x: x['mean'], reverse=True)
+
+                # Assign positions only to ranked students
+                for idx, student in enumerate(ranked_students):
                     student['position'] = idx + 1
+
+                # Unranked students (XY grade) get no position
+                for student in unranked_students:
+                    student['position'] = None
+
+                # Combine: ranked students first, then unranked at the bottom
+                students_data = ranked_students + unranked_students
 
             # Calculate subject averages
             subject_averages = []
@@ -4995,12 +5006,23 @@ class OverallStudentResultsView(APIView):
 
             # Calculate rankings if enabled
             if assessment.show_ranking and students_data:
-                # Sort by mean score descending (highest score = position 1)
-                students_data = sorted(students_data, key=lambda x: x['mean'], reverse=True)
+                # Separate students with XY grade (absent/irregular) from ranked students
+                ranked_students = [s for s in students_data if s['grade'] != 'XY']
+                unranked_students = [s for s in students_data if s['grade'] == 'XY']
 
-                # Assign positions
-                for idx, student in enumerate(students_data):
+                # Sort ranked students by mean score descending (highest score = position 1)
+                ranked_students = sorted(ranked_students, key=lambda x: x['mean'], reverse=True)
+
+                # Assign positions only to ranked students
+                for idx, student in enumerate(ranked_students):
                     student['position'] = idx + 1
+
+                # Unranked students (XY grade) get no position
+                for student in unranked_students:
+                    student['position'] = None
+
+                # Combine: ranked students first, then unranked at the bottom
+                students_data = ranked_students + unranked_students
 
             # Calculate subject averages
             subject_averages = []
@@ -6081,9 +6103,12 @@ class TopBottomPerformersView(APIView):
 
             # Get enrolled students with stored mean_score and mean_grade
             # Only include students with complete results
+            # Exclude XY (absent/irregular) students from rankings
             enrolled_query = AssessmentStudent.objects.filter(
                 assessment=assessment,
                 mean_score__isnull=False  # Only students with calculated results
+            ).exclude(
+                mean_grade='XY'  # Exclude absent/irregular students
             ).select_related('student', 'classroom', 'classroom__stream')
 
             if classroom:
@@ -6527,6 +6552,10 @@ class DeviationRankingView(APIView):
                 student_id = enrollment.student_id
                 current_score = float(enrollment.mean_score) if enrollment.mean_score else 0
 
+                # Skip XY (absent/irregular) students from deviation ranking
+                if enrollment.mean_grade == 'XY':
+                    continue
+
                 # Get previous score
                 previous_score = previous_scores.get(student_id)
 
@@ -6968,36 +6997,51 @@ class StudentAssessmentReportView(APIView):
                 )
                 enroll_mean = enroll_total / enroll_count if enroll_count > 0 else 0
 
+                # Get mean grade for this student (to check for XY)
+                enroll_mean_grade = get_grade_from_score(enroll_mean) if enroll_mean > 0 else '-'
+
                 student_scores.append({
                     'student_id': enroll.student.id,
                     'classroom_id': enroll.classroom.id if enroll.classroom else None,
-                    'mean_score': enroll_mean  # Use mean for ranking
+                    'mean_score': enroll_mean,  # Use mean for ranking
+                    'mean_grade': enroll_mean_grade  # Track grade for XY exclusion
                 })
-
-            # Sort by mean score descending (highest first)
-            student_scores.sort(key=lambda x: x['mean_score'], reverse=True)
 
             # Find current student's classroom
             current_classroom_id = enrollment.classroom.id if enrollment.classroom else None
 
-            # Calculate overall position (all students in level)
-            overall_rank = 1
-            overall_total = len(student_scores)
-            for idx, s in enumerate(student_scores):
-                if s['student_id'] == student.id:
-                    overall_rank = idx + 1
-                    break
-            overall_position = f"{overall_rank}/{overall_total}"
+            # Check if current student has XY grade (absent/irregular) - should not have position
+            current_student_is_xy = mean_grade == 'XY'
 
-            # Calculate class position (students in same classroom only)
-            class_students = [s for s in student_scores if s['classroom_id'] == current_classroom_id]
-            class_rank = 1
-            class_total = len(class_students)
-            for idx, s in enumerate(class_students):
-                if s['student_id'] == student.id:
-                    class_rank = idx + 1
-                    break
-            class_position = f"{class_rank}/{class_total}"
+            if current_student_is_xy:
+                # XY students don't get ranked
+                overall_position = '-'
+                class_position = '-'
+            else:
+                # Filter out XY students from ranking
+                rankable_students = [s for s in student_scores if s['mean_grade'] != 'XY']
+
+                # Sort by mean score descending (highest first)
+                rankable_students.sort(key=lambda x: x['mean_score'], reverse=True)
+
+                # Calculate overall position (all students in level, excluding XY)
+                overall_rank = 1
+                overall_total = len(rankable_students)
+                for idx, s in enumerate(rankable_students):
+                    if s['student_id'] == student.id:
+                        overall_rank = idx + 1
+                        break
+                overall_position = f"{overall_rank}/{overall_total}"
+
+                # Calculate class position (students in same classroom only, excluding XY)
+                class_students = [s for s in rankable_students if s['classroom_id'] == current_classroom_id]
+                class_rank = 1
+                class_total = len(class_students)
+                for idx, s in enumerate(class_students):
+                    if s['student_id'] == student.id:
+                        class_rank = idx + 1
+                        break
+                class_position = f"{class_rank}/{class_total}"
 
             # Build current assessment name
             current_assessment_name = f"{assessment.academic_year.name} {assessment.curriculum_level.name} {assessment.term.name} {'Combined' if assessment.is_combined else (assessment.assessment_type.name if assessment.assessment_type else '')}"

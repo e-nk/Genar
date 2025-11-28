@@ -4595,12 +4595,16 @@ class ClassroomResultsView(APIView):
                             'raw_total': 0,  # Sum of raw paper scores
                             'paper_count': 0,
                             'grades': [],
-                            'points': []
+                            'points': [],
+                            'has_retake': False  # Track if any paper is a retake
                         }
 
-                    if result.score is not None and result.status == 'present':
+                    # Count scores for present and retake statuses
+                    if result.score is not None and result.status in ['present', 'retake']:
                         subject_results[subject_id]['raw_total'] += float(result.score)
                         subject_results[subject_id]['paper_count'] += 1
+                    if result.status == 'retake':
+                        subject_results[subject_id]['has_retake'] = True
                     if result.grade and result.grade != '-':
                         subject_results[subject_id]['grades'].append(result.grade)
                     if result.points:
@@ -4633,14 +4637,16 @@ class ClassroomResultsView(APIView):
                         subjects_dict[subject_id] = {
                             'score': percentage,  # This is now the percentage score
                             'grade': grade,
-                            'is_assigned': True
+                            'is_assigned': True,
+                            'is_retake': data['has_retake']  # Include retake indicator
                         }
                     else:
                         # No results yet for this subject - show "-"
                         subjects_dict[subject_id] = {
                             'score': None,
                             'grade': '-',
-                            'is_assigned': True
+                            'is_assigned': True,
+                            'is_retake': False
                         }
 
                 # Calculate total and mean using grading criteria (with cached criteria)
@@ -6824,14 +6830,16 @@ class StudentAssessmentReportView(APIView):
             # Group by subject and calculate raw totals for percentage calculation
             subject_scores = {}
             for result in results:
-                if result.status == 'present' and result.score is not None:
+                if result.status in ['present', 'retake'] and result.score is not None:
                     subject_id = result.assessment_paper.subject.id
                     if subject_id not in subject_scores:
-                        subject_scores[subject_id] = {'raw_total': 0, 'grades': []}
+                        subject_scores[subject_id] = {'raw_total': 0, 'grades': [], 'has_retake': False}
 
                     subject_scores[subject_id]['raw_total'] += float(result.score)
                     if result.grade and result.grade != '-':
                         subject_scores[subject_id]['grades'].append(result.grade)
+                    if result.status == 'retake':
+                        subject_scores[subject_id]['has_retake'] = True
 
             # OPTIMIZATION: Pre-load Grade model entries for points lookup
             from apps.academics.models import Grade, GradingCriteria
@@ -6917,7 +6925,7 @@ class StudentAssessmentReportView(APIView):
             enrollment_ids = [e.id for e in all_enrollments]
             all_results = AssessmentResult.objects.filter(
                 assessment_student_id__in=enrollment_ids,
-                status='present'
+                status__in=['present', 'retake']
             ).select_related('assessment_paper__subject')
 
             # Build index of results by enrollment_id
@@ -7023,7 +7031,7 @@ class StudentAssessmentReportView(APIView):
                 # Calculate previous performance
                 prev_results = AssessmentResult.objects.filter(
                     assessment_student=previous_enrollment,
-                    status='present'
+                    status__in=['present', 'retake']
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
                 prev_subject_scores = {}
@@ -7076,7 +7084,7 @@ class StudentAssessmentReportView(APIView):
                 for prev_enroll in prev_all_enrollments:
                     prev_enroll_results = AssessmentResult.objects.filter(
                         assessment_student=prev_enroll,
-                        status='present'
+                        status__in=['present', 'retake']
                     ).select_related('assessment_paper__subject')
 
                     prev_enroll_subject_scores = {}
@@ -7227,7 +7235,7 @@ class StudentAssessmentReportView(APIView):
 
                 for paper in subject_papers:
                     paper_result = results_by_paper.get(paper.id)
-                    if paper_result and paper_result.status == 'present':
+                    if paper_result and paper_result.status in ['present', 'retake']:
                         papers_data.append({
                             'paper_code': paper.abbreviation,
                             'score': float(paper_result.score) if paper_result.score else 0,
@@ -7260,6 +7268,7 @@ class StudentAssessmentReportView(APIView):
                     'position': subject_position,
                     'remarks': subject_remarks,
                     'teacher_initials': teacher_initials,
+                    'is_retake': subject_data.get('has_retake', False),  # Track if any paper was retake
                 })
 
             # Sort subject results by subject code
@@ -7292,7 +7301,7 @@ class StudentAssessmentReportView(APIView):
                 # OPTIMIZATION: Prefetch all results for this student's enrollments
                 overview_student_results = AssessmentResult.objects.filter(
                     assessment_student_id__in=overview_enrollment_ids,
-                    status='present'
+                    status__in=['present', 'retake']
                 ).select_related('assessment_paper', 'assessment_paper__subject')
 
                 overview_results_by_enrollment = {}
@@ -7330,7 +7339,7 @@ class StudentAssessmentReportView(APIView):
                 all_overview_enrollment_ids = [e.id for e in overview_all_enrollments]
                 all_overview_results = AssessmentResult.objects.filter(
                     assessment_student_id__in=all_overview_enrollment_ids,
-                    status='present'
+                    status__in=['present', 'retake']
                 ).select_related('assessment_paper__subject')
 
                 all_overview_results_by_enrollment = {}

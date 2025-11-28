@@ -195,6 +195,14 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = 'Africa/Nairobi'
 
+# Celery Beat Schedule - Periodic Tasks
+CELERY_BEAT_SCHEDULE = {
+    'close-scheduled-assessments': {
+        'task': 'apps.academics.tasks.close_scheduled_assessments',
+        'schedule': 60.0,  # Run every 60 seconds (1 minute)
+    },
+}
+
 # CORS Configuration
 CORS_ALLOW_ALL_ORIGINS = True  # Change to specific origins in production
 CORS_ALLOW_CREDENTIALS = True

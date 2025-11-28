@@ -3559,6 +3559,68 @@ class AssessmentDuplicateView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
+class AssessmentScheduleCloseView(APIView):
+    """Schedule an assessment to close at a specific date/time."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Set the close_at datetime for an assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can schedule assessment closure'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        close_at = request.data.get('close_at')
+        if not close_at:
+            return Response({
+                'error': 'close_at datetime is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Parse and validate the datetime
+            from django.utils import timezone
+            from datetime import datetime
+
+            # Parse the datetime string
+            if isinstance(close_at, str):
+                try:
+                    close_at_dt = datetime.fromisoformat(close_at.replace('Z', '+00:00'))
+                except ValueError:
+                    return Response({
+                        'error': 'Invalid datetime format. Use ISO 8601 format.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                close_at_dt = close_at
+
+            # Ensure the datetime is in the future
+            if close_at_dt <= timezone.now():
+                return Response({
+                    'error': 'Scheduled close time must be in the future'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            assessment.close_at = close_at_dt
+            assessment.save()
+
+            serializer = AssessmentSerializer(assessment)
+            return Response(serializer.data)
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
 # ===== ASSESSMENT PAPERS =====
 
 class AssessmentPaperListView(APIView):

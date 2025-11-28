@@ -1165,6 +1165,11 @@ class Assessment(models.Model):
         default='pending'
     )
     is_closed = models.BooleanField(default=False)
+    close_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='Scheduled date and time to automatically close the assessment'
+    )
 
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)

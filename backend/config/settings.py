@@ -197,8 +197,8 @@ CELERY_TIMEZONE = 'Africa/Nairobi'
 
 # Celery Beat Schedule - Periodic Tasks
 CELERY_BEAT_SCHEDULE = {
-    'close-scheduled-assessments': {
-        'task': 'apps.academics.tasks.close_scheduled_assessments',
+    'process-scheduled-assessments': {
+        'task': 'apps.academics.tasks.process_scheduled_assessments',
         'schedule': 60.0,  # Run every 60 seconds (1 minute)
     },
 }

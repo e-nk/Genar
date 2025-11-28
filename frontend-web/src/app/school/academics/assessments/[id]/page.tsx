@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import {
   SquarePen,
@@ -58,6 +58,7 @@ interface Assessment {
   category: string;
   status: string;
   is_closed: boolean;
+  close_at: string | null;
   mean_grade: string;
   created_at: string;
   updated_at: string;
@@ -93,8 +94,16 @@ export default function AssessmentDashboardPage() {
   const [showActionsMenu, setShowActionsMenu] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [showCloseModal, setShowCloseModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [updating, setUpdating] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
+  const [closeDateTime, setCloseDateTime] = useState('');
+
+  // Ref for actions menu
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
 
   // Configuration switches
   const [hidePreviousAssessment, setHidePreviousAssessment] = useState(false);
@@ -125,6 +134,23 @@ export default function AssessmentDashboardPage() {
     fetchAssessment();
     fetchStatistics();
   }, [assessmentId]);
+
+  // Close actions menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setShowActionsMenu(false);
+      }
+    };
+
+    if (showActionsMenu) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [showActionsMenu]);
 
   const fetchAssessment = async () => {
     try {
@@ -331,13 +357,57 @@ export default function AssessmentDashboardPage() {
   };
 
   const handleCloseAssessment = () => {
-    toast.info('Close assessment coming soon!');
     setShowActionsMenu(false);
+    // Set default datetime to current time + 1 hour, formatted for datetime-local input
+    const now = new Date();
+    now.setHours(now.getHours() + 1);
+    const formatted = now.toISOString().slice(0, 16);
+    setCloseDateTime(formatted);
+    setShowCloseModal(true);
+  };
+
+  const handleConfirmScheduleClose = async () => {
+    if (!closeDateTime) {
+      toast.error('Please select a date and time');
+      return;
+    }
+
+    setScheduling(true);
+    try {
+      const response = await api.post<Assessment>(
+        `/api/school/academics/assessments/${assessmentId}/schedule-close/`,
+        { close_at: new Date(closeDateTime).toISOString() }
+      );
+      toast.success('Assessment scheduled to close successfully');
+      setShowCloseModal(false);
+      setAssessment(response);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to schedule assessment closure');
+    } finally {
+      setScheduling(false);
+    }
   };
 
   const handleDuplicate = () => {
-    toast.info('Duplicate assessment coming soon!');
     setShowActionsMenu(false);
+    setShowDuplicateModal(true);
+  };
+
+  const handleConfirmDuplicate = async () => {
+    setDuplicating(true);
+    try {
+      const response = await api.post<Assessment>(
+        `/api/school/academics/assessments/${assessmentId}/duplicate/`
+      );
+      toast.success('Assessment duplicated successfully');
+      setShowDuplicateModal(false);
+      // Navigate to the new duplicated assessment
+      router.push(`/school/academics/assessments/${response.id}`);
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to duplicate assessment');
+    } finally {
+      setDuplicating(false);
+    }
   };
 
   const handleAllAssessments = () => {
@@ -477,7 +547,7 @@ export default function AssessmentDashboardPage() {
                   Update
                 </button>
 
-                <div className="relative">
+                <div className="relative" ref={actionsMenuRef}>
                   <button
                     onClick={() => setShowActionsMenu(!showActionsMenu)}
                     className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors text-sm bg-white"
@@ -876,35 +946,32 @@ export default function AssessmentDashboardPage() {
 
       {/* Delete Confirmation Modal */}
       {showDeleteModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-6">
-            <div className="flex items-center gap-4 mb-4">
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
-                <AlertTriangle className="w-6 h-6 text-red-600" />
-              </div>
-              <div>
-                <h2 className="text-xl font-bold text-gray-900">Delete Assessment</h2>
-                <p className="text-sm text-gray-600">This action cannot be undone</p>
-              </div>
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-md w-full overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-red-600">Delete Record</h2>
             </div>
 
-            <p className="text-gray-700 mb-6">
-              Are you sure you want to delete this assessment? All associated data will be permanently removed.
-            </p>
+            {/* Content */}
+            <div className="px-6 py-4">
+              <p className="text-gray-700">All data associated will be lost.</p>
+            </div>
 
-            <div className="flex justify-end gap-3">
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
               <button
                 onClick={() => setShowDeleteModal(false)}
-                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDelete}
                 disabled={deleting}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
+                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50 text-sm font-medium"
               >
-                {deleting ? 'Deleting...' : 'Delete Assessment'}
+                {deleting ? 'Deleting...' : 'Yes, Delete'}
               </button>
             </div>
           </div>
@@ -1157,6 +1224,87 @@ export default function AssessmentDashboardPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate Confirmation Modal */}
+      {showDuplicateModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-md w-full overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-gray-900">Confirm Action</h2>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-4">
+              <p className="text-gray-700">Confirm you want to duplicate</p>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
+              <button
+                onClick={() => setShowDuplicateModal(false)}
+                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmDuplicate}
+                disabled={duplicating}
+                className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
+              >
+                {duplicating ? 'Duplicating...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Schedule Close Modal */}
+      {showCloseModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-md w-full overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-gray-900">Confirm Action</h2>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-4">
+              <p className="text-gray-700 mb-4">
+                Select the date and time when this assessment will be closed. After this time, no changes can be made to grades or entries.
+              </p>
+              <div>
+                <label className="block text-sm font-medium text-gray-900 mb-2">
+                  Date & Time
+                </label>
+                <input
+                  type="datetime-local"
+                  value={closeDateTime}
+                  onChange={(e) => setCloseDateTime(e.target.value)}
+                  className="w-full h-11 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
+              <button
+                onClick={() => setShowCloseModal(false)}
+                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmScheduleClose}
+                disabled={scheduling || !closeDateTime}
+                className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
+              >
+                {scheduling ? 'Scheduling...' : 'Submit'}
+              </button>
+            </div>
           </div>
         </div>
       )}

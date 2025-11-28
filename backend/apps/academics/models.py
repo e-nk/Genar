@@ -1170,6 +1170,11 @@ class Assessment(models.Model):
         blank=True,
         help_text='Scheduled date and time to automatically close the assessment'
     )
+    open_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text='Scheduled date and time to automatically open the assessment'
+    )
 
     # Metadata
     created_at = models.DateTimeField(auto_now_add=True)

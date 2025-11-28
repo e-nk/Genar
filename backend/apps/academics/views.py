@@ -9980,9 +9980,10 @@ class AssessmentCombineView(APIView):
                     'contributions': data['contributions']
                 }
 
-            # Collect all unique students from source assessments
+            # Collect all unique students and classrooms from source assessments
             all_students = set()
             student_classrooms = {}  # student_id -> classroom
+            all_classrooms = set()  # unique classroom ids
 
             for combo in combinations:
                 source_students = AssessmentStudent.objects.filter(
@@ -9993,6 +9994,18 @@ class AssessmentCombineView(APIView):
                     all_students.add(enrollment.student_id)
                     if enrollment.student_id not in student_classrooms:
                         student_classrooms[enrollment.student_id] = enrollment.classroom
+                    if enrollment.classroom:
+                        all_classrooms.add(enrollment.classroom_id)
+
+            # Clear existing classrooms for this combined assessment
+            AssessmentClassroom.objects.filter(assessment=combined_assessment).delete()
+
+            # Create classroom records for combined assessment
+            for classroom_id in all_classrooms:
+                AssessmentClassroom.objects.create(
+                    assessment=combined_assessment,
+                    classroom_id=classroom_id
+                )
 
             # Enroll students in combined assessment
             enrolled_students = {}

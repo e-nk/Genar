@@ -7857,6 +7857,7 @@ class StudentAssessmentReportView(APIView):
                             overview_criteria_cache[pid] = []
                         subject_ids = [cs.subject.id for cs in crit.considered_subjects.all()]
                         overview_criteria_cache[pid].append({
+                            'priority': crit.priority,  # Include priority for X/Y handling
                             'best_pick': crit.best_pick,
                             'subject_ids': subject_ids
                         })
@@ -7931,38 +7932,59 @@ class StudentAssessmentReportView(APIView):
                             assess_subject_max_scores[subj_id] = 0
                         assess_subject_max_scores[subj_id] += paper.max_score
 
-                    # Calculate raw totals per subject
-                    assess_subject_raw_totals = {}
+                    # Calculate raw totals per subject and track X/Y status
+                    assess_subject_data = {}
                     for res in assess_results:
-                        if res.score:
-                            subj_id = res.assessment_paper.subject.id
-                            if subj_id not in assess_subject_raw_totals:
-                                assess_subject_raw_totals[subj_id] = 0
-                            assess_subject_raw_totals[subj_id] += float(res.score)
+                        subj_id = res.assessment_paper.subject.id
+                        if subj_id not in assess_subject_data:
+                            assess_subject_data[subj_id] = {
+                                'raw_total': 0,
+                                'paper_count': 0,
+                                'has_absent': False,
+                                'has_irregularity': False
+                            }
+                        if res.score is not None and res.status in ['present', 'retake']:
+                            assess_subject_data[subj_id]['raw_total'] += float(res.score)
+                            assess_subject_data[subj_id]['paper_count'] += 1
+                        if res.status == 'absent':
+                            assess_subject_data[subj_id]['has_absent'] = True
+                        if res.status == 'irregularity':
+                            assess_subject_data[subj_id]['has_irregularity'] = True
 
-                    # Calculate percentage scores for each subject
+                    # Calculate percentage scores for each subject and track X/Y grades
                     assess_subject_percentage_scores = {}
-                    for subj_id, raw_total in assess_subject_raw_totals.items():
-                        max_score = assess_subject_max_scores.get(subj_id, 0)
-                        if max_score > 0:
-                            percentage = round((raw_total / max_score) * 100)
-                        else:
-                            percentage = 0
-                        assess_subject_percentage_scores[subj_id] = percentage
+                    assess_subject_grades = {}
+                    for subj_id, subj_data in assess_subject_data.items():
+                        if subj_data['has_irregularity']:
+                            assess_subject_grades[subj_id] = 'Y'
+                        elif subj_data['has_absent']:
+                            assess_subject_grades[subj_id] = 'X'
+                        elif subj_data['paper_count'] > 0:
+                            max_score = assess_subject_max_scores.get(subj_id, 0)
+                            if max_score > 0:
+                                percentage = round((subj_data['raw_total'] / max_score) * 100)
+                            else:
+                                percentage = 0
+                            assess_subject_percentage_scores[subj_id] = percentage
+                            assess_subject_grades[subj_id] = ''
 
-                    # Use grading criteria to calculate total and count (with cached criteria)
+                    # Use grading criteria to calculate total and count with X/Y handling
                     assess_criteria = overview_criteria_cache.get(assess.grading_preset_id, [])
-                    assess_total, assess_subject_count = self._calculate_total_using_criteria(
+                    assess_total, assess_subject_count, assess_special_grade = self._calculate_total_using_criteria_with_xy(
                         assess.grading_preset,
                         assess_subject_percentage_scores,
+                        assess_subject_grades,
                         criteria_cache=assess_criteria
                     )
 
-                    # Calculate mean score for grading
-                    assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
-
-                    # Get mean grade from cached OverallGrading
-                    assess_mean_grade = get_overview_grade(assess.grading_preset_id, assess_mean_score) if assess_mean_score > 0 else '-'
+                    # Determine mean grade
+                    if assess_special_grade:
+                        assess_mean_grade = assess_special_grade
+                        assess_mean_score = 0
+                        assess_total = 0
+                    else:
+                        assess_mean_score = assess_total / assess_subject_count if assess_subject_count > 0 else 0
+                        assess_mean_grade = get_overview_grade(assess.grading_preset_id, assess_mean_score) if assess_mean_score > 0 else '-'
 
                     # Calculate position using prefetched enrollments and results
                     assess_all_enrollments = overview_enrollments_by_assessment.get(assess.id, [])
@@ -7971,46 +7993,78 @@ class StudentAssessmentReportView(APIView):
                     for enroll in assess_all_enrollments:
                         enroll_results = all_overview_results_by_enrollment.get(enroll.id, [])
 
-                        # Calculate raw totals per subject for this enrollment
-                        enroll_subject_raw_totals = {}
+                        # Calculate raw totals per subject for this enrollment with X/Y tracking
+                        enroll_subject_data = {}
                         for res in enroll_results:
-                            if res.score:
-                                subj_id = res.assessment_paper.subject.id
-                                if subj_id not in enroll_subject_raw_totals:
-                                    enroll_subject_raw_totals[subj_id] = 0
-                                enroll_subject_raw_totals[subj_id] += float(res.score)
+                            subj_id = res.assessment_paper.subject.id
+                            if subj_id not in enroll_subject_data:
+                                enroll_subject_data[subj_id] = {
+                                    'raw_total': 0,
+                                    'paper_count': 0,
+                                    'has_absent': False,
+                                    'has_irregularity': False
+                                }
+                            if res.score is not None and res.status in ['present', 'retake']:
+                                enroll_subject_data[subj_id]['raw_total'] += float(res.score)
+                                enroll_subject_data[subj_id]['paper_count'] += 1
+                            if res.status == 'absent':
+                                enroll_subject_data[subj_id]['has_absent'] = True
+                            if res.status == 'irregularity':
+                                enroll_subject_data[subj_id]['has_irregularity'] = True
 
-                        # Calculate percentage scores for each subject
+                        # Calculate percentage scores and track X/Y grades
                         enroll_subject_percentage_scores = {}
-                        for subj_id, raw_total in enroll_subject_raw_totals.items():
-                            max_score = assess_subject_max_scores.get(subj_id, 0)
-                            if max_score > 0:
-                                percentage = round((raw_total / max_score) * 100)
-                            else:
-                                percentage = 0
-                            enroll_subject_percentage_scores[subj_id] = percentage
+                        enroll_subject_grades = {}
+                        for subj_id, subj_data in enroll_subject_data.items():
+                            if subj_data['has_irregularity']:
+                                enroll_subject_grades[subj_id] = 'Y'
+                            elif subj_data['has_absent']:
+                                enroll_subject_grades[subj_id] = 'X'
+                            elif subj_data['paper_count'] > 0:
+                                max_score = assess_subject_max_scores.get(subj_id, 0)
+                                if max_score > 0:
+                                    percentage = round((subj_data['raw_total'] / max_score) * 100)
+                                else:
+                                    percentage = 0
+                                enroll_subject_percentage_scores[subj_id] = percentage
+                                enroll_subject_grades[subj_id] = ''
 
-                        # Use grading criteria to calculate total (with cached criteria)
-                        enroll_total, _ = self._calculate_total_using_criteria(
+                        # Use grading criteria with X/Y handling
+                        enroll_total, enroll_count, enroll_special_grade = self._calculate_total_using_criteria_with_xy(
                             assess.grading_preset,
                             enroll_subject_percentage_scores,
+                            enroll_subject_grades,
                             criteria_cache=assess_criteria
                         )
 
+                        # Determine mean grade for ranking exclusion
+                        if enroll_special_grade:
+                            enroll_mean_grade = enroll_special_grade
+                        else:
+                            enroll_mean = enroll_total / enroll_count if enroll_count > 0 else 0
+                            enroll_mean_grade = get_overview_grade(assess.grading_preset_id, enroll_mean) if enroll_mean > 0 else '-'
+
                         assess_student_scores.append({
                             'student_id': enroll.student.id,
-                            'total_score': enroll_total
+                            'total_score': enroll_total,
+                            'mean_grade': enroll_mean_grade
                         })
 
-                    assess_student_scores.sort(key=lambda x: x['total_score'], reverse=True)
+                    # Filter out X/Y/XY students from ranking
+                    rankable_scores = [s for s in assess_student_scores if s['mean_grade'] not in ['X', 'Y', 'XY']]
+                    rankable_scores.sort(key=lambda x: x['total_score'], reverse=True)
 
-                    # Find position
-                    assess_rank = 1
-                    assess_total_students = len(assess_student_scores)
-                    for idx, s in enumerate(assess_student_scores):
-                        if s['student_id'] == student.id:
-                            assess_rank = idx + 1
-                            break
+                    # Find position (or '-' if current student has X/Y/XY)
+                    if assess_mean_grade in ['X', 'Y', 'XY']:
+                        assess_rank = '-'
+                        assess_total_students = len(rankable_scores)
+                    else:
+                        assess_rank = 1
+                        assess_total_students = len(rankable_scores)
+                        for idx, s in enumerate(rankable_scores):
+                            if s['student_id'] == student.id:
+                                assess_rank = idx + 1
+                                break
 
                     results_overview.append({
                         'level_abbr': level_abbr,

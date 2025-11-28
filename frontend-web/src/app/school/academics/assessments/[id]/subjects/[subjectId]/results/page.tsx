@@ -129,26 +129,35 @@ export default function SubjectResultsPage() {
     const studentResult = currentResults.find(r => r.enrollment_id === enrollmentId);
     if (!studentResult) return;
 
-    // Check if all papers have scores and calculate total
+    // If status is absent or irregularity, don't recalculate - keep X or Y grade
+    if (studentResult.status === 'absent' || studentResult.status === 'irregularity') {
+      return;
+    }
+
+    // Calculate total from papers that have scores (present papers only)
     let totalScore = 0;
-    let allPapersEntered = true;
+    let totalMaxScoreForPresentPapers = 0;
+    let hasAnyScore = false;
 
     for (const paper of papers) {
       const paperData = studentResult.papers[paper.id];
-      if (!paperData || paperData.score === null || paperData.score === '') {
-        allPapersEntered = false;
-        break;
+
+      // Count papers that are present or retake and have scores
+      if (paperData && (paperData.status === 'present' || paperData.status === 'retake') && paperData.score !== null && paperData.score !== '') {
+        const scoreNum = typeof paperData.score === 'string' ? parseFloat(paperData.score) : paperData.score;
+        if (!isNaN(scoreNum)) {
+          totalScore += scoreNum;
+          totalMaxScoreForPresentPapers += paper.max_score;
+          hasAnyScore = true;
+        }
+      } else if (paperData && (paperData.status === 'absent' || paperData.status === 'irregularity')) {
+        // Paper is absent/irregularity - count as 0 but still add to max score
+        totalMaxScoreForPresentPapers += paper.max_score;
       }
-      const scoreNum = typeof paperData.score === 'string' ? parseFloat(paperData.score) : paperData.score;
-      if (isNaN(scoreNum)) {
-        allPapersEntered = false;
-        break;
-      }
-      totalScore += scoreNum;
     }
 
-    if (!allPapersEntered) {
-      // Clear total grade if not all papers entered
+    if (!hasAnyScore) {
+      // Clear total grade if no papers have scores
       setResults(prev => prev.map(r =>
         r.enrollment_id === enrollmentId
           ? { ...r, total_score: null, total_grade: '', total_points: null }
@@ -157,7 +166,7 @@ export default function SubjectResultsPage() {
       return;
     }
 
-    // Calculate percentage locally for immediate display
+    // Calculate percentage based on total max score (all papers)
     const percentage = totalMaxScore > 0 ? Math.round((totalScore / totalMaxScore) * 100) : 0;
 
     setCalculatingGrades(prev => new Set(prev).add(enrollmentId));
@@ -208,11 +217,13 @@ export default function SubjectResultsPage() {
       const payload = {
         results: currentResults.map(r => ({
           enrollment_id: r.enrollment_id,
+          status: r.status, // Include overall status
           papers: Object.fromEntries(
             Object.entries(r.papers).map(([paperId, data]) => [
               paperId,
               {
-                score: data.status === 'present' && data.score !== null && data.score !== ''
+                // Save score if it exists, regardless of status
+                score: data.score !== null && data.score !== ''
                   ? (typeof data.score === 'string' ? data.score : String(data.score))
                   : null,
                 status: data.status
@@ -264,13 +275,47 @@ export default function SubjectResultsPage() {
     setResults(prev => prev.map(result => {
       if (result.enrollment_id === enrollmentId) {
         const newPapers = { ...result.papers };
+        const currentPaperStatus = newPapers[paperId]?.status || 'present';
+
+        // If entering a score and current status is absent/irregularity, auto-switch to present
+        const newStatus = (score !== null && score !== '' && (currentPaperStatus === 'absent' || currentPaperStatus === 'irregularity'))
+          ? 'present'
+          : currentPaperStatus;
+
         newPapers[paperId] = {
           ...newPapers[paperId],
           score: score,
-          status: newPapers[paperId]?.status || 'present',
+          status: newStatus,
           grade: newPapers[paperId]?.grade || '',
         };
-        return { ...result, papers: newPapers };
+
+        // Check if all papers are now present to update overall status
+        const allPapersPresent = papers.every(p => {
+          const pData = p.id === paperId ? newPapers[paperId] : newPapers[p.id];
+          return pData?.status === 'present';
+        });
+
+        // Check if any paper has absent or irregularity status
+        const hasAbsent = papers.some(p => {
+          const pData = p.id === paperId ? newPapers[paperId] : newPapers[p.id];
+          return pData?.status === 'absent';
+        });
+        const hasIrregularity = papers.some(p => {
+          const pData = p.id === paperId ? newPapers[paperId] : newPapers[p.id];
+          return pData?.status === 'irregularity';
+        });
+
+        // Determine overall status
+        let overallStatus = result.status;
+        if (allPapersPresent) {
+          overallStatus = 'present';
+        } else if (hasAbsent && !hasIrregularity) {
+          overallStatus = 'absent';
+        } else if (hasIrregularity) {
+          overallStatus = 'irregularity';
+        }
+
+        return { ...result, papers: newPapers, status: overallStatus };
       }
       return result;
     }));
@@ -287,28 +332,62 @@ export default function SubjectResultsPage() {
   };
 
   const handleStatusChange = (enrollmentId: number, status: string) => {
+    // Check if status is one that allows grading (present or retake)
+    const allowsGrading = status === 'present' || status === 'retake';
+
     setResults(prev => prev.map(result => {
       if (result.enrollment_id === enrollmentId) {
         const newPapers = { ...result.papers };
-        // Update status for all papers
+        // Update status for all papers but keep scores if they exist
         papers.forEach(paper => {
+          const existingScore = newPapers[paper.id]?.score;
           newPapers[paper.id] = {
-            score: status !== 'present' ? null : newPapers[paper.id]?.score,
-            grade: status !== 'present' ? '-' : newPapers[paper.id]?.grade || '',
+            score: existingScore, // Keep existing score
+            grade: allowsGrading ? newPapers[paper.id]?.grade || '' : '-',
             status: status,
           };
         });
+
+        // Determine the total_grade display based on status
+        let totalGrade = '';
+        let totalScore: number | null = null;
+        let totalPoints: number | null = null;
+        if (status === 'absent') {
+          totalGrade = 'X';
+          totalScore = 0;
+          totalPoints = 0;
+        } else if (status === 'irregularity') {
+          totalGrade = 'Y';
+          totalScore = 0;
+          totalPoints = 0;
+        } else {
+          // Present or Retake - keep existing values, will be recalculated
+          totalGrade = result.total_grade;
+          totalScore = result.total_score;
+          totalPoints = result.total_points;
+        }
+
         return {
           ...result,
           papers: newPapers,
           status,
-          total_grade: status !== 'present' ? '-' : '',
-          total_score: status !== 'present' ? null : result.total_score,
-          total_points: status !== 'present' ? null : result.total_points
+          total_grade: totalGrade,
+          total_score: totalScore,
+          total_points: totalPoints
         };
       }
       return result;
     }));
+
+    // Trigger grade recalculation for present and retake statuses
+    if (status === 'present' || status === 'retake') {
+      if (gradeCalculationTimeoutRef.current[enrollmentId]) {
+        clearTimeout(gradeCalculationTimeoutRef.current[enrollmentId]);
+      }
+      gradeCalculationTimeoutRef.current[enrollmentId] = setTimeout(() => {
+        calculateSubjectGrade(enrollmentId);
+      }, 300);
+    }
 
     // Trigger auto-save
     if (saveTimeoutRef.current) {
@@ -421,7 +500,32 @@ export default function SubjectResultsPage() {
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {results.map((result) => {
-                  const isNotPresent = result.status !== 'present';
+                  const isAbsent = result.status === 'absent';
+                  const isIrregularity = result.status === 'irregularity';
+                  const isRetake = result.status === 'retake';
+
+                  // Determine grading display based on status
+                  const getGradingDisplay = () => {
+                    if (isAbsent) {
+                      return { text: 'X- 0', className: 'bg-red-100 text-red-700 border border-red-200' };
+                    }
+                    if (isIrregularity) {
+                      return { text: 'Y- 0', className: 'bg-orange-100 text-orange-700 border border-orange-200' };
+                    }
+                    if (result.total_grade && result.total_score !== null) {
+                      return {
+                        text: `${result.total_grade}- ${result.total_score}`,
+                        className: 'bg-green-100 text-green-700 border border-green-200'
+                      };
+                    }
+                    if (result.total_score !== null) {
+                      return { text: String(result.total_score), className: 'bg-gray-100 text-gray-500 border border-gray-200' };
+                    }
+                    return { text: '-', className: 'bg-gray-100 text-gray-500 border border-gray-200' };
+                  };
+
+                  const gradingDisplay = getGradingDisplay();
+
                   return (
                     <tr key={result.enrollment_id} className="hover:bg-gray-50">
                       <td className="py-2 px-3 text-xs">
@@ -430,6 +534,9 @@ export default function SubjectResultsPage() {
                       </td>
                       {papers.map(paper => {
                         const paperData = result.papers[paper.id] || { score: null, status: 'present', grade: '' };
+                        const paperIsAbsent = paperData.status === 'absent';
+                        const paperIsIrregularity = paperData.status === 'irregularity';
+
                         return (
                           <td key={paper.id} className="py-2 px-3 text-xs text-center">
                             <input
@@ -439,8 +546,11 @@ export default function SubjectResultsPage() {
                               step="0.01"
                               value={paperData.score === null ? '' : paperData.score}
                               onChange={(e) => handleScoreChange(result.enrollment_id, paper.id, e.target.value)}
-                              disabled={isNotPresent}
-                              className="w-16 px-2 py-1 text-center border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-navy disabled:bg-gray-100 disabled:cursor-not-allowed"
+                              className={`w-16 px-2 py-1 text-center border rounded focus:outline-none focus:ring-1 focus:ring-school-primary-navy ${
+                                paperIsAbsent ? 'border-red-300 bg-red-50' :
+                                paperIsIrregularity ? 'border-orange-300 bg-orange-50' :
+                                'border-gray-300'
+                              }`}
                               placeholder="0"
                             />
                           </td>
@@ -450,7 +560,11 @@ export default function SubjectResultsPage() {
                         <select
                           value={result.status}
                           onChange={(e) => handleStatusChange(result.enrollment_id, e.target.value)}
-                          className="px-2 py-1 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-school-primary-navy"
+                          className={`px-2 py-1 border rounded text-xs focus:outline-none focus:ring-1 focus:ring-school-primary-navy ${
+                            isAbsent ? 'border-red-300 bg-red-50 text-red-700' :
+                            isIrregularity ? 'border-orange-300 bg-orange-50 text-orange-700' :
+                            'border-gray-300'
+                          }`}
                         >
                           <option value="present">Present</option>
                           <option value="absent">Absent</option>
@@ -463,18 +577,10 @@ export default function SubjectResultsPage() {
                           {calculatingGrades.has(result.enrollment_id) && (
                             <Loader2 className="w-3 h-3 animate-spin text-gray-400" />
                           )}
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium ${
-                            result.total_grade && result.total_grade !== '-'
-                              ? 'bg-green-100 text-green-700 border border-green-200'
-                              : 'bg-gray-100 text-gray-500 border border-gray-200'
-                          }`}>
-                            {result.total_grade && result.total_score !== null
-                              ? `${result.total_grade} ${result.total_score}`
-                              : result.total_score !== null
-                                ? result.total_score
-                                : '-'}
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded font-medium ${gradingDisplay.className}`}>
+                            {gradingDisplay.text}
                           </span>
-                          {result.status === 'retake' && (
+                          {isRetake && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-xs bg-blue-100 text-blue-700 border border-blue-200">
                               R
                             </span>

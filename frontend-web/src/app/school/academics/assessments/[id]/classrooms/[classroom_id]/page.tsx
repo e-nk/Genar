@@ -50,6 +50,7 @@ interface StudentResult {
       score: number | null;
       grade: string;
       is_assigned: boolean;
+      is_retake?: boolean;
     };
   };
   total: number;
@@ -350,6 +351,7 @@ export default function ClassroomResultsPage() {
                           {subjectResult && subjectResult.is_assigned ? (
                             <span className="font-medium text-gray-900">
                               {subjectResult.score !== null ? subjectResult.score : '-'}
+                              {subjectResult.is_retake && <sup className="text-blue-600 ml-0.5">R</sup>}
                             </span>
                           ) : (
                             <span className="text-gray-400">-</span>
@@ -364,7 +366,11 @@ export default function ClassroomResultsPage() {
                       {student.mean}
                     </td>
                     <td className="py-1.5 px-2 text-xs text-center">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-medium">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded font-medium ${
+                        ['X', 'Y', 'XY'].includes(student.grade)
+                          ? 'bg-gray-100 text-gray-500 border border-gray-300'
+                          : 'bg-green-100 text-green-700 border border-green-200'
+                      }`}>
                         {student.grade}
                       </span>
                     </td>

@@ -17,6 +17,8 @@ import {
   TrendingUpDown,
   ClipboardList,
   ChevronsUpDown,
+  BookOpen,
+  GitCompareArrows,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -315,8 +317,51 @@ export default function AssessmentReportsPage() {
             </div>
           </div>
 
-          {/* Placeholder for future report cards */}
-          {/* You can add more cards here following the same pattern */}
+          {/* Subject Top & Bottom Performers Card */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow flex flex-col h-full">
+            <div className="p-6 flex flex-col flex-1">
+              <div className="flex items-center gap-3 mb-3">
+                <BookOpen className="w-6 h-6 text-school-primary-navy" />
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Subject Top & Bottom
+                </h3>
+              </div>
+              <p className="text-sm text-gray-600 mb-6 flex-1">
+                Top and bottom performers per subject
+              </p>
+              <Button
+                onClick={() => router.push(`/school/academics/assessments/${assessmentId}/reports/subject-top-bottom`)}
+                className="w-full flex items-center justify-center gap-2"
+                style={{ backgroundColor: branding.primary_color }}
+              >
+                <MousePointerClick className="w-4 h-4" />
+                View Details
+              </Button>
+            </div>
+          </div>
+
+          {/* Deviation Ranking Card */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition-shadow flex flex-col h-full">
+            <div className="p-6 flex flex-col flex-1">
+              <div className="flex items-center gap-3 mb-3">
+                <GitCompareArrows className="w-6 h-6 text-school-primary-navy" />
+                <h3 className="text-lg font-semibold text-gray-900">
+                  Deviation Ranking
+                </h3>
+              </div>
+              <p className="text-sm text-gray-600 mb-6 flex-1">
+                Student deviation from class mean
+              </p>
+              <Button
+                onClick={() => router.push(`/school/academics/assessments/${assessmentId}/reports/deviation-ranking`)}
+                className="w-full flex items-center justify-center gap-2"
+                style={{ backgroundColor: branding.primary_color }}
+              >
+                <MousePointerClick className="w-4 h-4" />
+                View Details
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </A4Container>

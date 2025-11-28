@@ -58,8 +58,11 @@ interface SubjectPaper {
   abbreviation: string;
   max_score: number;
   percentage_score: number;
+  percentage_manual: boolean;
   status: string;
-  subject_has_grading: boolean; // Subject has grading configuration
+  subject_total_percentage: number; // Total % of all papers for this subject
+  subject_total_max_score: number; // Total max score of all papers for this subject
+  subject_status: string; // 'complete' if total % = 100, otherwise 'pending'
 }
 
 export default function SubjectPapersPage() {
@@ -228,12 +231,14 @@ export default function SubjectPapersPage() {
           abbreviation: paper.subject_abbreviation,
         },
         papers: [],
-        status: paper.subject_has_grading ? 'complete' : 'pending', // Status from has_grading
+        totalPercentage: paper.subject_total_percentage || 0,
+        totalMaxScore: paper.subject_total_max_score || 0,
+        status: paper.subject_status || 'pending', // Status based on % adding to 100
       };
     }
     acc[paper.subject].papers.push(paper);
     return acc;
-  }, {} as Record<number, { subject: { id: number; name: string; code: string; abbreviation: string }; papers: SubjectPaper[]; status: string }>);
+  }, {} as Record<number, { subject: { id: number; name: string; code: string; abbreviation: string }; papers: SubjectPaper[]; totalPercentage: number; totalMaxScore: number; status: string }>);
 
   if (loading) {
     return (
@@ -345,23 +350,27 @@ export default function SubjectPapersPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-200">
-                  {Object.values(groupedPapers).map(({ subject, papers, status }) => (
+                  {Object.values(groupedPapers).map(({ subject, papers, totalPercentage, totalMaxScore, status }) => (
                     <React.Fragment key={`subject-group-${subject.id}`}>
                       {/* Subject Row */}
                       <tr className="bg-gray-50">
                         <td className="py-2 px-3">
                           <span className="text-xs font-bold text-gray-900">{subject.name}</span>
                         </td>
-                        <td className="py-2 px-3 text-xs">-</td>
+                        <td className="py-2 px-3 text-xs text-gray-500">{papers.length} paper{papers.length !== 1 ? 's' : ''}</td>
                         <td className="py-2 px-3">
                           <span className="text-xs font-bold text-gray-900">{subject.code}</span>
                         </td>
                         <td className="py-2 px-3">
                           <span className="text-xs font-bold text-gray-900">{subject.abbreviation}</span>
                         </td>
-                        <td className="py-2 px-3 text-xs">-</td>
                         <td className="py-2 px-3">
-                          <span className="text-xs font-bold text-gray-900">100</span>
+                          <span className="text-xs font-bold text-gray-900">{totalMaxScore}</span>
+                        </td>
+                        <td className="py-2 px-3">
+                          <span className={`text-xs font-bold ${Math.abs(totalPercentage - 100) < 0.01 ? 'text-green-700' : 'text-red-600'}`}>
+                            {totalPercentage.toFixed(2)}%
+                          </span>
                         </td>
                         <td className="py-2 px-3">
                           <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium capitalize ${getStatusBadgeColor(status)}`}>
@@ -399,9 +408,12 @@ export default function SubjectPapersPage() {
                             <span className="text-xs text-gray-900">{paper.max_score}</span>
                           </td>
                           <td className="py-2 px-3">
-                            <span className="text-xs text-gray-900">{paper.percentage_score || 100}</span>
+                            <span className={`text-xs ${paper.percentage_manual ? 'text-blue-600 font-medium' : 'text-gray-900'}`}>
+                              {paper.percentage_score ? parseFloat(String(paper.percentage_score)).toFixed(2) : '0.00'}%
+                              {paper.percentage_manual && <span className="ml-1 text-[10px] text-blue-500">(manual)</span>}
+                            </span>
                           </td>
-                          <td className="py-2 px-3 text-xs">-</td>
+                          <td className="py-2 px-3 text-xs text-gray-400">-</td>
                           <td className="py-2 px-3 text-right">
                             <button
                               onClick={() => handleEdit(paper)}

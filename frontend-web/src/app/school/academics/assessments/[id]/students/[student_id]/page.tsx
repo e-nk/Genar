@@ -79,6 +79,7 @@ interface SubjectResult {
   position: string;
   remarks: string;
   teacher_initials: string;
+  is_retake?: boolean;
 }
 
 interface AssessmentOverview {
@@ -578,7 +579,9 @@ ${data.branch.name} call ${data.branch.phone}`;
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.total_score}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_score}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.mean_points}</td>
-                    <td className="px-2 py-1.5 text-center font-extrabold text-gray-900 border border-gray-300">{data.current_performance.mean_grade}</td>
+                    <td className={`px-2 py-1.5 text-center font-extrabold border border-gray-300 ${
+                      ['X', 'Y', 'XY'].includes(data.current_performance.mean_grade) ? 'text-gray-500' : 'text-gray-900'
+                    }`}>{data.current_performance.mean_grade}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.class_position}</td>
                     <td className="px-2 py-1.5 text-center text-gray-900 border border-gray-300">{data.current_performance.overall_position}</td>
                   </tr>
@@ -695,6 +698,7 @@ ${data.branch.name} call ${data.branch.phone}`;
                       </td>
                       <td className="px-1.5 py-1.5 text-center font-extrabold text-gray-900 border border-gray-300">
                         {subject.grade}
+                        {subject.is_retake && <sup className="text-blue-600 ml-0.5">R</sup>}
                       </td>
                       <td className="px-1.5 py-1.5 text-center font-semibold text-gray-900 border border-gray-300">
                         {subject.points}

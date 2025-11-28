@@ -359,7 +359,11 @@ export default function OverallStudentResultsPage() {
                           {student.mean}
                         </td>
                         <td className="py-1.5 px-2 text-xs text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded bg-green-100 text-green-700 border border-green-200 font-medium">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded font-medium ${
+                            ['X', 'Y', 'XY'].includes(student.grade)
+                              ? 'bg-gray-100 text-gray-500 border border-gray-300'
+                              : 'bg-green-100 text-green-700 border border-green-200'
+                          }`}>
                             {student.grade}
                           </span>
                         </td>

@@ -2,58 +2,85 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Edit2, Plus, Trash2, Copy, ChevronDown } from 'lucide-react';
+import {
+  SquarePen,
+  ChevronDown,
+  ChevronRight,
+  Trash2,
+  X,
+  AlertTriangle,
+  Calendar,
+  GraduationCap
+} from 'lucide-react';
+import Link from 'next/link';
 import { toast } from 'sonner';
-import { financeService, FeeStructure, Account } from '@/lib/financeService';
+import { financeService, FeeStructure } from '@/lib/financeService';
+import { api } from '@/lib/api';
 import A4Container from '@/components/A4Container';
-import { useConfirm } from '@/components/ui/confirm-dialog';
+import ActivityCard from '@/components/school/ActivityCard';
+
+interface ClassroomInfo {
+  id: number;
+  name: string;
+  code: string;
+  student_count: number;
+  active_students_count: number;
+  total_students_count: number;
+}
+
+interface Term {
+  id: number;
+  name: string;
+  abbreviation: string;
+  term_number: number;
+  start_date: string;
+  end_date: string;
+  is_current: boolean;
+  is_active: boolean;
+}
 
 export default function FeeStructureDetailPage() {
   const params = useParams();
   const router = useRouter();
   const id = parseInt(params.id as string);
-  const confirm = useConfirm();
 
   const [structure, setStructure] = useState<FeeStructure | null>(null);
+  const [classrooms, setClassrooms] = useState<ClassroomInfo[]>([]);
+  const [terms, setTerms] = useState<Term[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeSessionId, setActiveSessionId] = useState<number | null>(null);
-  const [showAddItemModal, setShowAddItemModal] = useState(false);
-  const [showCopyModal, setShowCopyModal] = useState(false);
-  const [incomeAccounts, setIncomeAccounts] = useState<Account[]>([]);
-  const [submitting, setSubmitting] = useState(false);
-	const [showActionsMenu, setShowActionsMenu] = useState(false);
-
-
-  const [itemFormData, setItemFormData] = useState({
-    income_account: '',
+  const [showActionsMenu, setShowActionsMenu] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showUpdateModal, setShowUpdateModal] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateFormData, setUpdateFormData] = useState({
     name: '',
-    description: '',
-    amount: '',
-    is_optional: false,
-    order: 1,
-  });
-
-  const [copyFormData, setCopyFormData] = useState({
-    source_session_id: '',
-    target_session_id: '',
+    is_active: true
   });
 
   useEffect(() => {
     fetchStructure();
-    fetchIncomeAccounts();
   }, [id]);
-
-  useEffect(() => {
-    if (structure && structure.sessions.length > 0 && !activeSessionId) {
-      setActiveSessionId(structure.sessions[0].id);
-    }
-  }, [structure]);
 
   const fetchStructure = async () => {
     try {
       setLoading(true);
       const data = await financeService.getFeeStructure(id);
       setStructure(data);
+      setUpdateFormData({
+        name: data.name,
+        is_active: data.is_active
+      });
+
+      // Fetch classroom details with student counts
+      if (data.classes && data.classes.length > 0) {
+        fetchClassrooms(data.classes);
+      }
+
+      // Fetch terms from the academic year
+      if (data.academic_year) {
+        fetchTerms(data.academic_year);
+      }
     } catch (error) {
       toast.error('Failed to load fee structure');
       router.push('/school/finance/fee-structures');
@@ -62,484 +89,349 @@ export default function FeeStructureDetailPage() {
     }
   };
 
-  const fetchIncomeAccounts = async () => {
+  const fetchClassrooms = async (classIds: number[]) => {
     try {
-      const data = await financeService.getAccounts({ 
-        account_type: 'income',
-        is_active: true 
-      });
-      setIncomeAccounts(data);
+      const data = await api.get<{ classes: ClassroomInfo[] }>('/api/school/academics/classrooms');
+      const filteredClasses = (data.classes || []).filter(c => classIds.includes(c.id));
+      setClassrooms(filteredClasses);
     } catch (error) {
-      console.error('Failed to load income accounts');
+      console.error('Failed to load classrooms');
     }
   };
 
-  const handleAddItem = () => {
-    if (!activeSessionId) {
-      toast.error('Please select a session first');
-      return;
-    }
-    setItemFormData({
-      income_account: '',
-      name: '',
-      description: '',
-      amount: '',
-      is_optional: false,
-      order: 1,
-    });
-    setShowAddItemModal(true);
-  };
-
-  const handleIncomeAccountChange = (accountId: string) => {
-    const account = incomeAccounts.find(acc => acc.id.toString() === accountId);
-    if (account) {
-      setItemFormData({
-        ...itemFormData,
-        income_account: accountId,
-        name: account.name,
-        description: account.description || '',
-      });
+  const fetchTerms = async (academicYearId: number) => {
+    try {
+      const data = await api.get<{ terms: Term[] }>(`/api/school/academics/academic-years/${academicYearId}/terms`);
+      setTerms(data.terms || []);
+    } catch (error) {
+      console.error('Failed to load terms');
     }
   };
 
   const handleDelete = async () => {
-    setShowActionsMenu(false);
-
-    if (!structure) return;
-
-    const confirmed = await confirm({
-      title: 'Delete Fee Structure',
-      message: `Are you sure you want to delete "${structure.name}"?\n\nThis will permanently delete:\n- All ${structure.sessions.length} academic sessions\n- All fee items in those sessions\n- Any invoices generated from this structure\n\nThis action cannot be undone!`,
-      confirmText: 'Delete',
-      variant: 'danger',
-    });
-
-    if (!confirmed) return;
-
-    // Double confirmation for destructive action
-    const doubleConfirm = await confirm({
-      title: 'Final Warning',
-      message: 'This will delete ALL data related to this fee structure. Are you absolutely sure?',
-      confirmText: 'Yes, Delete Everything',
-      variant: 'danger',
-    });
-
-    if (!doubleConfirm) return;
-
+    setDeleting(true);
     try {
-      await financeService.deleteFeeStructure(structure.id);
-			toast.success('Fee structure deleted successfully');
-			router.push('/school/finance/fee-structures');
-		} catch (error: any) {
-			toast.error(error.message || 'Failed to delete fee structure');
-		}
-	};
-
-  const handleSubmitItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!itemFormData.income_account || !itemFormData.amount) {
-      toast.error('Income account and amount are required');
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-      await financeService.createFeeItem({
-        session: activeSessionId!,
-        name: itemFormData.name,
-        description: itemFormData.description,
-        amount: itemFormData.amount,
-        is_optional: itemFormData.is_optional,
-        order: itemFormData.order,
-        income_account: parseInt(itemFormData.income_account),
-      });
-
-      toast.success('Fee item added successfully');
-      setShowAddItemModal(false);
-      fetchStructure();
+      await financeService.deleteFeeStructure(id);
+      toast.success('Fee structure deleted successfully');
+      router.push('/school/finance/fee-structures');
     } catch (error: any) {
-      toast.error(error.message || 'Failed to add fee item');
+      toast.error(error.message || 'Failed to delete fee structure');
     } finally {
-      setSubmitting(false);
+      setDeleting(false);
     }
   };
 
-  const handleDeleteItem = async (itemId: number) => {
-    const confirmed = await confirm({
-      title: 'Delete Fee Item',
-      message: 'Delete this fee item? This action cannot be undone.',
-      confirmText: 'Delete',
-      variant: 'danger',
-    });
-
-    if (!confirmed) {
-      return;
-    }
-
-    try {
-      await financeService.deleteFeeItem(itemId);
-      toast.success('Fee item deleted successfully');
-      fetchStructure();
-    } catch (error: any) {
-      toast.error(error.message || 'Failed to delete fee item');
-    }
-  };
-
-  const handleCopyFromStructure = async (e: React.FormEvent) => {
+  const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
-
-    if (!copyFormData.source_session_id || !copyFormData.target_session_id) {
-      toast.error('Please select both source and target sessions');
+    if (!updateFormData.name.trim()) {
+      toast.error('Name is required');
       return;
     }
-
+    setUpdating(true);
     try {
-      setSubmitting(true);
-      const result = await financeService.copyFromStructure(
-        id,
-        parseInt(copyFormData.source_session_id),
-        parseInt(copyFormData.target_session_id)
-      );
-
-      toast.success(result.message || 'Fee items copied successfully');
-      setShowCopyModal(false);
+      await financeService.updateFeeStructure(id, updateFormData);
+      toast.success('Fee structure updated successfully');
+      setShowUpdateModal(false);
       fetchStructure();
     } catch (error: any) {
-      toast.error(error.message || 'Failed to copy fee items');
+      toast.error(error.message || 'Failed to update fee structure');
     } finally {
-      setSubmitting(false);
+      setUpdating(false);
     }
   };
 
-  const formatCurrency = (amount: string) => {
-    return new Intl.NumberFormat('en-KE', {
-      style: 'currency',
-      currency: 'KES',
-    }).format(parseFloat(amount));
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric'
+    });
   };
 
-  const activeSession = structure?.sessions.find((s) => s.id === activeSessionId);
+  // Calculate total students from classrooms
+  const totalStudents = classrooms.reduce((sum, c) => sum + (c.active_students_count || 0), 0);
 
   if (loading) {
     return (
-      <A4Container>
-        <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-blue"></div>
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-school-primary-navy border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <p className="text-gray-600">Loading...</p>
         </div>
-      </A4Container>
+      </div>
     );
   }
 
   if (!structure) {
-    return null;
+    return (
+      <div className="text-center py-12">
+        <p className="text-gray-600">Fee structure not found</p>
+        <button
+          onClick={() => router.back()}
+          className="mt-4 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+        >
+          Go Back
+        </button>
+      </div>
+    );
   }
 
   return (
-    <A4Container>
-      <div className="space-y-4">
-        {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-school-primary-blue text-white rounded-t-lg">
-					<button
-						onClick={() => router.back()}
-						className="p-1 hover:bg-white/10 rounded"
-					>
-						<ArrowLeft className="w-5 h-5" />
-					</button>
-					<div className="flex-1">
-						<h1 className="text-lg font-semibold">{structure.name}</h1>
-						<p className="text-sm text-white/80">Fee Structure</p>
-					</div>
-					<div className="flex gap-2">
-						<button
-							onClick={() => router.push(`/school/finance/fee-structures/${id}/edit`)}
-							className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
-						>
-							<Edit2 className="w-4 h-4" />
-							Update
-						</button>
-						<button
-							onClick={() => setShowCopyModal(true)}
-							className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
-						>
-							<Copy className="w-4 h-4" />
-							Copy From
-						</button>
-						
-						{/* Actions Dropdown */}
-						<div className="relative">
-							<button
-								onClick={() => setShowActionsMenu(!showActionsMenu)}
-								className="flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-white text-sm rounded hover:bg-white/20 transition-colors"
-							>
-								Actions
-								<ChevronDown className="w-4 h-4" />
-							</button>
-							
-							{showActionsMenu && (
-								<>
-									<div 
-										className="fixed inset-0 z-10"
-										onClick={() => setShowActionsMenu(false)}
-									></div>
-									<div className="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
-										<button
-											onClick={handleDelete}
-											className="w-full px-4 py-2 text-left text-sm text-red-600 hover:bg-red-50 transition-colors flex items-center gap-2"
-										>
-											<Trash2 className="w-4 h-4" />
-											Delete Fee Structure
-										</button>
-									</div>
-								</>
-							)}
-						</div>
-					</div>
-				</div>
+    <>
+      <A4Container>
+        <div className="space-y-6">
+          {/* Header - No green background */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-xl font-bold text-gray-900">{structure.name}</h1>
+              <p className="text-sm text-gray-600">Fee Structure</p>
+            </div>
 
-        {/* Academic Sessions & Fee Items */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-          <div className="px-4 py-3 border-b border-gray-200 bg-blue-50">
-            <h2 className="text-base font-semibold text-gray-900">Academic Sessions</h2>
-          </div>
-
-          {/* Session Tabs */}
-          <div className="flex border-b border-gray-200 overflow-x-auto">
-            {structure.sessions.map((session) => (
+            <div className="flex items-center gap-3">
               <button
-                key={session.id}
-                onClick={() => setActiveSessionId(session.id)}
-                className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  activeSessionId === session.id
-                    ? 'border-school-primary-blue text-school-primary-blue'
-                    : 'border-transparent text-gray-600 hover:text-gray-900 hover:border-gray-300'
-                }`}
+                onClick={() => setShowUpdateModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity text-sm"
               >
-                {session.name}
-                <span className="ml-2 text-xs text-gray-500">
-                  ({session.fee_items?.length || 0} items)
-                </span>
+                <SquarePen className="w-4 h-4" />
+                Update
               </button>
-            ))}
+
+              <div className="relative">
+                <button
+                  onClick={() => setShowActionsMenu(!showActionsMenu)}
+                  className="inline-flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 transition-colors text-sm bg-white"
+                >
+                  Actions
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+
+                {showActionsMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setShowActionsMenu(false)}
+                    ></div>
+                    <div className="absolute right-0 mt-2 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-20">
+                      <div className="p-1">
+                        <button
+                          onClick={() => {
+                            setShowActionsMenu(false);
+                            setShowDeleteModal(true);
+                          }}
+                          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-red-50 transition-colors text-left text-sm text-red-600"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* Session Details */}
-          {activeSession && (
-            <div className="p-4">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <p className="text-sm text-gray-600">
-                    <span className="font-medium">Starts:</span> {new Date(activeSession.start_date).toLocaleDateString()}
-                    {' '}<span className="mx-2">•</span>{' '}
-                    <span className="font-medium">Ends:</span> {new Date(activeSession.end_date).toLocaleDateString()}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Mandatory Total: <span className="font-semibold text-green-700">{formatCurrency(activeSession.mandatory_total)}</span>
+          {/* Main Content Area */}
+          <div className="flex gap-6">
+            {/* Left Content - Fee Structure Details */}
+            <div className="flex-1">
+              <div className="bg-white rounded-lg border border-gray-200 p-4">
+                <h2 className="text-base font-semibold text-gray-900 mb-3">Fee Structure Details</h2>
+                <hr className="border-gray-200 mb-4" />
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Curriculum</p>
+                    <p className="text-sm font-medium text-gray-900">{structure.curriculum_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Branch</p>
+                    <p className="text-sm font-medium text-gray-900">{structure.branch_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Academic Year</p>
+                    <p className="text-sm font-medium text-gray-900">{structure.academic_year_name}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-gray-500 mb-1">Status</p>
+                    <span className={`inline-flex px-2 py-0.5 text-xs font-medium rounded-full ${
+                      structure.is_active
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-gray-100 text-gray-700'
+                    }`}>
+                      {structure.is_active ? 'Active' : 'Inactive'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Sidebar - Classrooms */}
+            <div className="w-80 flex-shrink-0">
+              <div className="bg-white rounded-lg border border-gray-200 p-4">
+                <h2 className="text-base font-semibold text-gray-900 mb-3">
+                  Classrooms ({classrooms.length})
+                </h2>
+                <hr className="border-gray-200 mb-4" />
+                {classrooms.length === 0 ? (
+                  <p className="text-sm text-gray-500 text-center py-4">No classrooms assigned</p>
+                ) : (
+                  <div className="space-y-2 max-h-40 overflow-y-auto">
+                    {classrooms.map((classroom) => (
+                      <Link
+                        key={classroom.id}
+                        href={`/school/academics/classrooms/${classroom.id}`}
+                        target="_blank"
+                        className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg hover:bg-[#D0E76A]/20 transition-colors group"
+                      >
+                        <div className="flex items-center gap-2">
+                          <div className="p-1.5 bg-[#D0E76A]/30 rounded-lg">
+                            <GraduationCap className="w-4 h-4 text-gray-700" />
+                          </div>
+                          <span className="text-sm font-medium text-school-primary-navy group-hover:underline">{classroom.name}</span>
+                        </div>
+                        <span className="text-xs text-gray-500">
+                          {classroom.active_students_count || 0} students
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 pt-3 border-t border-gray-200">
+                  <p className="text-xs text-gray-500">
+                    Total Students: <span className="font-semibold text-gray-900">{totalStudents}</span>
                   </p>
                 </div>
-                <button
-                  onClick={handleAddItem}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-school-primary-blue text-white text-sm rounded hover:bg-school-primary-violet transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  Add Item
-                </button>
-              </div>
-
-              {/* Fee Items Table */}
-              <div className="border border-gray-200 rounded overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="bg-gray-50 border-b border-gray-200">
-                      <th className="px-4 py-2 text-left text-xs font-semibold text-gray-700 uppercase">Name</th>
-                      <th className="px-4 py-2 text-right text-xs font-semibold text-gray-700 uppercase">Amount</th>
-                      <th className="px-4 py-2 text-center text-xs font-semibold text-gray-700 uppercase">Type</th>
-                      <th className="px-4 py-2 text-center text-xs font-semibold text-gray-700 uppercase">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-200">
-                    {activeSession.fee_items && activeSession.fee_items.length > 0 ? (
-                      activeSession.fee_items.map((item) => (
-                        <tr key={item.id} className="hover:bg-gray-50">
-                          <td className="px-4 py-2">
-                            <div>
-                              <p className="font-medium text-gray-900">{item.name}</p>
-                              {item.description && (
-                                <p className="text-xs text-gray-500">{item.description}</p>
-                              )}
-                              {item.income_account_name && (
-                                <p className="text-xs text-blue-600">Account: {item.income_account_name}</p>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2 text-right font-medium text-gray-900">
-                            {formatCurrency(item.amount)}
-                          </td>
-                          <td className="px-4 py-2 text-center">
-                            {item.is_optional ? (
-                              <span className="inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-yellow-100 text-yellow-800">
-                                Optional
-                              </span>
-                            ) : (
-                              <span className="inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
-                                Mandatory
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button className="p-1 text-gray-600 hover:text-school-primary-blue rounded hover:bg-gray-100">
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteItem(item.id)}
-                                className="p-1 text-gray-600 hover:text-red-600 rounded hover:bg-gray-100"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={4} className="px-4 py-8 text-center text-sm text-gray-500">
-                          No fee items added yet
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
               </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
 
-      {/* Add Fee Item Modal */}
-      {showAddItemModal && (
+          {/* Academic Sessions & Activity Row */}
+          <div className="flex gap-6">
+            {/* Left - Academic Sessions */}
+            <div className="flex-1">
+              <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+                {/* Green Header */}
+                <div className="bg-[#D0E76A] px-4 py-3">
+                  <h2 className="text-base font-semibold text-gray-900">Academic Sessions</h2>
+                </div>
+
+                <div className="p-4">
+                  {terms.length === 0 ? (
+                    <p className="text-sm text-gray-500 text-center py-8">No academic sessions found</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {terms.map((term) => (
+                        <div
+                          key={term.id}
+                          className="flex items-center py-3 px-4 bg-gray-50 rounded-lg hover:bg-[#D0E76A]/10 transition-colors"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="p-2 bg-[#D0E76A]/30 rounded-lg">
+                              <Calendar className="w-4 h-4 text-gray-700" />
+                            </div>
+                            <span className="text-sm font-medium text-gray-900">{term.name}</span>
+                          </div>
+
+                          <div className="flex-1 flex justify-center">
+                            <div className="text-left">
+                              <p className="text-sm font-medium text-gray-900">
+                                <span className="text-gray-500">Starts:</span> {formatDate(term.start_date)}
+                              </p>
+                              <p className="text-xs text-gray-400">
+                                <span className="text-gray-400">Ends:</span> {formatDate(term.end_date)}
+                              </p>
+                            </div>
+                          </div>
+
+                          <button
+                            onClick={() => router.push(`/school/finance/fee-structures/${id}/session?id=${term.id}`)}
+                            className="text-school-primary-navy hover:text-school-primary-navy/80 text-sm font-medium inline-flex items-center gap-1"
+                          >
+                            View <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Sidebar - Activity Card */}
+            <div className="w-80 flex-shrink-0">
+              <ActivityCard
+                createdAt={structure.created_at}
+                updatedAt={structure.updated_at}
+              />
+            </div>
+          </div>
+        </div>
+      </A4Container>
+
+      {/* Update Modal */}
+      {showUpdateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div 
+          <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowAddItemModal(false)}
+            onClick={() => setShowUpdateModal(false)}
           ></div>
-          
+
           <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
-            <div className="sticky top-0 bg-school-primary-blue text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
-              <h2 className="text-base font-semibold">Add Fee Item</h2>
+            {/* Header */}
+            <div className="px-6 py-4 bg-[#D0E76A] flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">Update Fee Structure</h2>
               <button
-                onClick={() => setShowAddItemModal(false)}
-                className="text-white/80 hover:text-white"
+                type="button"
+                onClick={() => setShowUpdateModal(false)}
+                className="p-1 hover:bg-white/50 rounded-lg transition-colors"
               >
-                ✕
+                <X className="w-5 h-5 text-gray-700" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmitItem} className="p-4 space-y-3">
+            {/* Content */}
+            <form onSubmit={handleUpdate} className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Income Account *
-                </label>
-                <select
-                  value={itemFormData.income_account}
-                  onChange={(e) => handleIncomeAccountChange(e.target.value)}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select income account</option>
-                  {incomeAccounts.map((account) => (
-                    <option key={account.id} value={account.id}>
-                      {account.code} - {account.name}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Select from Chart of Accounts (Income)
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
+                <label className="block text-sm font-medium text-gray-700 mb-1.5">
                   Name *
                 </label>
                 <input
                   type="text"
-                  value={itemFormData.name}
-                  onChange={(e) => setItemFormData({ ...itemFormData, name: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  placeholder="Auto-filled from account"
+                  value={updateFormData.name}
+                  onChange={(e) => setUpdateFormData({ ...updateFormData, name: e.target.value })}
+                  className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-school-primary-navy"
                   required
                 />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Description
-                </label>
-                <textarea
-                  value={itemFormData.description}
-                  onChange={(e) => setItemFormData({ ...itemFormData, description: e.target.value })}
-                  rows={2}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Amount *
-                  </label>
-                  <input
-                    type="number"
-                    value={itemFormData.amount}
-                    onChange={(e) => setItemFormData({ ...itemFormData, amount: e.target.value })}
-                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                    step="0.01"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-gray-700 mb-1">
-                    Order
-                  </label>
-                  <input
-                    type="number"
-                    value={itemFormData.order}
-                    onChange={(e) => setItemFormData({ ...itemFormData, order: parseInt(e.target.value) })}
-                    className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  />
-                </div>
               </div>
 
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  id="is_optional"
-                  checked={itemFormData.is_optional}
-                  onChange={(e) => setItemFormData({ ...itemFormData, is_optional: e.target.checked })}
-                  className="w-4 h-4 text-school-primary-blue focus:ring-school-primary-blue border-gray-300 rounded"
+                  id="is_active"
+                  checked={updateFormData.is_active}
+                  onChange={(e) => setUpdateFormData({ ...updateFormData, is_active: e.target.checked })}
+                  className="w-4 h-4 text-school-primary-navy focus:ring-school-primary-navy border-gray-300 rounded"
                 />
-                <label htmlFor="is_optional" className="text-xs font-medium text-gray-700">
-                  Optional
+                <label htmlFor="is_active" className="text-sm font-medium text-gray-700">
+                  Active
                 </label>
               </div>
 
-              <div className="flex gap-2 pt-3">
+              {/* Footer */}
+              <div className="flex justify-end gap-3 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowAddItemModal(false)}
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition-colors"
-                  disabled={submitting}
+                  onClick={() => setShowUpdateModal(false)}
+                  className="px-4 py-2 text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-3 py-1.5 text-sm bg-school-primary-blue text-white rounded hover:bg-school-primary-violet transition-colors disabled:opacity-50"
-                  disabled={submitting}
+                  disabled={updating}
+                  className="px-4 py-2 text-sm bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50"
                 >
-                  {submitting ? 'Saving...' : 'Add Item'}
+                  {updating ? 'Updating...' : 'Update'}
                 </button>
               </div>
             </form>
@@ -547,91 +439,59 @@ export default function FeeStructureDetailPage() {
         </div>
       )}
 
-      {/* Copy Modal - Same as before */}
-      {showCopyModal && (
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div 
+          <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-            onClick={() => setShowCopyModal(false)}
+            onClick={() => setShowDeleteModal(false)}
           ></div>
-          
+
           <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
-            <div className="sticky top-0 bg-school-primary-blue text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
-              <h2 className="text-base font-semibold">Copy From Fee Structure</h2>
+            {/* Header */}
+            <div className="px-6 py-4 bg-red-500 flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-white">Delete Fee Structure</h2>
               <button
-                onClick={() => setShowCopyModal(false)}
-                className="text-white/80 hover:text-white"
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                className="p-1 hover:bg-white/10 rounded-lg transition-colors"
               >
-                ✕
+                <X className="w-5 h-5 text-white" />
               </button>
             </div>
 
-            <form onSubmit={handleCopyFromStructure} className="p-4 space-y-3">
-              <p className="text-sm text-gray-600">
-                Copy fee items from one session to another session within this fee structure.
-              </p>
-
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Copy From (Source Session) *
-                </label>
-                <select
-                  value={copyFormData.source_session_id}
-                  onChange={(e) => setCopyFormData({ ...copyFormData, source_session_id: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select source session</option>
-                  {structure.sessions.map((session) => (
-                    <option key={session.id} value={session.id}>
-                      {session.name} ({session.fee_items?.length || 0} items)
-                    </option>
-                  ))}
-                </select>
+            {/* Content */}
+            <div className="p-6">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center flex-shrink-0">
+                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                </div>
+                <p className="text-sm text-gray-700">
+                  Are you sure you want to delete <strong>{structure.name}</strong>? This will permanently delete all sessions, fee items, and related data. This action cannot be undone.
+                </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Copy To (Target Session) *
-                </label>
-                <select
-                  value={copyFormData.target_session_id}
-                  onChange={(e) => setCopyFormData({ ...copyFormData, target_session_id: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                >
-                  <option value="">Select target session</option>
-                  {structure.sessions
-                    .filter(s => s.id.toString() !== copyFormData.source_session_id)
-                    .map((session) => (
-                      <option key={session.id} value={session.id}>
-                        {session.name}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div className="flex gap-2 pt-3">
+              {/* Footer */}
+              <div className="flex justify-end gap-3 pt-4">
                 <button
                   type="button"
-                  onClick={() => setShowCopyModal(false)}
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition-colors"
-                  disabled={submitting}
+                  onClick={() => setShowDeleteModal(false)}
+                  className="px-4 py-2 text-sm text-gray-700 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg transition-colors"
                 >
                   Cancel
                 </button>
                 <button
-                  type="submit"
-                  className="flex-1 px-3 py-1.5 text-sm bg-school-primary-blue text-white rounded hover:bg-school-primary-violet transition-colors disabled:opacity-50"
-                  disabled={submitting}
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="px-4 py-2 text-sm bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors disabled:opacity-50"
                 >
-                  {submitting ? 'Copying...' : 'Copy Items'}
+                  {deleting ? 'Deleting...' : 'Delete'}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
         </div>
       )}
-    </A4Container>
+    </>
   );
 }

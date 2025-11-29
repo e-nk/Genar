@@ -36,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from '@/components/ui/checkbox';
+import { Calendar } from '@/components/ui/calendar';
 
 interface Assessment {
   id: number;
@@ -59,6 +60,7 @@ interface Assessment {
   status: string;
   is_closed: boolean;
   close_at: string | null;
+  open_at: string | null;
   mean_grade: string;
   created_at: string;
   updated_at: string;
@@ -96,11 +98,17 @@ export default function AssessmentDashboardPage() {
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
+  const [showGradeModal, setShowGradeModal] = useState(false);
+  const [showRankModal, setShowRankModal] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const [closeDateTime, setCloseDateTime] = useState('');
+  const [grading, setGrading] = useState(false);
+  const [ranking, setRanking] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [selectedTime, setSelectedTime] = useState({ hours: '00', minutes: '00' });
+  const [showCalendarDropdown, setShowCalendarDropdown] = useState(false);
 
   // Ref for actions menu
   const actionsMenuRef = useRef<HTMLDivElement>(null);
@@ -128,6 +136,7 @@ export default function AssessmentDashboardPage() {
     start_date: '',
     end_date: '',
     show_ranking: false,
+    is_combined: false,
   });
 
   useEffect(() => {
@@ -261,6 +270,7 @@ export default function AssessmentDashboardPage() {
         start_date: assessment.start_date,
         end_date: assessment.end_date,
         show_ranking: assessment.show_ranking,
+        is_combined: assessment.is_combined,
       });
 
       setShowUpdateModal(true);
@@ -328,6 +338,7 @@ export default function AssessmentDashboardPage() {
         start_date: updateFormData.start_date,
         end_date: updateFormData.end_date,
         show_ranking: updateFormData.show_ranking,
+        is_combined: updateFormData.is_combined,
       };
 
       await api.patch(`/api/school/academics/assessments/${assessmentId}/`, payload);
@@ -342,49 +353,123 @@ export default function AssessmentDashboardPage() {
   };
 
   const handleCombinationSettings = () => {
-    toast.info('Combination settings coming soon!');
     setShowActionsMenu(false);
+    router.push(`/school/academics/assessments/${assessmentId}/combinations`);
   };
 
   const handleGrade = () => {
-    toast.info('Grading coming soon!');
     setShowActionsMenu(false);
+    setShowGradeModal(true);
+  };
+
+  const handleConfirmGrade = async () => {
+    setGrading(true);
+    try {
+      await api.post(`/api/school/academics/assessments/${assessmentId}/regrade/`);
+      toast.success('Grades recalculated successfully');
+      setShowGradeModal(false);
+      fetchStatistics(); // Refresh statistics
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to regrade assessment');
+    } finally {
+      setGrading(false);
+    }
   };
 
   const handleRank = () => {
-    toast.info('Ranking coming soon!');
     setShowActionsMenu(false);
+    setShowRankModal(true);
+  };
+
+  const handleConfirmRank = async () => {
+    setRanking(true);
+    try {
+      await api.post(`/api/school/academics/assessments/${assessmentId}/rerank/`);
+      toast.success('Ranks recalculated successfully');
+      setShowRankModal(false);
+      fetchStatistics(); // Refresh statistics
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to rerank assessment');
+    } finally {
+      setRanking(false);
+    }
   };
 
   const handleCloseAssessment = () => {
     setShowActionsMenu(false);
-    // Set default datetime to current time + 1 hour, formatted for datetime-local input
+    // Set default to today with current time
     const now = new Date();
-    now.setHours(now.getHours() + 1);
-    const formatted = now.toISOString().slice(0, 16);
-    setCloseDateTime(formatted);
+    setSelectedDate(now);
+    setSelectedTime({
+      hours: now.getHours().toString().padStart(2, '0'),
+      minutes: now.getMinutes().toString().padStart(2, '0')
+    });
+    setShowCalendarDropdown(false);
     setShowCloseModal(true);
   };
 
   const handleConfirmScheduleClose = async () => {
-    if (!closeDateTime) {
-      toast.error('Please select a date and time');
+    if (!selectedDate) {
+      toast.error('Please select a date');
       return;
     }
 
+    // Combine date and time
+    const scheduledDateTime = new Date(selectedDate);
+    scheduledDateTime.setHours(parseInt(selectedTime.hours), parseInt(selectedTime.minutes), 0, 0);
+
+    const now = new Date();
+    const isCurrentlyClosed = assessment?.is_closed;
+    const isFutureDate = scheduledDateTime > now;
+
     setScheduling(true);
     try {
-      const response = await api.post<Assessment>(
-        `/api/school/academics/assessments/${assessmentId}/schedule-close/`,
-        { close_at: new Date(closeDateTime).toISOString() }
-      );
-      toast.success('Assessment scheduled to close successfully');
-      setShowCloseModal(false);
-      setAssessment(response);
+      if (isFutureDate) {
+        // Schedule for future
+        const endpoint = isCurrentlyClosed ? 'schedule-open' : 'schedule-close';
+        const payload = isCurrentlyClosed
+          ? { open_at: scheduledDateTime.toISOString() }
+          : { close_at: scheduledDateTime.toISOString() };
+
+        const response = await api.post<Assessment>(
+          `/api/school/academics/assessments/${assessmentId}/${endpoint}/`,
+          payload
+        );
+        toast.success(isCurrentlyClosed
+          ? 'Assessment scheduled to open'
+          : 'Assessment scheduled to close'
+        );
+        setShowCloseModal(false);
+        setAssessment(response);
+      } else {
+        // Close/Open immediately
+        const response = await api.post<Assessment>(
+          `/api/school/academics/assessments/${assessmentId}/toggle-close/`
+        );
+        toast.success(response.is_closed
+          ? 'Assessment closed'
+          : 'Assessment opened'
+        );
+        setShowCloseModal(false);
+        setAssessment(response);
+      }
     } catch (error: any) {
-      toast.error(error.message || 'Failed to schedule assessment closure');
+      toast.error(error.message || 'Failed to update assessment');
     } finally {
       setScheduling(false);
+    }
+  };
+
+  const handleTimeChange = (type: 'hours' | 'minutes', value: string) => {
+    // Only allow numeric input
+    const numValue = value.replace(/\D/g, '');
+
+    if (type === 'hours') {
+      const hours = Math.min(23, Math.max(0, parseInt(numValue) || 0));
+      setSelectedTime(prev => ({ ...prev, hours: hours.toString().padStart(2, '0') }));
+    } else {
+      const minutes = Math.min(59, Math.max(0, parseInt(numValue) || 0));
+      setSelectedTime(prev => ({ ...prev, minutes: minutes.toString().padStart(2, '0') }));
     }
   };
 
@@ -559,13 +644,15 @@ export default function AssessmentDashboardPage() {
                   {showActionsMenu && (
                     <div className="absolute right-0 mt-2 w-56 bg-white border border-gray-200 rounded-lg shadow-lg z-10">
                       <div className="p-1">
-                        <button
-                          onClick={handleCombinationSettings}
-                          className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
-                        >
-                          <Settings className="w-4 h-4" />
-                          <span>Combination Settings</span>
-                        </button>
+                        {assessment.is_combined && (
+                          <button
+                            onClick={handleCombinationSettings}
+                            className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
+                          >
+                            <Settings className="w-4 h-4" />
+                            <span>Combination Settings</span>
+                          </button>
+                        )}
                         <button
                           onClick={handleGrade}
                           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
@@ -584,8 +671,17 @@ export default function AssessmentDashboardPage() {
                           onClick={handleCloseAssessment}
                           className="w-full flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors text-left text-sm text-gray-700"
                         >
-                          <LockKeyhole className="w-4 h-4" />
-                          <span>Close & Prevent Changes</span>
+                          {assessment.is_closed ? (
+                            <>
+                              <Unlock className="w-4 h-4" />
+                              <span>Open & Allow Changes</span>
+                            </>
+                          ) : (
+                            <>
+                              <LockKeyhole className="w-4 h-4" />
+                              <span>Close & Prevent Changes</span>
+                            </>
+                          )}
                         </button>
                         <button
                           onClick={handleDuplicate}
@@ -1190,8 +1286,8 @@ export default function AssessmentDashboardPage() {
                       </>
                     )}
 
-                    {/* Checkbox */}
-                    <div className="col-span-2 pt-2">
+                    {/* Checkboxes */}
+                    <div className="col-span-2 pt-2 flex gap-6">
                       <label className="flex items-center gap-2 cursor-pointer">
                         <Checkbox
                           checked={updateFormData.show_ranking}
@@ -1199,6 +1295,15 @@ export default function AssessmentDashboardPage() {
                           className="border-gray-300 data-[state=checked]:bg-school-primary-navy data-[state=checked]:border-school-primary-navy"
                         />
                         <span className="text-sm font-medium text-gray-700">Show Ranking</span>
+                      </label>
+
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox
+                          checked={updateFormData.is_combined}
+                          onCheckedChange={(checked) => setUpdateFormData({ ...updateFormData, is_combined: checked as boolean })}
+                          className="border-gray-300 data-[state=checked]:bg-school-primary-navy data-[state=checked]:border-school-primary-navy"
+                        />
+                        <span className="text-sm font-medium text-gray-700">Combined Assessments</span>
                       </label>
                     </div>
                   </div>
@@ -1262,8 +1367,96 @@ export default function AssessmentDashboardPage() {
         </div>
       )}
 
-      {/* Schedule Close Modal */}
+      {/* Schedule Close/Open Modal */}
       {showCloseModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg overflow-hidden w-72">
+            {/* Header */}
+            <div className="px-4 py-3 border-b border-gray-200">
+              <h2 className="text-base font-semibold text-gray-900">Confirm Action</h2>
+            </div>
+
+            {/* Content */}
+            <div className="px-4 py-3">
+              {/* Date/Time Label */}
+              <label className="block text-sm font-medium text-gray-700 mb-2">Date Time</label>
+
+              {/* Date Select Button */}
+              <button
+                onClick={() => setShowCalendarDropdown(!showCalendarDropdown)}
+                className="w-full px-3 py-2 text-left text-sm border border-gray-300 rounded-md hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent flex items-center justify-between"
+              >
+                <span className={selectedDate ? 'text-gray-900' : 'text-gray-500'}>
+                  {selectedDate
+                    ? selectedDate.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
+                    : 'Select date'
+                  }
+                </span>
+                <ChevronDown className="w-4 h-4 text-gray-500" />
+              </button>
+
+              {/* Calendar Dropdown */}
+              {showCalendarDropdown && (
+                <div className="mt-2 border border-gray-200 rounded-lg bg-white shadow-lg">
+                  <Calendar
+                    mode="single"
+                    selected={selectedDate}
+                    onSelect={(date) => {
+                      setSelectedDate(date);
+                      setShowCalendarDropdown(false);
+                    }}
+                    disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                  />
+                </div>
+              )}
+
+              {/* Time Input */}
+              <div className="mt-3">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Time</label>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    value={selectedTime.hours}
+                    onChange={(e) => handleTimeChange('hours', e.target.value)}
+                    maxLength={2}
+                    className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                    placeholder="HH"
+                  />
+                  <span className="text-xl font-bold text-gray-700">:</span>
+                  <input
+                    type="text"
+                    value={selectedTime.minutes}
+                    onChange={(e) => handleTimeChange('minutes', e.target.value)}
+                    maxLength={2}
+                    className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                    placeholder="MM"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
+              <button
+                onClick={() => setShowCloseModal(false)}
+                className="px-3 py-1.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmScheduleClose}
+                disabled={scheduling || !selectedDate}
+                className="px-3 py-1.5 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
+              >
+                {scheduling ? 'Processing...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Grade Confirmation Modal */}
+      {showGradeModal && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg max-w-md w-full overflow-hidden">
             {/* Header */}
@@ -1273,36 +1466,57 @@ export default function AssessmentDashboardPage() {
 
             {/* Content */}
             <div className="px-6 py-4">
-              <p className="text-gray-700 mb-4">
-                Select the date and time when this assessment will be closed. After this time, no changes can be made to grades or entries.
-              </p>
-              <div>
-                <label className="block text-sm font-medium text-gray-900 mb-2">
-                  Date & Time
-                </label>
-                <input
-                  type="datetime-local"
-                  value={closeDateTime}
-                  onChange={(e) => setCloseDateTime(e.target.value)}
-                  className="w-full h-11 px-3 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
-                />
-              </div>
+              <p className="text-gray-700">Confirm you want to Grade Results</p>
             </div>
 
             {/* Footer */}
             <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
               <button
-                onClick={() => setShowCloseModal(false)}
+                onClick={() => setShowGradeModal(false)}
                 className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
               >
                 Cancel
               </button>
               <button
-                onClick={handleConfirmScheduleClose}
-                disabled={scheduling || !closeDateTime}
+                onClick={handleConfirmGrade}
+                disabled={grading}
                 className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
               >
-                {scheduling ? 'Scheduling...' : 'Submit'}
+                {grading ? 'Processing...' : 'Submit'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Rank Confirmation Modal */}
+      {showRankModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-md w-full overflow-hidden">
+            {/* Header */}
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-lg font-semibold text-gray-900">Confirm Action</h2>
+            </div>
+
+            {/* Content */}
+            <div className="px-6 py-4">
+              <p className="text-gray-700">Confirm you want to Rank Results</p>
+            </div>
+
+            {/* Footer */}
+            <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex justify-end gap-3">
+              <button
+                onClick={() => setShowRankModal(false)}
+                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmRank}
+                disabled={ranking}
+                className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
+              >
+                {ranking ? 'Processing...' : 'Submit'}
               </button>
             </div>
           </div>

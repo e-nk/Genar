@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   Check,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { toast } from 'sonner';
@@ -19,6 +20,7 @@ interface Assessment {
   term_name: string;
   level_name: string;
   assessment_type_name: string;
+  is_closed?: boolean;
 }
 
 interface Paper {
@@ -209,6 +211,12 @@ export default function SubjectResultsPage() {
 
   // Auto-save results
   const autoSaveResults = useCallback(async () => {
+    // Don't try to save if assessment is closed
+    if (assessment?.is_closed) {
+      toast.error('This assessment is closed. No changes can be made.');
+      return;
+    }
+
     try {
       setAutoSaving(true);
 
@@ -239,10 +247,16 @@ export default function SubjectResultsPage() {
       );
     } catch (error: any) {
       console.error('Error auto-saving results:', error);
+      // Show error to user if assessment is closed
+      if (error.message?.includes('closed') || error.status === 403) {
+        toast.error('This assessment is closed. No changes can be made.');
+      } else {
+        toast.error(error.message || 'Failed to save results');
+      }
     } finally {
       setAutoSaving(false);
     }
-  }, [assessmentId, subjectId, classroomId]);
+  }, [assessmentId, subjectId, classroomId, assessment?.is_closed]);
 
   const handleScoreChange = (enrollmentId: number, paperId: number, value: string) => {
     const paper = papers.find(p => p.id === paperId);
@@ -445,6 +459,16 @@ export default function SubjectResultsPage() {
         )}
       </div>
 
+      {/* Closed Assessment Banner */}
+      {assessment?.is_closed && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded flex items-center gap-2">
+          <Lock className="w-4 h-4 text-red-600" />
+          <span className="text-sm text-red-700 font-medium">
+            This assessment is closed. No changes can be made.
+          </span>
+        </div>
+      )}
+
       {/* Assessment Info */}
       <div className="mb-4 p-3 bg-white border border-gray-200 rounded">
         <div className="mb-2">
@@ -507,14 +531,14 @@ export default function SubjectResultsPage() {
                   // Determine grading display based on status
                   const getGradingDisplay = () => {
                     if (isAbsent) {
-                      return { text: 'X- 0', className: 'bg-red-100 text-red-700 border border-red-200' };
+                      return { text: 'X 0', className: 'bg-red-100 text-red-700 border border-red-200' };
                     }
                     if (isIrregularity) {
-                      return { text: 'Y- 0', className: 'bg-orange-100 text-orange-700 border border-orange-200' };
+                      return { text: 'Y 0', className: 'bg-orange-100 text-orange-700 border border-orange-200' };
                     }
                     if (result.total_grade && result.total_score !== null) {
                       return {
-                        text: `${result.total_grade}- ${result.total_score}`,
+                        text: `${result.total_grade} ${result.total_score}`,
                         className: 'bg-green-100 text-green-700 border border-green-200'
                       };
                     }
@@ -546,11 +570,12 @@ export default function SubjectResultsPage() {
                               step="0.01"
                               value={paperData.score === null ? '' : paperData.score}
                               onChange={(e) => handleScoreChange(result.enrollment_id, paper.id, e.target.value)}
+                              disabled={assessment?.is_closed}
                               className={`w-16 px-2 py-1 text-center border rounded focus:outline-none focus:ring-1 focus:ring-school-primary-navy ${
                                 paperIsAbsent ? 'border-red-300 bg-red-50' :
                                 paperIsIrregularity ? 'border-orange-300 bg-orange-50' :
                                 'border-gray-300'
-                              }`}
+                              } ${assessment?.is_closed ? 'bg-gray-100 cursor-not-allowed opacity-60' : ''}`}
                               placeholder="0"
                             />
                           </td>
@@ -560,11 +585,12 @@ export default function SubjectResultsPage() {
                         <select
                           value={result.status}
                           onChange={(e) => handleStatusChange(result.enrollment_id, e.target.value)}
+                          disabled={assessment?.is_closed}
                           className={`px-2 py-1 border rounded text-xs focus:outline-none focus:ring-1 focus:ring-school-primary-navy ${
                             isAbsent ? 'border-red-300 bg-red-50 text-red-700' :
                             isIrregularity ? 'border-orange-300 bg-orange-50 text-orange-700' :
                             'border-gray-300'
-                          }`}
+                          } ${assessment?.is_closed ? 'bg-gray-100 cursor-not-allowed opacity-60' : ''}`}
                         >
                           <option value="present">Present</option>
                           <option value="absent">Absent</option>

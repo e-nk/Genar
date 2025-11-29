@@ -8544,11 +8544,6 @@ class AssessmentResultsOverviewView(APIView):
                 grading_preset__curriculum__branch=branch
             )
 
-            # Get all assessment classrooms (classrooms enrolled in this assessment)
-            assessment_classrooms = AssessmentClassroom.objects.filter(
-                assessment=assessment
-            ).select_related('classroom')
-
             # Get all papers for this assessment, grouped by subject
             papers = AssessmentPaper.objects.filter(
                 assessment=assessment
@@ -8567,9 +8562,18 @@ class AssessmentResultsOverviewView(APIView):
                 subjects_map[subject_id]['papers'].append(paper)
                 subjects_map[subject_id]['total_max_score'] += paper.max_score
 
+            # Get unique classrooms from enrolled students (not from AssessmentClassroom)
+            enrolled_classrooms = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                classroom__isnull=False
+            ).values('classroom').distinct()
+
+            classroom_ids = [ec['classroom'] for ec in enrolled_classrooms]
+            classrooms = Class.objects.filter(id__in=classroom_ids)
+            classrooms_map = {c.id: c for c in classrooms}
+
             # Build subject-classroom combinations
             results_data = []
-            from apps.academics.models import StudentSubject
 
             for subject_id, subject_data in subjects_map.items():
                 subject = subject_data['subject']
@@ -8577,17 +8581,19 @@ class AssessmentResultsOverviewView(APIView):
                 total_max_score = subject_data['total_max_score']
                 paper_count = len(subject_papers)
 
-                for assessment_classroom in assessment_classrooms:
-                    classroom = assessment_classroom.classroom
+                for classroom_id in classroom_ids:
+                    classroom = classrooms_map.get(classroom_id)
+                    if not classroom:
+                        continue
 
-                    # Count students in this classroom taking this subject
-                    students_taking_subject = StudentSubject.objects.filter(
-                        classroom=classroom,
-                        subject=subject
+                    # Count students enrolled in this assessment for this classroom
+                    enrolled_students = AssessmentStudent.objects.filter(
+                        assessment=assessment,
+                        classroom_id=classroom_id
                     ).count()
 
-                    if students_taking_subject == 0:
-                        continue  # Skip if no students in this classroom take this subject
+                    if enrolled_students == 0:
+                        continue  # Skip if no students enrolled in this classroom
 
                     # Count submitted results across ALL papers for this subject
                     # A student is "submitted" if they have scores for ALL papers of the subject
@@ -8596,7 +8602,8 @@ class AssessmentResultsOverviewView(APIView):
                     for paper in subject_papers:
                         paper_submitted = AssessmentResult.objects.filter(
                             assessment_paper=paper,
-                            assessment_student__classroom=classroom
+                            assessment_student__classroom_id=classroom_id,
+                            assessment_student__assessment=assessment
                         ).filter(
                             # Either has a score OR has absent/irregularity status
                             Q(score__isnull=False) | Q(status__in=['absent', 'irregularity'])
@@ -8604,7 +8611,7 @@ class AssessmentResultsOverviewView(APIView):
                         total_paper_results += paper_submitted
 
                     # Expected total = students * papers
-                    expected_total = students_taking_subject * paper_count
+                    expected_total = enrolled_students * paper_count
 
                     # Calculate how many students are fully submitted (all papers)
                     # For simplicity, we'll show paper completion ratio
@@ -8627,7 +8634,7 @@ class AssessmentResultsOverviewView(APIView):
                         'classroom_id': classroom.id,
                         'classroom_name': classroom.name,
                         'classroom_full_name': classroom.name,  # classroom.name already contains: year + curriculum_code + level + stream
-                        'total_students': students_taking_subject,
+                        'total_students': enrolled_students,
                         'submitted_count': submitted_students,
                         'status': submission_status,
                     })

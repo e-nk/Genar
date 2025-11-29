@@ -25,6 +25,9 @@ from .views import (
     # Term Fee Items views
     TermFeeItemsView,
     TermFeeItemDetailView,
+
+    # Invoice generation
+    GenerateInvoicesView,
 )
 
 router = DefaultRouter()
@@ -65,5 +68,12 @@ urlpatterns = [
         'fee-structures/<int:structure_id>/sessions/<int:term_id>/fee-items/<int:item_id>/',
         TermFeeItemDetailView.as_view(),
         name='term-fee-item-detail'
+    ),
+
+    # Invoice generation
+    path(
+        'invoices/generate/',
+        GenerateInvoicesView.as_view(),
+        name='generate-invoices'
     ),
 ]

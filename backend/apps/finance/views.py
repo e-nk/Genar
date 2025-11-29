@@ -1496,6 +1496,238 @@ from apps.academics.models import Term
 from django.db import models as django_models
 
 
+class GenerateInvoicesView(APIView):
+    """
+    API view to generate invoices for students based on fee structure and term.
+    Supports both classroom-based and individual student invoicing.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Generate invoices for students."""
+        from apps.academics.models import Class, Term
+        from apps.students.models import Student
+
+        # Extract request data
+        fee_structure_id = request.data.get('fee_structure_id')
+        term_id = request.data.get('term_id')
+        invoice_type = request.data.get('invoice_type', 'classroom')  # 'classroom' or 'student'
+        mode_of_learning = request.data.get('mode_of_learning')  # 'day', 'boarding', or None for all
+        classroom_id = request.data.get('classroom_id')
+        student_ids = request.data.get('student_ids', [])
+        fee_item_ids = request.data.get('fee_item_ids', [])
+        narration = request.data.get('narration', '')
+        invoice_date = request.data.get('invoice_date')
+        due_date = request.data.get('due_date')
+        update_existing = request.data.get('update_existing', False)
+        show_arrears = request.data.get('show_arrears', False)
+
+        # Validate required fields
+        if not fee_structure_id or not term_id:
+            return Response({
+                'error': 'Fee structure and term are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not fee_item_ids:
+            return Response({
+                'error': 'At least one fee item must be selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if invoice_type == 'classroom' and not classroom_id:
+            return Response({
+                'error': 'Classroom is required for classroom invoicing'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if invoice_type == 'student' and not student_ids:
+            return Response({
+                'error': 'At least one student must be selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get fee structure
+            fee_structure = FeeStructure.objects.get(
+                id=fee_structure_id,
+                branch=request.active_branch
+            )
+        except FeeStructure.DoesNotExist:
+            return Response({
+                'error': 'Fee structure not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            # Get term
+            term = Term.objects.get(id=term_id)
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Get or create academic session for this term
+        session, _ = AcademicSession.objects.get_or_create(
+            fee_structure=fee_structure,
+            name=term.name,
+            defaults={
+                'start_date': term.start_date,
+                'end_date': term.end_date,
+                'order': term.term_number,
+                'is_active': True
+            }
+        )
+
+        # Get selected fee items
+        selected_fee_items = FeeItem.objects.filter(
+            id__in=fee_item_ids,
+            session=session
+        )
+
+        if not selected_fee_items.exists():
+            return Response({
+                'error': 'No valid fee items found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Get students based on invoice type
+        if invoice_type == 'classroom':
+            try:
+                classroom = Class.objects.get(
+                    id=classroom_id,
+                    branch=request.active_branch
+                )
+            except Class.DoesNotExist:
+                return Response({
+                    'error': 'Classroom not found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            students = Student.objects.filter(
+                classroom=classroom,
+                is_active=True
+            )
+
+            # Filter by mode of learning if specified
+            if mode_of_learning:
+                students = students.filter(mode_of_study=mode_of_learning)
+        else:
+            # Individual students
+            students = Student.objects.filter(
+                id__in=student_ids,
+                branch=request.active_branch,
+                is_active=True
+            )
+            classroom = None
+
+        if not students.exists():
+            return Response({
+                'error': 'No students found matching the criteria'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Parse dates
+        from datetime import datetime as dt
+        parsed_invoice_date = dt.strptime(invoice_date, '%Y-%m-%d').date() if invoice_date else dt.now().date()
+        parsed_due_date = dt.strptime(due_date, '%Y-%m-%d').date() if due_date else None
+
+        # Generate invoices
+        created_invoices = []
+        updated_invoices = []
+        skipped_count = 0
+
+        with transaction.atomic():
+            for student in students:
+                # Get student's classroom for individual student invoicing
+                student_classroom = classroom or student.classroom
+
+                # Check if invoice already exists for this student/session
+                existing_invoice = Invoice.objects.filter(
+                    student=student,
+                    academic_session=session,
+                    fee_structure=fee_structure,
+                    branch=request.active_branch
+                ).first()
+
+                if existing_invoice:
+                    if update_existing:
+                        # Update existing invoice
+                        existing_invoice.invoice_date = parsed_invoice_date
+                        if parsed_due_date:
+                            existing_invoice.due_date = parsed_due_date
+                        if narration:
+                            existing_invoice.notes = narration
+                        existing_invoice.save()
+
+                        # Remove existing items and add new ones
+                        existing_invoice.items.all().delete()
+
+                        # Add selected fee items
+                        for fee_item in selected_fee_items:
+                            InvoiceItem.objects.create(
+                                invoice=existing_invoice,
+                                fee_item=fee_item,
+                                name=fee_item.name,
+                                description=fee_item.description,
+                                rate=fee_item.amount,
+                                quantity=1,
+                                order=fee_item.order
+                            )
+
+                        # Recalculate totals
+                        existing_invoice.update_totals()
+                        updated_invoices.append(existing_invoice)
+                    else:
+                        skipped_count += 1
+                        continue
+                else:
+                    # Create new invoice
+                    invoice = Invoice.objects.create(
+                        student=student,
+                        classroom=student_classroom,
+                        academic_session=session,
+                        fee_structure=fee_structure,
+                        invoice_date=parsed_invoice_date,
+                        due_date=parsed_due_date,
+                        notes=narration,
+                        branch=request.active_branch,
+                        created_by=request.user
+                    )
+
+                    # Add selected fee items
+                    for fee_item in selected_fee_items:
+                        InvoiceItem.objects.create(
+                            invoice=invoice,
+                            fee_item=fee_item,
+                            name=fee_item.name,
+                            description=fee_item.description,
+                            rate=fee_item.amount,
+                            quantity=1,
+                            order=fee_item.order
+                        )
+
+                    # Calculate totals
+                    invoice.update_totals()
+                    created_invoices.append(invoice)
+
+        # Send WebSocket notification
+        total_processed = len(created_invoices) + len(updated_invoices)
+        if total_processed > 0:
+            send_finance_notification(
+                branch_id=request.active_branch.id,
+                event_type='invoices_generated',
+                data={
+                    'created_count': len(created_invoices),
+                    'updated_count': len(updated_invoices),
+                    'skipped_count': skipped_count,
+                    'fee_structure_name': fee_structure.name,
+                    'term_name': term.name,
+                }
+            )
+
+        return Response({
+            'success': True,
+            'message': f'Successfully generated invoices',
+            'created_count': len(created_invoices),
+            'updated_count': len(updated_invoices),
+            'skipped_count': skipped_count,
+            'total_students': students.count(),
+        }, status=status.HTTP_201_CREATED)
+
+
 class TermFeeItemsView(APIView):
     """
     API view to manage fee items for a specific term within a fee structure.

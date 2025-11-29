@@ -3724,6 +3724,234 @@ class AssessmentToggleCloseView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
+class AssessmentRegradeView(APIView):
+    """
+    Recalculate all grades for an assessment.
+    Re-saves all results triggering grade recalculation based on current paper configurations.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Recalculate all grades for the assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can regrade assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all results for this assessment
+            results = AssessmentResult.objects.filter(
+                assessment_student__assessment=assessment
+            ).select_related('assessment_student', 'assessment_paper')
+
+            results_count = results.count()
+
+            # Re-save each result to trigger grade recalculation
+            for result in results:
+                result.save()
+
+            # Recalculate mean scores for all enrolled students
+            enrolled_students = AssessmentStudent.objects.filter(assessment=assessment)
+            for enrollment in enrolled_students:
+                self._recalculate_student_mean(enrollment, assessment)
+
+            # Update classroom statistics
+            from apps.academics.models import AssessmentClassroom
+            classrooms = AssessmentClassroom.objects.filter(assessment=assessment)
+            for classroom in classrooms:
+                classroom.recalculate_statistics()
+
+            return Response({
+                'message': 'Grades recalculated successfully',
+                'results_processed': results_count,
+                'students_updated': enrolled_students.count()
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error regrading assessment: {e}")
+            return Response({
+                'error': 'Failed to regrade assessment'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _recalculate_student_mean(self, enrollment, assessment):
+        """Recalculate mean score and grade for a student."""
+        from django.db.models import Sum, Avg
+        from apps.academics.models import OverallGrading
+
+        # Get all results for this student
+        results = AssessmentResult.objects.filter(
+            assessment_student=enrollment,
+            score__isnull=False
+        ).select_related('assessment_paper')
+
+        if not results.exists():
+            enrollment.mean_score = None
+            enrollment.mean_grade = ''
+            enrollment.status = 'pending'
+            enrollment.save()
+            return
+
+        # Calculate weighted score based on paper percentage contributions
+        total_weighted_score = 0
+        total_weight = 0
+
+        # Group by subject to handle multiple papers per subject correctly
+        subjects_scores = {}
+        for result in results:
+            subject_id = result.assessment_paper.subject_id
+            paper = result.assessment_paper
+
+            if subject_id not in subjects_scores:
+                subjects_scores[subject_id] = {'total_score': 0, 'total_max': 0}
+
+            subjects_scores[subject_id]['total_score'] += float(result.score or 0)
+            subjects_scores[subject_id]['total_max'] += paper.max_score
+
+        # Calculate mean percentage across all subjects
+        if subjects_scores:
+            subject_percentages = []
+            for subject_id, scores in subjects_scores.items():
+                if scores['total_max'] > 0:
+                    percentage = (scores['total_score'] / scores['total_max']) * 100
+                    subject_percentages.append(percentage)
+
+            if subject_percentages:
+                mean_score = sum(subject_percentages) / len(subject_percentages)
+                enrollment.mean_score = round(mean_score, 2)
+
+                # Get grade from OverallGrading
+                grading_preset = assessment.grading_preset
+                overall_grading = OverallGrading.objects.filter(
+                    grading_preset=grading_preset,
+                    min_score__lte=mean_score,
+                    max_score__gte=mean_score
+                ).first()
+
+                if overall_grading:
+                    enrollment.mean_grade = overall_grading.grade
+                else:
+                    enrollment.mean_grade = '-'
+            else:
+                enrollment.mean_score = None
+                enrollment.mean_grade = ''
+        else:
+            enrollment.mean_score = None
+            enrollment.mean_grade = ''
+
+        # Update status
+        enrollment.status = 'complete' if enrollment.mean_score is not None else 'pending'
+        enrollment.save()
+
+
+class AssessmentRerankView(APIView):
+    """
+    Recalculate ranks for all students in an assessment.
+    Updates both overall rank and stream/classroom rank.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, assessment_id):
+        """Recalculate all ranks for the assessment."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can rerank assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            assessment = Assessment.objects.get(
+                id=assessment_id,
+                grading_preset__curriculum__branch=branch
+            )
+
+            # Get all enrolled students with mean scores, ordered by score descending
+            enrolled_students = AssessmentStudent.objects.filter(
+                assessment=assessment,
+                mean_score__isnull=False
+            ).order_by('-mean_score')
+
+            # Calculate overall ranks
+            students_list = list(enrolled_students)
+            self._assign_ranks(students_list, 'overall_rank')
+
+            # Calculate stream ranks (grouped by classroom)
+            classroom_ids = set(s.classroom_id for s in students_list if s.classroom_id)
+            for classroom_id in classroom_ids:
+                classroom_students = [s for s in students_list if s.classroom_id == classroom_id]
+                # Already sorted by mean_score from the queryset
+                self._assign_ranks(classroom_students, 'stream_rank')
+
+            # Clear ranks for students without scores
+            AssessmentStudent.objects.filter(
+                assessment=assessment,
+                mean_score__isnull=True
+            ).update(overall_rank=None, stream_rank=None)
+
+            return Response({
+                'message': 'Ranks recalculated successfully',
+                'students_ranked': len(students_list)
+            })
+
+        except Assessment.DoesNotExist:
+            return Response({
+                'error': 'Assessment not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error reranking assessment: {e}")
+            return Response({
+                'error': 'Failed to rerank assessment'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+    def _assign_ranks(self, students, rank_field):
+        """
+        Assign ranks to students, handling ties correctly.
+        Students with same score get same rank, next rank skips appropriately.
+        """
+        if not students:
+            return
+
+        current_rank = 1
+        previous_score = None
+        same_score_count = 0
+
+        for i, student in enumerate(students):
+            if previous_score is not None and student.mean_score == previous_score:
+                # Same score as previous student - same rank
+                same_score_count += 1
+            else:
+                # Different score - advance rank
+                current_rank = i + 1
+                same_score_count = 0
+
+            setattr(student, rank_field, current_rank)
+            student.save(update_fields=[rank_field])
+            previous_score = student.mean_score
+
+
 # ===== ASSESSMENT PAPERS =====
 
 class AssessmentPaperListView(APIView):

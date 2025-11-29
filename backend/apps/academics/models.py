@@ -1424,7 +1424,19 @@ class AssessmentStudent(models.Model):
         default='pending',
         help_text='Complete when all subjects graded'
     )
-    
+
+    # Ranking
+    overall_rank = models.IntegerField(
+        null=True,
+        blank=True,
+        help_text='Rank among all students in the assessment'
+    )
+    stream_rank = models.IntegerField(
+        null=True,
+        blank=True,
+        help_text='Rank among students in same stream/classroom'
+    )
+
     # Metadata
     enrolled_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

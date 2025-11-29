@@ -108,6 +108,8 @@ urlpatterns = [
 	path('assessments/<int:assessment_id>/schedule-close/', views.AssessmentScheduleCloseView.as_view(), name='assessment-schedule-close'),
 	path('assessments/<int:assessment_id>/schedule-open/', views.AssessmentScheduleOpenView.as_view(), name='assessment-schedule-open'),
 	path('assessments/<int:assessment_id>/toggle-close/', views.AssessmentToggleCloseView.as_view(), name='assessment-toggle-close'),
+	path('assessments/<int:assessment_id>/regrade/', views.AssessmentRegradeView.as_view(), name='assessment-regrade'),
+	path('assessments/<int:assessment_id>/rerank/', views.AssessmentRerankView.as_view(), name='assessment-rerank'),
 	path('assessments/<int:assessment_id>/statistics/', views.AssessmentStatisticsView.as_view(), name='assessment-statistics'),
 
 	# ===== ASSESSMENT COMBINATIONS =====

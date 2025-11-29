@@ -1482,10 +1482,213 @@ class ReceiptViewSet(viewsets.ModelViewSet):
             'complete': queryset.filter(status='complete').count(),
             'total_received': queryset.aggregate(Sum('amount_received'))['amount_received__sum'] or 0,
             'total_cleared': queryset.aggregate(Sum('amount_cleared'))['amount_cleared__sum'] or 0,
-            'total_overpayment': queryset.aggregate(Sum('overpayment'))['overpayment__sum'] or 0, 
+            'total_overpayment': queryset.aggregate(Sum('overpayment'))['overpayment__sum'] or 0,
         }
-        
+
         # Cache for 5 minutes
         cache.set(cache_key, summary, 300)
-        
+
         return Response(summary)
+
+
+from rest_framework.views import APIView
+from apps.academics.models import Term
+from django.db import models as django_models
+
+
+class TermFeeItemsView(APIView):
+    """
+    API view to manage fee items for a specific term within a fee structure.
+    This automatically creates an AcademicSession for the term if it doesn't exist.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get_or_create_session(self, fee_structure, term):
+        """Get or create an AcademicSession for the given term."""
+        session, created = AcademicSession.objects.get_or_create(
+            fee_structure=fee_structure,
+            name=term.name,
+            defaults={
+                'start_date': term.start_date,
+                'end_date': term.end_date,
+                'order': term.term_number,
+                'is_active': True
+            }
+        )
+        return session
+
+    def get(self, request, structure_id, term_id):
+        """Get fee items for a term."""
+        try:
+            fee_structure = FeeStructure.objects.get(
+                id=structure_id,
+                branch=request.active_branch
+            )
+        except FeeStructure.DoesNotExist:
+            return Response({
+                'error': 'Fee structure not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            term = Term.objects.get(id=term_id)
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Get or create session for this term
+        session = self.get_or_create_session(fee_structure, term)
+
+        # Get fee items for this session
+        fee_items = FeeItem.objects.filter(session=session).order_by('order', 'name')
+
+        return Response({
+            'fee_items': FeeItemSerializer(fee_items, many=True).data,
+            'session_id': session.id,
+            'mandatory_total': str(session.get_mandatory_total())
+        })
+
+    def post(self, request, structure_id, term_id):
+        """Add a fee item to the term."""
+        try:
+            fee_structure = FeeStructure.objects.get(
+                id=structure_id,
+                branch=request.active_branch
+            )
+        except FeeStructure.DoesNotExist:
+            return Response({
+                'error': 'Fee structure not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            term = Term.objects.get(id=term_id)
+        except Term.DoesNotExist:
+            return Response({
+                'error': 'Term not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        # Get or create session for this term
+        session = self.get_or_create_session(fee_structure, term)
+
+        # Create the fee item
+        name = request.data.get('name')
+        amount = request.data.get('amount')
+        description = request.data.get('description', '')
+        is_optional = request.data.get('is_optional', False)
+        income_account_id = request.data.get('income_account')
+
+        if not name or amount is None:
+            return Response({
+                'error': 'Name and amount are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get next order number
+            max_order = FeeItem.objects.filter(session=session).aggregate(
+                max_order=django_models.Max('order')
+            )['max_order'] or 0
+
+            fee_item = FeeItem.objects.create(
+                session=session,
+                name=name,
+                description=description,
+                amount=amount,
+                is_optional=is_optional,
+                order=max_order + 1,
+                income_account_id=income_account_id if income_account_id else None
+            )
+
+            return Response({
+                'success': True,
+                'message': 'Fee item created successfully',
+                'fee_item': FeeItemSerializer(fee_item).data
+            }, status=status.HTTP_201_CREATED)
+
+        except Exception as e:
+            return Response({
+                'error': str(e)
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class TermFeeItemDetailView(APIView):
+    """API view to manage individual fee items within a term."""
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, structure_id, term_id, item_id):
+        """Delete a fee item."""
+        try:
+            fee_structure = FeeStructure.objects.get(
+                id=structure_id,
+                branch=request.active_branch
+            )
+        except FeeStructure.DoesNotExist:
+            return Response({
+                'error': 'Fee structure not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            # Find the session for this term
+            term = Term.objects.get(id=term_id)
+            session = AcademicSession.objects.get(
+                fee_structure=fee_structure,
+                name=term.name
+            )
+
+            fee_item = FeeItem.objects.get(id=item_id, session=session)
+            fee_item.delete()
+
+            return Response({
+                'success': True,
+                'message': 'Fee item deleted successfully'
+            })
+
+        except (Term.DoesNotExist, AcademicSession.DoesNotExist, FeeItem.DoesNotExist):
+            return Response({
+                'error': 'Fee item not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+    def put(self, request, structure_id, term_id, item_id):
+        """Update a fee item."""
+        try:
+            fee_structure = FeeStructure.objects.get(
+                id=structure_id,
+                branch=request.active_branch
+            )
+        except FeeStructure.DoesNotExist:
+            return Response({
+                'error': 'Fee structure not found'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            term = Term.objects.get(id=term_id)
+            session = AcademicSession.objects.get(
+                fee_structure=fee_structure,
+                name=term.name
+            )
+
+            fee_item = FeeItem.objects.get(id=item_id, session=session)
+
+            # Update fields
+            if 'name' in request.data:
+                fee_item.name = request.data['name']
+            if 'amount' in request.data:
+                fee_item.amount = request.data['amount']
+            if 'description' in request.data:
+                fee_item.description = request.data['description']
+            if 'is_optional' in request.data:
+                fee_item.is_optional = request.data['is_optional']
+            if 'income_account' in request.data:
+                fee_item.income_account_id = request.data['income_account']
+
+            fee_item.save()
+
+            return Response({
+                'success': True,
+                'message': 'Fee item updated successfully',
+                'fee_item': FeeItemSerializer(fee_item).data
+            })
+
+        except (Term.DoesNotExist, AcademicSession.DoesNotExist, FeeItem.DoesNotExist):
+            return Response({
+                'error': 'Fee item not found'
+            }, status=status.HTTP_404_NOT_FOUND)

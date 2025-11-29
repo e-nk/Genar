@@ -15,12 +15,16 @@ from .views import (
     FeeItemViewSet,
     FeeStructureOptionalItemViewSet,
     StudentOptionalFeeViewSet,
-    
+
     # New views
     PaymentMethodViewSet,
     TaxViewSet,
     InvoiceViewSet,
     ReceiptViewSet,
+
+    # Term Fee Items views
+    TermFeeItemsView,
+    TermFeeItemDetailView,
 )
 
 router = DefaultRouter()
@@ -50,4 +54,16 @@ router.register(r'receipts', ReceiptViewSet, basename='receipt')
 
 urlpatterns = [
     path('', include(router.urls)),
+
+    # Term-based fee items (maps terms to sessions)
+    path(
+        'fee-structures/<int:structure_id>/sessions/<int:term_id>/fee-items',
+        TermFeeItemsView.as_view(),
+        name='term-fee-items'
+    ),
+    path(
+        'fee-structures/<int:structure_id>/sessions/<int:term_id>/fee-items/<int:item_id>',
+        TermFeeItemDetailView.as_view(),
+        name='term-fee-item-detail'
+    ),
 ]

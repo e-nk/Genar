@@ -1677,6 +1677,8 @@ class TermFeeItemDetailView(APIView):
                 fee_item.description = request.data['description']
             if 'is_optional' in request.data:
                 fee_item.is_optional = request.data['is_optional']
+            if 'order' in request.data:
+                fee_item.order = request.data['order']
             if 'income_account' in request.data:
                 fee_item.income_account_id = request.data['income_account']
 

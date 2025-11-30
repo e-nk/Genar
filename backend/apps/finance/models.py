@@ -66,7 +66,7 @@ class AccountType(models.Model):
     ]
     
     category = models.CharField(max_length=20, choices=TYPE_CATEGORIES)
-    code = models.CharField(max_length=50, unique=True)
+    code = models.CharField(max_length=50)  # Uniqueness enforced via unique_together with branch
     name = models.CharField(max_length=255)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)

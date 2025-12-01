@@ -103,6 +103,7 @@ urlpatterns = [
 	# ===== ASSESSMENTS =====
 	path('assessments/', views.AssessmentListView.as_view(), name='assessment-list'),
 	path('assessments/create/', views.AssessmentCreateView.as_view(), name='assessment-create'),
+	path('assessments/batch-update/', views.AssessmentBatchUpdateView.as_view(), name='assessment-batch-update'),
 	path('assessments/<int:assessment_id>/', views.AssessmentDetailView.as_view(), name='assessment-detail'),
 	path('assessments/<int:assessment_id>/duplicate/', views.AssessmentDuplicateView.as_view(), name='assessment-duplicate'),
 	path('assessments/<int:assessment_id>/schedule-close/', views.AssessmentScheduleCloseView.as_view(), name='assessment-schedule-close'),

@@ -3724,6 +3724,108 @@ class AssessmentToggleCloseView(APIView):
             }, status=status.HTTP_404_NOT_FOUND)
 
 
+class AssessmentBatchUpdateView(APIView):
+    """Batch update multiple assessments - currently supports scheduling close_at."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        """Batch update assessments."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only school admins can batch update assessments'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        assessment_ids = request.data.get('assessment_ids', [])
+        field = request.data.get('field')
+        value = request.data.get('value')
+
+        if not assessment_ids:
+            return Response({
+                'error': 'No assessments selected'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if not field:
+            return Response({
+                'error': 'Field to update is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Validate field - currently only close_at is supported
+        allowed_fields = ['close_at']
+        if field not in allowed_fields:
+            return Response({
+                'error': f'Field "{field}" is not supported for batch update. Allowed fields: {", ".join(allowed_fields)}'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            # Get all assessments that belong to this branch
+            assessments = Assessment.objects.filter(
+                id__in=assessment_ids,
+                grading_preset__curriculum__branch=branch
+            )
+
+            if assessments.count() == 0:
+                return Response({
+                    'error': 'No valid assessments found'
+                }, status=status.HTTP_404_NOT_FOUND)
+
+            updated_count = 0
+
+            if field == 'close_at':
+                from django.utils import timezone
+                from datetime import datetime
+
+                if not value:
+                    return Response({
+                        'error': 'close_at datetime is required'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+                # Parse the datetime string
+                if isinstance(value, str):
+                    try:
+                        close_at_dt = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                    except ValueError:
+                        return Response({
+                            'error': 'Invalid datetime format. Use ISO 8601 format.'
+                        }, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    close_at_dt = value
+
+                # Check if datetime is in the future for scheduling
+                is_future = close_at_dt > timezone.now()
+
+                for assessment in assessments:
+                    if is_future:
+                        # Schedule for future close
+                        assessment.close_at = close_at_dt
+                        assessment.open_at = None
+                    else:
+                        # Close immediately
+                        assessment.is_closed = True
+                        assessment.close_at = None
+                        assessment.open_at = None
+                    assessment.save()
+                    updated_count += 1
+
+            return Response({
+                'message': f'Successfully updated {updated_count} assessment(s)',
+                'updated_count': updated_count
+            })
+
+        except Exception as e:
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.error(f"Error in batch update: {e}")
+            return Response({
+                'error': f'Failed to batch update assessments: {str(e)}'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
 class AssessmentRegradeView(APIView):
     """
     Recalculate all grades for an assessment.

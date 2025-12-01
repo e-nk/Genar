@@ -3342,6 +3342,9 @@ class AssessmentListView(APIView):
                 'error': 'No active branch found'
             }, status=status.HTTP_400_BAD_REQUEST)
 
+        # Process any scheduled assessment closures/openings for this branch
+        Assessment.process_all_scheduled()
+
         # Get all assessments for the branch's curricula
         assessments = Assessment.objects.filter(
             grading_preset__curriculum__branch=branch
@@ -3444,6 +3447,10 @@ class AssessmentDetailView(APIView):
                 id=assessment_id,
                 grading_preset__curriculum__branch=branch
             )
+            # Check and process any scheduled close/open for this assessment
+            assessment.check_and_process_scheduled_status()
+            # Refresh from DB to get updated values
+            assessment.refresh_from_db()
             serializer = AssessmentSerializer(assessment)
             return Response(serializer.data)
         except Assessment.DoesNotExist:

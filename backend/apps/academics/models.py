@@ -1193,6 +1193,66 @@ class Assessment(models.Model):
         # TODO: Implement mean grade calculation
         return "N/A"
 
+    def check_and_process_scheduled_status(self):
+        """
+        Check if this assessment has a scheduled close/open time that has passed
+        and process it accordingly. Returns True if status was changed.
+        """
+        from django.utils import timezone
+        now = timezone.now()
+        changed = False
+
+        # Check for scheduled close
+        if self.close_at and self.close_at <= now and not self.is_closed:
+            self.is_closed = True
+            self.close_at = None
+            changed = True
+
+        # Check for scheduled open
+        if self.open_at and self.open_at <= now and self.is_closed:
+            self.is_closed = False
+            self.open_at = None
+            changed = True
+
+        if changed:
+            self.save(update_fields=['is_closed', 'close_at', 'open_at', 'updated_at'])
+
+        return changed
+
+    @classmethod
+    def process_all_scheduled(cls):
+        """
+        Process all assessments with scheduled close/open times that have passed.
+        Returns the count of assessments that were updated.
+        """
+        from django.utils import timezone
+        now = timezone.now()
+        updated_count = 0
+
+        # Process scheduled closes
+        assessments_to_close = cls.objects.filter(
+            close_at__lte=now,
+            is_closed=False
+        )
+        for assessment in assessments_to_close:
+            assessment.is_closed = True
+            assessment.close_at = None
+            assessment.save(update_fields=['is_closed', 'close_at', 'updated_at'])
+            updated_count += 1
+
+        # Process scheduled opens
+        assessments_to_open = cls.objects.filter(
+            open_at__lte=now,
+            is_closed=True
+        )
+        for assessment in assessments_to_open:
+            assessment.is_closed = False
+            assessment.open_at = None
+            assessment.save(update_fields=['is_closed', 'open_at', 'updated_at'])
+            updated_count += 1
+
+        return updated_count
+
 
 class AssessmentPaper(models.Model):
     """

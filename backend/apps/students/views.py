@@ -490,7 +490,7 @@ class StudentAllocateClassroomView(APIView):
             }, status=status.HTTP_400_BAD_REQUEST)
 
         try:
-            from apps.academics.models import Class, StudentClassroom
+            from apps.academics.models import Class, StudentClassroom, StudentSubject
 
             # Verify classroom belongs to the active branch
             classroom = Class.objects.get(id=classroom_id, branch=branch)
@@ -505,6 +505,8 @@ class StudentAllocateClassroomView(APIView):
                 }, status=status.HTTP_400_BAD_REQUEST)
 
             already_assigned = []
+            subjects_moved_count = 0
+
             for student in students:
                 # Check if student is already in this classroom
                 exists = StudentClassroom.objects.filter(
@@ -517,14 +519,26 @@ class StudentAllocateClassroomView(APIView):
                     already_assigned.append(student.full_name)
                     continue
 
+                old_classroom = student.current_class
+
                 # Preserve OLD classroom record (if they have one)
-                if student.current_class and student.current_class != classroom:
+                if old_classroom and old_classroom != classroom:
                     StudentClassroom.objects.get_or_create(
                         student=student,
-                        classroom=student.current_class,
-                        academic_year=student.current_class.academic_year,
+                        classroom=old_classroom,
+                        academic_year=old_classroom.academic_year,
                         defaults={'assignment_type': 'initial'}
                     )
+
+                    # Move student's subjects to new classroom (within same branch only)
+                    if old_classroom.branch == classroom.branch:
+                        # Update existing subject assignments to point to new classroom
+                        updated = StudentSubject.objects.filter(
+                            student=student,
+                            classroom=old_classroom
+                        ).update(classroom=classroom)
+                        subjects_moved_count += updated
+                        logger.info(f"📚 Moved {updated} subject(s) for student {student.full_name} from {old_classroom.name} to {classroom.name}")
 
                 # Create NEW classroom record
                 StudentClassroom.objects.get_or_create(
@@ -553,10 +567,14 @@ class StudentAllocateClassroomView(APIView):
                 else:
                     message = f'Successfully allocated {count} student(s) to {classroom.name}'
 
+            # Add subjects moved info to message
+            if subjects_moved_count > 0:
+                message += f' ({subjects_moved_count} subject assignment(s) transferred)'
+
             # Invalidate cache for this branch only
             cache.delete(f'students_list_{branch.id}_')
 
-            logger.info(f"✅ Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current})")
+            logger.info(f"✅ Allocated {count} students to classroom {classroom.name} (set_as_current={set_as_current}, subjects_moved={subjects_moved_count})")
 
             return Response({
                 'success': True,
@@ -819,25 +837,56 @@ class StudentSubjectsAddView(APIView):
 
             added_count = 0
             already_assigned_count = 0
+            updated_count = 0
 
             # Add subjects to student
             for subject in subjects:
-                _, created = StudentSubject.objects.get_or_create(
+                # Check if student already has this subject in ANY classroom
+                existing = StudentSubject.objects.filter(
                     student=student,
-                    subject=subject,
-                    classroom=student.current_class,
-                    defaults={'is_compulsory': False}
-                )
-                if created:
-                    added_count += 1
-                else:
-                    already_assigned_count += 1
+                    subject=subject
+                ).first()
 
-            logger.info(f"✅ Added {added_count} subjects to student {student.full_name} ({already_assigned_count} already existed)")
+                if existing:
+                    # Subject already assigned
+                    if existing.classroom == student.current_class:
+                        # Same classroom, nothing to do
+                        already_assigned_count += 1
+                    else:
+                        # Different classroom - update to current classroom
+                        existing.classroom = student.current_class
+                        existing.save(update_fields=['classroom', 'updated_at'])
+                        updated_count += 1
+                        logger.info(f"📚 Updated subject {subject.name} for student {student.full_name} to classroom {student.current_class.name}")
+                else:
+                    # Create new assignment
+                    StudentSubject.objects.create(
+                        student=student,
+                        subject=subject,
+                        classroom=student.current_class,
+                        is_compulsory=False
+                    )
+                    added_count += 1
+
+            logger.info(f"✅ Added {added_count} subjects to student {student.full_name} ({already_assigned_count} already existed, {updated_count} updated)")
+
+            # Build response message
+            parts = []
+            if added_count > 0:
+                parts.append(f'Added {added_count} subject(s)')
+            if updated_count > 0:
+                parts.append(f'updated {updated_count}')
+            if already_assigned_count > 0:
+                parts.append(f'{already_assigned_count} already existed')
+
+            message = '. '.join(parts) if parts else 'No changes made'
 
             return Response({
                 'success': True,
-                'message': f'Successfully added {added_count} subject(s). {already_assigned_count} already existed.'
+                'message': message,
+                'added': added_count,
+                'updated': updated_count,
+                'already_existed': already_assigned_count
             })
 
         except Student.DoesNotExist:

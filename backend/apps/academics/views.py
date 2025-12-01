@@ -8794,11 +8794,18 @@ class AssessmentResultsOverviewView(APIView):
             enrolled_classrooms = AssessmentStudent.objects.filter(
                 assessment=assessment,
                 classroom__isnull=False
-            ).values('classroom').distinct()
+            ).values_list('classroom', flat=True).distinct()
 
-            classroom_ids = [ec['classroom'] for ec in enrolled_classrooms]
+            # Use set to ensure uniqueness
+            classroom_ids = list(set(enrolled_classrooms))
             classrooms = Class.objects.filter(id__in=classroom_ids)
             classrooms_map = {c.id: c for c in classrooms}
+
+            # Debug logging
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.info(f"Assessment {assessment_id}: Found {len(classroom_ids)} unique classrooms: {classroom_ids}")
+            logger.info(f"Assessment {assessment_id}: Found {len(subjects_map)} unique subjects")
 
             # Build subject-classroom combinations
             results_data = []
@@ -8870,8 +8877,19 @@ class AssessmentResultsOverviewView(APIView):
             # Sort by subject code, then classroom
             results_data.sort(key=lambda x: (x['subject_code'] or '', x['classroom_name']))
 
+            # Deduplicate by subject_id + classroom_id (keep first occurrence)
+            seen = set()
+            unique_results = []
+            for item in results_data:
+                key = (item['subject_id'], item['classroom_id'])
+                if key not in seen:
+                    seen.add(key)
+                    unique_results.append(item)
+
+            logger.info(f"Assessment {assessment_id}: Returning {len(unique_results)} unique subject-classroom combinations (from {len(results_data)} total)")
+
             return Response({
-                'results': results_data
+                'results': unique_results
             })
 
         except Assessment.DoesNotExist:

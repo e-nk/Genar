@@ -93,7 +93,7 @@ class Employee(models.Model):
         choices=EMPLOYMENT_STATUS_CHOICES,
         default='active'
     )
-    date_of_joining = models.DateField()
+    date_of_joining = models.DateField(auto_now_add=True)
     date_of_leaving = models.DateField(null=True, blank=True)
     
     # Position

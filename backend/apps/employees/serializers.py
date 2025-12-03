@@ -122,6 +122,7 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             'emergency_contact_relationship', 'notes', 'is_active',
             'create_user_account', 'password', 'role'
         ]
+        read_only_fields = ['date_of_joining']
     
     def validate(self, data):
         """Validate employee data."""

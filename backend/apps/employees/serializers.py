@@ -235,15 +235,27 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
                 expires_at=expires_at
             )
 
-            # Get tenant schema name for building the URL
-            tenant_schema = connection.schema_name
-            if tenant_schema == 'public':
-                tenant_schema = 'demo'  # Fallback for testing
-
-            # Build setup URL: https://{tenant}.eskolhub.com/setup-password/{token}
+            # Get the actual subdomain from the Domain model
+            from apps.tenants.models import Domain
             from django.conf import settings
+
+            # Get the primary domain for the current tenant
+            try:
+                domain = Domain.objects.filter(tenant__schema_name=connection.schema_name, is_primary=True).first()
+                if domain and domain.domain:
+                    # Domain is stored as "cgos.eskolhub.com", extract subdomain
+                    subdomain = domain.domain.split('.')[0]
+                else:
+                    subdomain = connection.schema_name  # Fallback to schema name
+            except Exception:
+                subdomain = connection.schema_name  # Fallback to schema name
+
+            if subdomain == 'public':
+                subdomain = 'demo'  # Fallback for testing
+
+            # Build setup URL: https://{subdomain}.eskolhub.com/setup-password/{token}
             base_domain = getattr(settings, 'FRONTEND_BASE_DOMAIN', 'eskolhub.com')
-            setup_url = f"https://{tenant_schema}.{base_domain}/setup-password/{token}"
+            setup_url = f"https://{subdomain}.{base_domain}/setup-password/{token}"
 
             # Get school name if available
             school_name = None

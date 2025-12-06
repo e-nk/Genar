@@ -1,10 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService, AccountCategory } from '@/lib/financeService';
-import A4Container from '@/components/A4Container';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export default function AccountCategoriesPage() {
@@ -101,29 +100,36 @@ export default function AccountCategoriesPage() {
 
   if (loading) {
     return (
-      <A4Container>
-        <div className="flex items-center justify-center h-96">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-blue"></div>
+      <div className="space-y-6">
+        {/* Page Header */}
+        <div className="bg-[#D0E76A] rounded-lg border border-gray-200 py-3 px-6">
+          <h1 className="text-xl font-bold text-gray-900">Categories</h1>
         </div>
-      </A4Container>
+        <div className="flex items-center justify-center h-96 bg-white rounded-lg border border-gray-200">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-navy"></div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <A4Container>
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200">
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200">
-          <h1 className="text-xl font-semibold text-gray-900">Account Categories</h1>
+    <div className="space-y-6">
+      {/* Page Header */}
+      <div className="bg-[#D0E76A] rounded-lg border border-gray-200 py-3 px-6">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-bold text-gray-900">Categories</h1>
           <button
             onClick={handleCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-school-primary-blue text-white text-sm rounded hover:bg-school-primary-violet transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-school-primary-navy text-white text-sm rounded-lg hover:opacity-90 transition-opacity"
           >
             <Plus className="w-4 h-4" />
             Add Category
           </button>
         </div>
+      </div>
 
+      {/* Categories Card */}
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200">
         {/* Table */}
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -159,7 +165,7 @@ export default function AccountCategoriesPage() {
                     <div className="flex items-center justify-center gap-1">
                       <button
                         onClick={() => handleEdit(category)}
-                        className="p-1 text-gray-600 hover:text-school-primary-blue rounded hover:bg-gray-100"
+                        className="p-1 text-gray-600 hover:text-school-primary-navy rounded hover:bg-gray-100"
                         title="Edit"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
@@ -189,71 +195,75 @@ export default function AccountCategoriesPage() {
       {/* Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div 
+          <div
             className="absolute inset-0 bg-black/40 backdrop-blur-sm"
             onClick={() => setShowModal(false)}
           ></div>
-          
-          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
-            <div className="sticky top-0 bg-school-primary-blue text-white px-4 py-3 flex items-center justify-between rounded-t-lg">
-              <h2 className="text-base font-semibold">
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-4 bg-[#D0E76A] flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">
                 {editingCategory ? 'Edit Category' : 'Create Category'}
               </h2>
               <button
+                type="button"
                 onClick={() => setShowModal(false)}
-                className="text-white/80 hover:text-white"
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
               >
-                ✕
+                <X className="w-5 h-5 text-gray-800" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit} className="p-4 space-y-3">
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Category Name *
-                </label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                  required
-                />
+            <form onSubmit={handleSubmit}>
+              <div className="p-5 space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Category Name <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.name}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-school-primary-navy"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1.5">
+                    Description
+                  </label>
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    rows={2}
+                    className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-school-primary-navy resize-none"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-gray-700 mb-1">
-                  Description
-                </label>
-                <textarea
-                  value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  rows={2}
-                  className="w-full px-2.5 py-1.5 text-sm border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-school-primary-blue"
-                />
-              </div>
-
-              <div className="flex gap-2 pt-3">
+              {/* Footer */}
+              <div className="px-5 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="flex-1 px-3 py-1.5 text-sm border border-gray-300 rounded text-gray-700 hover:bg-gray-50 transition-colors"
+                  className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors text-sm"
                   disabled={submitting}
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-3 py-1.5 text-sm bg-school-primary-blue text-white rounded hover:bg-school-primary-violet transition-colors disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity text-sm bg-school-primary-navy disabled:opacity-50"
                   disabled={submitting}
                 >
-                  {submitting ? 'Saving...' : editingCategory ? 'Update' : 'Create'}
+                  {submitting ? 'Saving...' : 'Save'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </A4Container>
+    </div>
   );
 }

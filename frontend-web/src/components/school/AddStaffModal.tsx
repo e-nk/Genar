@@ -317,13 +317,35 @@ export default function AddStaffModal({ onClose, onSuccess }: AddStaffModalProps
       return;
     }
 
+    if (!formData.role_id) {
+      toast.error('Please select a role for the employee');
+      return;
+    }
+
     setLoading(true);
     try {
-      const response = await api.post<{ id: number }>('/api/school/employees/create/', formData);
-      toast.success('Staff member added successfully');
-      onSuccess(response.id);
+      // Transform payload for backend - rename role_id to role
+      const payload = {
+        first_name: formData.first_name,
+        middle_name: formData.middle_name,
+        last_name: formData.last_name,
+        email: formData.email,
+        phone: formData.phone,
+        country: formData.country,
+        document_type: formData.document_type,
+        document_number: formData.document_number,
+        gender: formData.gender,
+        date_of_birth: formData.date_of_birth,
+        religion: formData.religion,
+        employment_status: formData.status,
+        role: formData.role_id ? parseInt(formData.role_id) : null,
+      };
+
+      const response = await api.post<{ success: boolean; employee: { id: number }; message?: string }>('/api/school/employees/create/', payload);
+      toast.success(response.message || 'Staff member added successfully');
+      onSuccess(response.employee.id);
     } catch (error: any) {
-      toast.error(error.response?.data?.error || 'Failed to add staff member');
+      toast.error(error.message || 'Failed to add staff member');
     } finally {
       setLoading(false);
     }
@@ -406,7 +428,7 @@ export default function AddStaffModal({ onClose, onSuccess }: AddStaffModalProps
             {/* Role */}
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
-                Role
+                Role <span className="text-red-500">*</span>
               </label>
               {loadingRoles ? (
                 <div className="w-full px-3 py-2 border border-gray-300 rounded-lg bg-gray-50 text-sm text-gray-500">
@@ -417,8 +439,9 @@ export default function AddStaffModal({ onClose, onSuccess }: AddStaffModalProps
                   value={formData.role_id}
                   onChange={(e) => setFormData({ ...formData, role_id: e.target.value })}
                   className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-lime-500 text-sm"
+                  required
                 >
-                  <option value="">No role assigned</option>
+                  <option value="">Select a role...</option>
                   {roles.map((role) => (
                     <option key={role.id} value={role.id}>
                       {role.name} - {role.permission_count} permissions

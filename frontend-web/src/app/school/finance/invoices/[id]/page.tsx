@@ -2,7 +2,23 @@
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Download, Printer, Mail, MessageSquare, MoreVertical, Edit2, Trash2, Receipt as ReceiptIcon } from 'lucide-react';
+import {
+  Download,
+  Printer,
+  Mail,
+  MessageSquare,
+  MoreVertical,
+  Edit2,
+  Trash2,
+  Receipt as ReceiptIcon,
+  Eye,
+  MousePointerClick,
+  MessageSquareText,
+  SquarePen,
+  X,
+  School,
+  ChevronDown,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import { financeService } from '@/lib/financeService';
 import { api } from '@/lib/api';
@@ -35,15 +51,15 @@ interface Invoice {
   id: number;
   reference: string;
   student_name: string;
-	student: number;
+  student: number;
   student_admission_number: string;
   student_photo?: string;
   classroom_name: string;
-	classroom: number;
+  classroom: number;
   academic_session_name: string;
-	academic_session: number;
+  academic_session: number;
   fee_structure_name: string;
-	fee_structure: number;
+  fee_structure: number;
   invoice_date: string;
   due_date: string;
   subtotal: string;
@@ -62,12 +78,14 @@ interface Invoice {
   created_at: string;
 }
 
-interface SchoolInfo {
+interface Branch {
+  id: number;
   name: string;
-  logo?: string;
-  address: string;
-  phone: string;
-  email: string;
+  code: string;
+  address?: string;
+  phone?: string;
+  email?: string;
+  logo_url?: string | null;
 }
 
 export default function InvoiceDetailPage() {
@@ -77,13 +95,18 @@ export default function InvoiceDetailPage() {
   const confirm = useConfirm();
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
-  const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
+  const [branch, setBranch] = useState<Branch | null>(null);
   const [loading, setLoading] = useState(true);
   const [showActions, setShowActions] = useState(false);
 
+  // Narration Modal
+  const [showNarrationModal, setShowNarrationModal] = useState(false);
+  const [tempNarration, setTempNarration] = useState('');
+  const [savingNarration, setSavingNarration] = useState(false);
+
   useEffect(() => {
     fetchInvoice();
-    fetchSchoolInfo();
+    fetchBranchInfo();
   }, [invoiceId]);
 
   const fetchInvoice = async () => {
@@ -99,54 +122,68 @@ export default function InvoiceDetailPage() {
     }
   };
 
-  const fetchSchoolInfo = async () => {
-		try {
-			const data = await api.get<any>('/api/school/settings');
-			const settings = await financeService.getFinanceSettings();
-			
-			setSchoolInfo({
-				name: settings.branch_name || localStorage.getItem('active_branch_name') || 'School Name',
-				logo: data.school_logo || null,
-				address: data.school_address || '',
-				phone: data.school_phone || '',
-				email: data.school_email || '',
-			});
-		} catch (error) {
-			console.error('Failed to load school info:', error);
-			// Fallback to localStorage
-			setSchoolInfo({
-				name: localStorage.getItem('active_branch_name') || 'School Name',
-				//logo: null,
-				address: '',
-				phone: '',
-				email: '',
-			});
-		}
-	};
+  const fetchBranchInfo = async () => {
+    try {
+      const branchData = localStorage.getItem('active_branch');
+      if (branchData) {
+        const parsedBranch = JSON.parse(branchData);
+        const fullBranch = await api.get<Branch>(`/api/school/branches/${parsedBranch.id}/`);
+        setBranch(fullBranch);
+      }
+    } catch (error) {
+      console.error('Failed to load branch info:', error);
+      try {
+        const branchData = localStorage.getItem('active_branch');
+        if (branchData) {
+          const parsedBranch = JSON.parse(branchData);
+          setBranch({
+            id: parsedBranch.id,
+            name: parsedBranch.name || 'School Name',
+            code: parsedBranch.code || '',
+            address: parsedBranch.address || '',
+            phone: parsedBranch.phone || '',
+            email: parsedBranch.email || '',
+            logo_url: parsedBranch.logo_url || null,
+          });
+        }
+      } catch {
+        setBranch({
+          id: 0,
+          name: 'School Name',
+          code: '',
+          address: '',
+          phone: '',
+          email: '',
+          logo_url: null,
+        });
+      }
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     const badges = {
-      paid: 'bg-green-100 text-green-800',
-      unpaid: 'bg-red-100 text-red-800',
-      uncleared: 'bg-yellow-100 text-yellow-800',
+      paid: 'bg-green-100 text-green-700',
+      unpaid: 'bg-red-100 text-red-700',
+      uncleared: 'bg-yellow-100 text-yellow-700',
     };
-    return badges[status as keyof typeof badges] || 'bg-gray-100 text-gray-800';
+    return badges[status as keyof typeof badges] || 'bg-gray-100 text-gray-700';
   };
 
   const formatCurrency = (amount: string | number) => {
     const num = typeof amount === 'string' ? parseFloat(amount) : amount;
     return new Intl.NumberFormat('en-KE', {
-      style: 'decimal',
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      style: 'currency',
+      currency: 'KES',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     }).format(num);
   };
 
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-GB', {
-      year: 'numeric',
-      month: '2-digit',
       day: '2-digit',
+      month: 'short',
+      year: 'numeric',
     });
   };
 
@@ -177,10 +214,31 @@ export default function InvoiceDetailPage() {
     }
   };
 
+  const handleOpenNarrationModal = () => {
+    setTempNarration(invoice?.narration || '');
+    setShowNarrationModal(true);
+  };
+
+  const handleSaveNarration = async () => {
+    if (!invoice) return;
+
+    setSavingNarration(true);
+    try {
+      await financeService.updateInvoice(invoice.id, { narration: tempNarration });
+      setInvoice({ ...invoice, narration: tempNarration });
+      setShowNarrationModal(false);
+      toast.success('Narration updated');
+    } catch (error) {
+      toast.error('Failed to update narration');
+    } finally {
+      setSavingNarration(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#623CA7]"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-school-primary-navy"></div>
       </div>
     );
   }
@@ -190,366 +248,516 @@ export default function InvoiceDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-4">
-      {/* Top Bar - No Print */}
-      <div className="max-w-4xl mx-auto px-4 mb-4 print:hidden">
-        <div className="flex items-center justify-between">
-          <button
-            onClick={() => router.back()}
-            className="flex items-center gap-2 text-sm text-gray-600 hover:text-gray-900"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back
-          </button>
+    <>
+      {/* Print Styles */}
+      <style jsx global>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #printable-invoice,
+          #printable-invoice * {
+            visibility: visible;
+          }
+          #printable-invoice {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            max-width: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            box-shadow: none !important;
+          }
+          body {
+            margin: 0 !important;
+            padding: 0 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
+          @page {
+            size: A4 portrait;
+            margin: 10mm;
+          }
+          .no-print {
+            display: none !important;
+          }
+        }
+      `}</style>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => router.push(`/school/finance/receipts/create?invoice=${invoiceId}`)}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-[#623CA7] text-white text-sm rounded hover:bg-[#4F2F87]"
-            >
-              <ReceiptIcon className="w-4 h-4" />
-              Receipt
-            </button>
+      {/* A4 Portrait Container */}
+      <div className="mx-auto w-full max-w-[753px] px-4 print:px-0 print:max-w-full">
+        {/* Page Header - Hidden on print */}
+        <div className="mb-4 no-print">
+          {/* Title Row */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <h1 className="text-xl font-bold text-gray-900">
+                Invoice #{invoice.reference}
+              </h1>
+              <span className={`px-2.5 py-1 text-xs font-medium rounded-full ${getStatusBadge(invoice.status)}`}>
+                {invoice.status.charAt(0).toUpperCase() + invoice.status.slice(1)}
+              </span>
+            </div>
 
-            <button
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50"
-            >
-              <MessageSquare className="w-4 h-4" />
-              SMS
-            </button>
-
-            <div className="relative">
+            {/* Action Buttons */}
+            <div className="flex items-center gap-2">
               <button
-                onClick={() => setShowActions(!showActions)}
-                className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded hover:bg-gray-50"
+                onClick={() => router.push(`/school/finance/receipts/add?invoice=${invoiceId}`)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-school-primary-navy text-white text-sm rounded-lg hover:opacity-90"
               >
-                Actions
-                <MoreVertical className="w-4 h-4" />
+                <ReceiptIcon className="w-4 h-4" />
+                Receipt
               </button>
 
-              {showActions && (
-                <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded shadow-lg z-10">
-                  <button
-                    onClick={() => {
-                      handlePrint();
-                      setShowActions(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                  >
-                    <Printer className="w-4 h-4" />
-                    Print
-                  </button>
-                  <button
-                    onClick={() => {
-                      handleDownload();
-                      setShowActions(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download PDF
-                  </button>
-                  <button
-                    onClick={() => {
-                      router.push(`/school/finance/invoices/${invoiceId}/edit`);
-                      setShowActions(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                    Edit
-                  </button>
-                  <button
-                    onClick={() => {
-                      handleDelete();
-                      setShowActions(false);
-                    }}
-                    className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                    Delete
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
+              <button
+                onClick={() => toast.info('SMS feature coming soon')}
+                className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50"
+              >
+                <MessageSquare className="w-4 h-4" />
+                SMS
+              </button>
 
-      {/* Invoice Container - A4 Portrait */}
-      <div className="max-w-4xl mx-auto bg-white shadow-sm print:shadow-none print:max-w-full">
-        {/* Header */}
-        <div className="border-b border-gray-200 px-6 py-3">
-          <div className="flex items-start justify-between">
-            <h1 className="text-lg font-semibold text-gray-900">
-              Invoice #{invoice.reference}
-              <span className={`ml-3 inline-flex px-2 py-0.5 text-xs font-medium rounded ${getStatusBadge(invoice.status)}`}>
-                {invoice.status.toUpperCase()}
-              </span>
-            </h1>
+              <div className="relative">
+                <button
+                  onClick={() => setShowActions(!showActions)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-50"
+                >
+                  Actions
+                  <ChevronDown className="w-4 h-4" />
+                </button>
 
-            <div className="flex items-center gap-4 text-xs text-gray-600 print:hidden">
-              <div className="flex items-center gap-1">
-                <Mail className="w-3.5 h-3.5" />
-                <span>0</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Download className="w-3.5 h-3.5" />
-                <span>0</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <span>%</span>
-                <span>0</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <Printer className="w-3.5 h-3.5" />
-                <span>0</span>
+                {showActions && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-10"
+                      onClick={() => setShowActions(false)}
+                    />
+                    <div className="absolute right-0 mt-1 w-48 bg-white border border-gray-200 rounded-lg shadow-lg z-20">
+                      <button
+                        onClick={() => {
+                          handlePrint();
+                          setShowActions(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 first:rounded-t-lg"
+                      >
+                        <Printer className="w-4 h-4" />
+                        Print
+                      </button>
+                      <button
+                        onClick={() => {
+                          handleDownload();
+                          setShowActions(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        <Download className="w-4 h-4" />
+                        Download PDF
+                      </button>
+                      <button
+                        onClick={() => {
+                          router.push(`/school/finance/invoices/${invoiceId}/edit`);
+                          setShowActions(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        <Edit2 className="w-4 h-4" />
+                        Edit
+                      </button>
+                      <button
+                        onClick={() => {
+                          handleDelete();
+                          setShowActions(false);
+                        }}
+                        className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 last:rounded-b-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           </div>
 
-          {invoice.narration && (
-            <div className="mt-2">
-              <span className="text-xs font-medium text-gray-700">Narration: </span>
-              <a href="#" className="text-xs text-blue-600 hover:underline">
-                {invoice.narration}
-              </a>
+          {/* Activity Icons Row */}
+          <div className="flex items-center gap-6 mt-3 text-gray-500">
+            <div className="flex items-center gap-1.5" title="Emails sent">
+              <Mail className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
             </div>
-          )}
-        </div>
-
-        {/* School & Student Info - Compact */}
-        <div className="grid grid-cols-3 gap-4 px-6 py-4 border-b border-gray-200">
-          {/* School Logo */}
-          <div className="flex items-start">
-            {schoolInfo?.logo ? (
-              <img src={schoolInfo.logo} alt="School Logo" className="h-16 w-16 object-contain" />
-            ) : (
-              <div className="h-16 w-16 bg-gray-100 rounded flex items-center justify-center">
-                <span className="text-xs text-gray-500">Logo</span>
-              </div>
-            )}
+            <div className="flex items-center gap-1.5" title="Views">
+              <Eye className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
+            </div>
+            <div className="flex items-center gap-1.5" title="Clicks">
+              <MousePointerClick className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
+            </div>
+            <div className="flex items-center gap-1.5" title="Prints">
+              <Printer className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
+            </div>
+            <div className="flex items-center gap-1.5" title="Downloads">
+              <Download className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
+            </div>
+            <div className="flex items-center gap-1.5" title="SMS sent">
+              <MessageSquareText className="w-4 h-4" />
+              <span className="text-xs font-medium">0</span>
+            </div>
           </div>
 
-          {/* School Info - Center */}
-          <div className="text-center">
-            <h2 className="text-sm font-bold text-gray-900 uppercase leading-tight">
-              {schoolInfo?.name || invoice.branch_name}
-            </h2>
-            <p className="text-xs text-gray-600 mt-0.5">{schoolInfo?.address}</p>
-            <p className="text-xs text-gray-600">{schoolInfo?.phone}</p>
-            <p className="text-xs text-gray-600">{schoolInfo?.email}</p>
-            <button className="text-xs text-blue-600 hover:underline mt-0.5">
-              Update Contact
+          {/* Narration Row */}
+          <div className="flex items-center gap-2 mt-3">
+            <span className="text-xs text-gray-600">Narration:</span>
+            <span className="text-xs text-gray-900 font-medium">
+              {invoice.narration || 'Not set'}
+            </span>
+            <button
+              onClick={handleOpenNarrationModal}
+              className="p-0.5 text-gray-500 hover:text-school-primary-navy"
+            >
+              <SquarePen className="w-3.5 h-3.5" />
             </button>
           </div>
-
-          {/* Invoice To - Right */}
-          <div className="text-right">
-            <h3 className="text-base font-bold text-gray-900">
-							<span className={`ml-3 inline-flex px-2 py-0.5 text-xs font-medium rounded ${getStatusBadge(invoice.status)}`}>
-                {invoice.status.toUpperCase()}
-              </span> INVOICE
-            </h3>
-            <div className="mt-2">
-              <p className="text-xs text-gray-500">Invoice To</p>
-              <p className="text-sm font-semibold text-gray-900">{invoice.student_name}</p>
-              <p className="text-xs text-gray-600">Admission # {invoice.student_admission_number}</p>
-            </div>
-          </div>
         </div>
 
-        {/* Invoice Details - Compact Grid */}
-        <div className="grid grid-cols-3 gap-x-6 gap-y-2 px-6 py-3 bg-gray-50 text-xs">
-          <div>
-            <span className="text-gray-600">Reference</span>
-            <p className="font-medium text-gray-900">{invoice.reference}</p>
-          </div>
-          <div>
-            <span className="text-gray-600">Invoice Date</span>
-            <p className="font-medium text-blue-600">{formatDate(invoice.invoice_date)}</p>
-          </div>
-          <div>
-            <span className="text-gray-600">Due Date</span>
-            <p className="font-medium text-blue-600">{formatDate(invoice.due_date)}</p>
-          </div>
-          <div>
-            <span className="text-gray-600">Classroom</span>
-            <p className="font-medium text-blue-600">{invoice.classroom_name}</p>
-          </div>
-          <div>
-            <span className="text-gray-600">Academic Session</span>
-            <p className="font-medium text-blue-600">{invoice.academic_session_name}</p>
-          </div>
-          <div>
-            <span className="text-gray-600">Fee Structure</span>
-            <p className="font-medium text-blue-600">{invoice.fee_structure_name}</p>
-          </div>
-        </div>
+        {/* Invoice Card - A4 styled */}
+        <div id="printable-invoice" className="bg-white border border-gray-300 print:border-0">
+          {/* Invoice Header */}
+          <div className="p-4 border-b border-gray-300">
+            <div className="flex items-start justify-between">
+              {/* Left - School Info with Logo */}
+              <div className="flex items-start gap-3">
+                {branch?.logo_url ? (
+                  <img
+                    src={branch.logo_url}
+                    alt={branch.name}
+                    className="w-20 h-20 object-contain"
+                  />
+                ) : (
+                  <div className="w-20 h-20 bg-gray-100 border border-gray-300 flex items-center justify-center">
+                    <School className="w-10 h-10 text-gray-400" />
+                  </div>
+                )}
+                <div>
+                  <h2 className="text-sm font-extrabold text-gray-900 uppercase">
+                    {branch?.name || invoice.branch_name}
+                  </h2>
+                  {branch?.address && (
+                    <p className="text-[10px] text-gray-600 mt-0.5">{branch.address}</p>
+                  )}
+                  {branch?.phone && (
+                    <p className="text-[10px] text-gray-600">Tel: {branch.phone}</p>
+                  )}
+                  {branch?.email && (
+                    <p className="text-[10px] text-gray-600">{branch.email}</p>
+                  )}
+                </div>
+              </div>
 
-        {/* Items Table - Compact */}
-        <div className="px-6 py-4">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b border-gray-300">
-                <th className="pb-2 text-left font-semibold text-gray-700">Particulars</th>
-                <th className="pb-2 text-right font-semibold text-gray-700">Rate</th>
-                <th className="pb-2 text-center font-semibold text-gray-700">Quantity</th>
-                <th className="pb-2 text-right font-semibold text-gray-700">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {invoice.items.map((item, index) => (
-                <tr key={item.id} className={index !== invoice.items.length - 1 ? 'border-b border-gray-100' : ''}>
-                  <td className="py-2.5">
-                    <p className="font-medium text-gray-900">{item.name}</p>
-                    {item.description && (
-                      <p className="text-xs text-gray-500 mt-0.5">{item.description}</p>
+              {/* Right - Invoice Title and Student */}
+              <div className="text-right">
+                <h1 className="text-base font-extrabold text-gray-900 uppercase">
+                  {invoice.status === 'paid' ? (
+                    <span className="text-green-600">Paid</span>
+                  ) : (
+                    <span className="text-red-600">Unpaid</span>
+                  )}{' '}
+                  Invoice
+                </h1>
+
+                {/* Invoice To */}
+                <div className="mt-3">
+                  <p className="text-[10px] text-gray-500 uppercase">Invoice To</p>
+                  <div className="mt-1 inline-flex items-center gap-2 bg-gray-50 border border-gray-200 rounded px-2 py-1.5">
+                    {invoice.student_photo ? (
+                      <img
+                        src={invoice.student_photo}
+                        alt={invoice.student_name}
+                        className="w-8 h-8 rounded-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-gray-200 flex items-center justify-center">
+                        <span className="text-xs text-gray-600 font-medium">
+                          {invoice.student_name.split(' ').map(n => n[0]).join('').slice(0, 2)}
+                        </span>
+                      </div>
                     )}
-                    {parseFloat(String(item.discount_value)) > 0 && (
-                      <p className="text-xs text-red-600 mt-0.5">
-                        {item.discount_reason} Discount: {item.discount_type === 'percentage' 
-                          ? `${item.discount_value}%` 
-                          : `KES ${formatCurrency(item.discount_value)}`}
+                    <div className="text-left">
+                      <p className="text-xs font-medium text-gray-900">
+                        {invoice.student_admission_number} {invoice.student_name}
                       </p>
-                    )}
-                  </td>
-                  <td className="py-2.5 text-right text-gray-700">
-                    {formatCurrency(item.rate)}
-                  </td>
-                  <td className="py-2.5 text-center text-gray-700">
-                    {item.quantity}
-                  </td>
-                  <td className="py-2.5 text-right font-medium text-gray-900">
-                    {formatCurrency(item.line_total)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Totals - Compact Right Aligned */}
-        <div className="px-6 pb-4">
-          <div className="flex justify-end">
-            <div className="w-80 space-y-1.5 text-xs">
-              <div className="flex justify-between">
-                <span className="text-gray-600">Subtotal</span>
-                <span className="font-medium text-gray-900">{formatCurrency(invoice.subtotal)}</span>
-              </div>
-              {parseFloat(invoice.discount_amount) > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>Discount</span>
-                  <span className="font-medium">-{formatCurrency(invoice.discount_amount)}</span>
+                      <p className="text-[10px] text-gray-500">{invoice.classroom_name}</p>
+                    </div>
+                  </div>
                 </div>
-              )}
-              {parseFloat(invoice.tax_amount) > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Tax</span>
-                  <span className="font-medium text-gray-900">{formatCurrency(invoice.tax_amount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between pt-1.5 border-t border-gray-300">
-                <span className="font-semibold text-gray-900">Total</span>
-                <span className="font-semibold text-gray-900">{formatCurrency(invoice.total)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-gray-600">Amount Paid</span>
-                <span className="font-medium text-gray-900">-{formatCurrency(invoice.amount_paid)}</span>
-              </div>
-              <div className="flex justify-between pt-1.5 border-t border-gray-300">
-                <span className="font-semibold text-gray-900">Invoice Balance</span>
-                <span className="font-semibold text-green-600">KES {formatCurrency(invoice.balance)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="font-semibold text-gray-900">Account Balance</span>
-                <span className="font-semibold text-green-600">KES {formatCurrency(invoice.balance)}</span>
               </div>
             </div>
           </div>
-        </div>
 
-        {/* Note */}
-        {invoice.notes && (
-          <div className="px-6 pb-3">
-            <p className="text-xs font-medium text-gray-700">Note</p>
-            <p className="text-xs text-gray-600 mt-1">{invoice.notes}</p>
+          {/* Invoice Details Row 1: Reference, Invoice Date, Due Date */}
+          <div className="px-4 py-3 border-b border-gray-200">
+            <div className="grid grid-cols-3 gap-6">
+              {/* Reference */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Reference</p>
+                <p className="text-xs text-gray-900 mt-0.5">{invoice.reference}</p>
+              </div>
+
+              {/* Invoice Date */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Invoice Date</p>
+                <p className="text-xs text-gray-900 mt-0.5">{formatDate(invoice.invoice_date)}</p>
+              </div>
+
+              {/* Due Date */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Due Date</p>
+                <p className="text-xs text-gray-900 mt-0.5">{formatDate(invoice.due_date)}</p>
+              </div>
+            </div>
           </div>
-        )}
 
-        {/* Issued By */}
-        <div className="px-6 pb-4">
-          <p className="text-xs text-gray-600">
-            Issued by {invoice.created_by_name}
-          </p>
+          {/* Invoice Details Row 2: Classroom, Academic Session, Fee Structure */}
+          <div className="px-4 py-3 border-b border-gray-200 bg-gray-50">
+            <div className="grid grid-cols-3 gap-6">
+              {/* Classroom */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Classroom</p>
+                <p className="text-xs text-gray-900 mt-0.5">{invoice.classroom_name}</p>
+              </div>
+
+              {/* Academic Session */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Academic Session</p>
+                <p className="text-xs text-gray-900 mt-0.5">{invoice.academic_session_name}</p>
+              </div>
+
+              {/* Fee Structure */}
+              <div>
+                <p className="text-[10px] font-medium text-gray-500 uppercase">Fee Structure</p>
+                <p className="text-xs text-gray-900 mt-0.5">{invoice.fee_structure_name}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Particulars Section */}
+          <div className="p-4">
+            <h3 className="text-xs font-semibold text-gray-700 uppercase mb-3">Particulars</h3>
+
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-gray-300">
+                  <th className="pb-2 text-left font-semibold text-gray-700">Item</th>
+                  <th className="pb-2 text-right font-semibold text-gray-700">Rate</th>
+                  <th className="pb-2 text-center font-semibold text-gray-700">Qty</th>
+                  <th className="pb-2 text-right font-semibold text-gray-700">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoice.items.map((item, index) => (
+                  <tr key={item.id} className="border-b border-gray-100">
+                    <td className="py-2">
+                      <p className="font-medium text-gray-900">{item.name}</p>
+                      {item.description && (
+                        <p className="text-[10px] text-gray-500 mt-0.5">{item.description}</p>
+                      )}
+                      {parseFloat(String(item.discount_value)) > 0 && (
+                        <p className="text-[10px] text-red-600 mt-0.5">
+                          Discount: {item.discount_type === 'percentage'
+                            ? `${item.discount_value}%`
+                            : formatCurrency(item.discount_value)}
+                          {item.discount_reason && ` (${item.discount_reason})`}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-2 text-right text-gray-700">
+                      {formatCurrency(item.rate)}
+                    </td>
+                    <td className="py-2 text-center text-gray-700">{item.quantity}</td>
+                    <td className="py-2 text-right font-medium text-gray-900">
+                      {formatCurrency(item.line_total)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Totals */}
+            <div className="mt-4 flex justify-end">
+              <div className="w-64 space-y-1.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Subtotal:</span>
+                  <span className="text-gray-900">{formatCurrency(invoice.subtotal)}</span>
+                </div>
+                {parseFloat(invoice.discount_amount) > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>Discount:</span>
+                    <span>-{formatCurrency(invoice.discount_amount)}</span>
+                  </div>
+                )}
+                {parseFloat(invoice.tax_amount) > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-gray-600">Tax:</span>
+                    <span className="text-gray-900">{formatCurrency(invoice.tax_amount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1.5 border-t border-gray-300">
+                  <span className="font-semibold text-gray-900">Total:</span>
+                  <span className="font-semibold text-gray-900">{formatCurrency(invoice.total)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-gray-600">Paid:</span>
+                  <span className="text-gray-900">{formatCurrency(invoice.amount_paid)}</span>
+                </div>
+                <div className="flex justify-between pt-1.5 border-t border-gray-300 text-sm font-bold">
+                  <span>Amount Due:</span>
+                  <span className={parseFloat(invoice.balance) > 0 ? 'text-red-600' : 'text-green-600'}>
+                    {formatCurrency(invoice.balance)}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Note */}
+          {invoice.notes && (
+            <div className="px-4 pb-4">
+              <p className="text-[10px] font-medium text-gray-500 uppercase mb-1">Note</p>
+              <p className="text-xs text-gray-600">{invoice.notes}</p>
+            </div>
+          )}
+
+          {/* Issued By */}
+          <div className="px-4 pb-4">
+            <p className="text-[10px] text-gray-500">
+              Issued by {invoice.created_by_name} on {formatDate(invoice.created_at)}
+            </p>
+          </div>
         </div>
 
-        {/* Update Payment Information Link */}
-        <div className="px-6 pb-4">
-          <button className="text-xs text-blue-600 hover:underline">
-            Update Payment Information
-          </button>
-        </div>
-
-        {/* Payments / Clearances Section */}
-        <div className="border-t border-gray-200 px-6 py-4">
-          <div className="flex items-center justify-between mb-3">
+        {/* Payments / Clearances Section - Below Invoice */}
+        <div className="mt-4 bg-white border border-gray-300 rounded-lg no-print">
+          <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
             <h3 className="text-sm font-semibold text-gray-900">
               Payments / Clearances
               {invoice.receipts && invoice.receipts.length > 0 && (
-                <span className="ml-2 inline-flex items-center justify-center w-5 h-5 text-xs font-medium rounded-full bg-gray-200 text-gray-700">
+                <span className="ml-2 inline-flex items-center justify-center px-2 py-0.5 text-xs font-medium rounded-full bg-gray-200 text-gray-700">
                   {invoice.receipts.length}
                 </span>
               )}
             </h3>
-            <span className="text-xs font-medium text-gray-900">
-              Total: KES {formatCurrency(invoice.amount_paid)}
+            <span className="text-xs font-semibold text-gray-900">
+              Total: {formatCurrency(invoice.amount_paid)}
             </span>
           </div>
 
-          {invoice.receipts && invoice.receipts.length > 0 ? (
-            <div className="space-y-2">
-              {invoice.receipts.map((receipt) => (
-                <div
-                  key={receipt.id}
-                  className="flex items-center justify-between p-3 bg-gray-50 rounded border border-gray-200"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 bg-white rounded border border-gray-200 flex items-center justify-center">
-                      <ReceiptIcon className="w-5 h-5 text-gray-400" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-medium text-blue-600">{receipt.reference}</p>
-                      <p className="text-xs text-gray-500">{formatDate(receipt.payment_date)}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    <div className="text-right">
-                      <p className="text-sm font-medium text-gray-900">
-                        KES {formatCurrency(receipt.amount_received)}
-                      </p>
-                      <p className="text-xs text-gray-500">{receipt.payment_method_name}</p>
+          <div className="p-4">
+            {invoice.receipts && invoice.receipts.length > 0 ? (
+              <div className="space-y-2">
+                {invoice.receipts.map((receipt) => (
+                  <div
+                    key={receipt.id}
+                    className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 bg-white rounded-lg border border-gray-200 flex items-center justify-center">
+                        <ReceiptIcon className="w-5 h-5 text-gray-400" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-school-primary-navy">{receipt.reference}</p>
+                        <p className="text-xs text-gray-500">{formatDate(receipt.payment_date)}</p>
+                      </div>
                     </div>
 
-                    <button
-                      onClick={() => router.push(`/school/finance/receipts/${receipt.id}`)}
-                      className="px-3 py-1 text-xs bg-blue-600 text-white rounded hover:bg-blue-700"
-                    >
-                      View
-                    </button>
+                    <div className="flex items-center gap-4">
+                      <div className="text-right">
+                        <p className="text-sm font-semibold text-gray-900">
+                          {formatCurrency(receipt.amount_received)}
+                        </p>
+                        <p className="text-xs text-gray-500">{receipt.payment_method_name}</p>
+                      </div>
+
+                      <button
+                        onClick={() => router.push(`/school/finance/receipts/${receipt.id}`)}
+                        className="px-3 py-1.5 text-xs bg-school-primary-navy text-white rounded-lg hover:opacity-90"
+                      >
+                        View
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="text-xs text-gray-500 text-center py-4">
-              No payments recorded yet
-            </p>
-          )}
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-500 text-center py-6">
+                No payments recorded yet
+              </p>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+
+      {/* Narration Modal */}
+      {showNarrationModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/40 backdrop-blur-sm"
+            onClick={() => setShowNarrationModal(false)}
+          ></div>
+
+          <div className="relative bg-white rounded-lg shadow-xl w-full max-w-md">
+            {/* Header */}
+            <div className="px-5 py-4 bg-[#D0E76A] flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-gray-900">Narration</h2>
+              <button
+                type="button"
+                onClick={() => setShowNarrationModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="p-5">
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                Invoice Narration
+              </label>
+              <textarea
+                value={tempNarration}
+                onChange={(e) => setTempNarration(e.target.value)}
+                placeholder="e.g., 2025 Term 3 (8-4-4)"
+                rows={3}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-school-primary-navy"
+              />
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowNarrationModal(false)}
+                disabled={savingNarration}
+                className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors text-sm disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveNarration}
+                disabled={savingNarration}
+                className="px-4 py-2 rounded-lg text-white font-medium hover:opacity-90 transition-opacity text-sm bg-school-primary-navy disabled:opacity-50"
+              >
+                {savingNarration ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

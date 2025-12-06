@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { NotebookPen, Plus, ChevronRight, Zap, ChevronDown, X, Files, Check } from 'lucide-react';
+import { NotebookPen, Plus, ChevronRight, Zap, ChevronDown, ChevronUp, X, Files, Check, Calendar as CalendarIcon } from 'lucide-react';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Calendar } from '@/components/ui/calendar';
 
 interface Assessment {
   id: number;
@@ -86,6 +87,14 @@ export default function AssessmentsPage() {
 
   // Selection state
   const [selectedAssessments, setSelectedAssessments] = useState<number[]>([]);
+
+  // Batch update modal state
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [batchField, setBatchField] = useState('close_at');
+  const [selectedDate, setSelectedDate] = useState<Date | undefined>(undefined);
+  const [selectedTime, setSelectedTime] = useState({ hours: '00', minutes: '00' });
+  const [showCalendarDropdown, setShowCalendarDropdown] = useState(false);
+  const [batchUpdating, setBatchUpdating] = useState(false);
 
   // Form data
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
@@ -248,7 +257,90 @@ export default function AssessmentsPage() {
   };
 
   const handleBatchUpdate = () => {
-    toast.info('Batch update coming soon!');
+    // Set default to today with current time
+    const now = new Date();
+    setSelectedDate(now);
+    setSelectedTime({
+      hours: now.getHours().toString().padStart(2, '0'),
+      minutes: now.getMinutes().toString().padStart(2, '0')
+    });
+    setBatchField('close_at');
+    setShowCalendarDropdown(false);
+    setShowBatchModal(true);
+  };
+
+  const handleTimeChange = (type: 'hours' | 'minutes', value: string) => {
+    // Only allow numeric input
+    const numValue = value.replace(/\D/g, '');
+
+    if (type === 'hours') {
+      const hours = Math.min(23, Math.max(0, parseInt(numValue) || 0));
+      setSelectedTime(prev => ({ ...prev, hours: hours.toString().padStart(2, '0') }));
+    } else {
+      const minutes = Math.min(59, Math.max(0, parseInt(numValue) || 0));
+      setSelectedTime(prev => ({ ...prev, minutes: minutes.toString().padStart(2, '0') }));
+    }
+  };
+
+  const incrementTime = (type: 'hours' | 'minutes') => {
+    if (type === 'hours') {
+      const current = parseInt(selectedTime.hours) || 0;
+      const newValue = current >= 23 ? 0 : current + 1;
+      setSelectedTime(prev => ({ ...prev, hours: newValue.toString().padStart(2, '0') }));
+    } else {
+      const current = parseInt(selectedTime.minutes) || 0;
+      const newValue = current >= 59 ? 0 : current + 1;
+      setSelectedTime(prev => ({ ...prev, minutes: newValue.toString().padStart(2, '0') }));
+    }
+  };
+
+  const decrementTime = (type: 'hours' | 'minutes') => {
+    if (type === 'hours') {
+      const current = parseInt(selectedTime.hours) || 0;
+      const newValue = current <= 0 ? 23 : current - 1;
+      setSelectedTime(prev => ({ ...prev, hours: newValue.toString().padStart(2, '0') }));
+    } else {
+      const current = parseInt(selectedTime.minutes) || 0;
+      const newValue = current <= 0 ? 59 : current - 1;
+      setSelectedTime(prev => ({ ...prev, minutes: newValue.toString().padStart(2, '0') }));
+    }
+  };
+
+  const handleConfirmBatchUpdate = async () => {
+    if (!selectedDate) {
+      toast.error('Please select a date');
+      return;
+    }
+
+    if (selectedAssessments.length === 0) {
+      toast.error('No assessments selected');
+      return;
+    }
+
+    // Combine date and time
+    const scheduledDateTime = new Date(selectedDate);
+    scheduledDateTime.setHours(parseInt(selectedTime.hours), parseInt(selectedTime.minutes), 0, 0);
+
+    setBatchUpdating(true);
+    try {
+      const response = await api.post<{ message: string; updated_count: number }>(
+        '/api/school/academics/assessments/batch-update/',
+        {
+          assessment_ids: selectedAssessments,
+          field: batchField,
+          value: scheduledDateTime.toISOString()
+        }
+      );
+
+      toast.success(response.message || `Updated ${response.updated_count} assessment(s)`);
+      setShowBatchModal(false);
+      setSelectedAssessments([]);
+      fetchAssessments();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to batch update assessments');
+    } finally {
+      setBatchUpdating(false);
+    }
   };
 
   if (loading) {
@@ -715,6 +807,160 @@ export default function AssessmentsPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Batch Update Modal */}
+      {showBatchModal && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg overflow-hidden w-80">
+            {/* Header */}
+            <div
+              className="px-4 py-3 flex items-center justify-between"
+              style={{ backgroundColor: '#D0E76A' }}
+            >
+              <h2 className="text-base font-semibold text-gray-900">Batch Update</h2>
+              <button
+                type="button"
+                onClick={() => setShowBatchModal(false)}
+                className="p-1 hover:bg-black/10 rounded-lg transition-colors"
+              >
+                <X className="w-4 h-4 text-gray-800" />
+              </button>
+            </div>
+
+            {/* Content */}
+            <div className="px-4 py-4 space-y-4">
+              {/* Selected count */}
+              <div className="text-sm text-gray-600">
+                {selectedAssessments.length} assessment(s) selected
+              </div>
+
+              {/* Field Select */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">Field</label>
+                <Select value={batchField} onValueChange={setBatchField}>
+                  <SelectTrigger className="w-full">
+                    <SelectValue placeholder="Select field" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="close_at">Close At</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Date/Time for close_at */}
+              {batchField === 'close_at' && (
+                <>
+                  {/* Date Select Button */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Date</label>
+                    <button
+                      onClick={() => setShowCalendarDropdown(!showCalendarDropdown)}
+                      className="w-full px-3 py-2 text-left text-sm border border-gray-300 rounded-md hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent flex items-center justify-between"
+                    >
+                      <span className={selectedDate ? 'text-gray-900' : 'text-gray-500'}>
+                        {selectedDate
+                          ? selectedDate.toLocaleDateString('en-US', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' })
+                          : 'Select date'
+                        }
+                      </span>
+                      <CalendarIcon className="w-4 h-4 text-gray-500" />
+                    </button>
+
+                    {/* Calendar Dropdown */}
+                    {showCalendarDropdown && (
+                      <div className="mt-2 border border-gray-200 rounded-lg bg-white shadow-lg">
+                        <Calendar
+                          mode="single"
+                          selected={selectedDate}
+                          onSelect={(date) => {
+                            setSelectedDate(date);
+                            setShowCalendarDropdown(false);
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Time Input */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">Time</label>
+                    <div className="flex items-center gap-2">
+                      {/* Hours */}
+                      <div className="flex flex-col items-center">
+                        <button
+                          type="button"
+                          onClick={() => incrementTime('hours')}
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                        >
+                          <ChevronUp className="w-4 h-4 text-gray-600" />
+                        </button>
+                        <input
+                          type="text"
+                          value={selectedTime.hours}
+                          onChange={(e) => handleTimeChange('hours', e.target.value)}
+                          maxLength={2}
+                          className="w-14 h-10 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                          placeholder="HH"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => decrementTime('hours')}
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                        >
+                          <ChevronDown className="w-4 h-4 text-gray-600" />
+                        </button>
+                      </div>
+                      <span className="text-xl font-bold text-gray-700">:</span>
+                      {/* Minutes */}
+                      <div className="flex flex-col items-center">
+                        <button
+                          type="button"
+                          onClick={() => incrementTime('minutes')}
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                        >
+                          <ChevronUp className="w-4 h-4 text-gray-600" />
+                        </button>
+                        <input
+                          type="text"
+                          value={selectedTime.minutes}
+                          onChange={(e) => handleTimeChange('minutes', e.target.value)}
+                          maxLength={2}
+                          className="w-14 h-10 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                          placeholder="MM"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => decrementTime('minutes')}
+                          className="p-1 hover:bg-gray-100 rounded transition-colors"
+                        >
+                          <ChevronDown className="w-4 h-4 text-gray-600" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="px-4 py-3 bg-gray-50 border-t border-gray-200 flex justify-end gap-2">
+              <button
+                onClick={() => setShowBatchModal(false)}
+                className="px-4 py-2 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirmBatchUpdate}
+                disabled={batchUpdating || !selectedDate}
+                className="px-4 py-2 bg-school-primary-navy text-white rounded-lg hover:opacity-90 transition-opacity disabled:opacity-50 text-sm font-medium"
+              >
+                {batchUpdating ? 'Updating...' : 'Submit'}
+              </button>
+            </div>
           </div>
         </div>
       )}

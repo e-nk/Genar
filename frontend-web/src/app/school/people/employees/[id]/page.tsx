@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import A4Container from '@/components/A4Container';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import EditStaffModal from '@/components/school/EditStaffModal';
 
 interface Employee {
   id: number;
@@ -122,6 +123,9 @@ export default function EmployeeDetailPage() {
   const [roles, setRoles] = useState<any[]>([]);
   const [selectedRole, setSelectedRole] = useState('');
   const [assigningRole, setAssigningRole] = useState(false);
+
+  // Edit modal state
+  const [showEditModal, setShowEditModal] = useState(false);
 
   useEffect(() => {
     fetchEmployee();
@@ -616,7 +620,7 @@ export default function EmployeeDetailPage() {
             <div className="grid grid-cols-2 gap-3">
               <Button
                 variant="outline"
-                onClick={() => router.push(`/school/people/employees/${employee.id}/edit`)}
+                onClick={() => setShowEditModal(true)}
               >
                 <SquarePen className="w-4 h-4 mr-2" />
                 Update
@@ -1071,6 +1075,18 @@ export default function EmployeeDetailPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Edit Staff Modal */}
+      {showEditModal && employee && (
+        <EditStaffModal
+          employeeId={employee.id}
+          onClose={() => setShowEditModal(false)}
+          onSuccess={() => {
+            setShowEditModal(false);
+            fetchEmployee();
+          }}
+        />
       )}
     </A4Container>
   );

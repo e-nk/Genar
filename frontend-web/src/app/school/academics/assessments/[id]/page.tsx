@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import {
   SquarePen,
   ChevronDown,
+  ChevronUp,
   Settings,
   ClipboardCheck,
   ArrowDownWideNarrow,
@@ -470,6 +471,30 @@ export default function AssessmentDashboardPage() {
     } else {
       const minutes = Math.min(59, Math.max(0, parseInt(numValue) || 0));
       setSelectedTime(prev => ({ ...prev, minutes: minutes.toString().padStart(2, '0') }));
+    }
+  };
+
+  const incrementTime = (type: 'hours' | 'minutes') => {
+    if (type === 'hours') {
+      const current = parseInt(selectedTime.hours) || 0;
+      const newValue = current >= 23 ? 0 : current + 1;
+      setSelectedTime(prev => ({ ...prev, hours: newValue.toString().padStart(2, '0') }));
+    } else {
+      const current = parseInt(selectedTime.minutes) || 0;
+      const newValue = current >= 59 ? 0 : current + 1;
+      setSelectedTime(prev => ({ ...prev, minutes: newValue.toString().padStart(2, '0') }));
+    }
+  };
+
+  const decrementTime = (type: 'hours' | 'minutes') => {
+    if (type === 'hours') {
+      const current = parseInt(selectedTime.hours) || 0;
+      const newValue = current <= 0 ? 23 : current - 1;
+      setSelectedTime(prev => ({ ...prev, hours: newValue.toString().padStart(2, '0') }));
+    } else {
+      const current = parseInt(selectedTime.minutes) || 0;
+      const newValue = current <= 0 ? 59 : current - 1;
+      setSelectedTime(prev => ({ ...prev, minutes: newValue.toString().padStart(2, '0') }));
     }
   };
 
@@ -1413,24 +1438,58 @@ export default function AssessmentDashboardPage() {
               {/* Time Input */}
               <div className="mt-3">
                 <label className="block text-sm font-medium text-gray-700 mb-2">Time</label>
-                <div className="flex items-center gap-1">
-                  <input
-                    type="text"
-                    value={selectedTime.hours}
-                    onChange={(e) => handleTimeChange('hours', e.target.value)}
-                    maxLength={2}
-                    className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
-                    placeholder="HH"
-                  />
+                <div className="flex items-center gap-2">
+                  {/* Hours */}
+                  <div className="flex flex-col items-center">
+                    <button
+                      type="button"
+                      onClick={() => incrementTime('hours')}
+                      className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    >
+                      <ChevronUp className="w-4 h-4 text-gray-600" />
+                    </button>
+                    <input
+                      type="text"
+                      value={selectedTime.hours}
+                      onChange={(e) => handleTimeChange('hours', e.target.value)}
+                      maxLength={2}
+                      className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                      placeholder="HH"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => decrementTime('hours')}
+                      className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    >
+                      <ChevronDown className="w-4 h-4 text-gray-600" />
+                    </button>
+                  </div>
                   <span className="text-xl font-bold text-gray-700">:</span>
-                  <input
-                    type="text"
-                    value={selectedTime.minutes}
-                    onChange={(e) => handleTimeChange('minutes', e.target.value)}
-                    maxLength={2}
-                    className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
-                    placeholder="MM"
-                  />
+                  {/* Minutes */}
+                  <div className="flex flex-col items-center">
+                    <button
+                      type="button"
+                      onClick={() => incrementTime('minutes')}
+                      className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    >
+                      <ChevronUp className="w-4 h-4 text-gray-600" />
+                    </button>
+                    <input
+                      type="text"
+                      value={selectedTime.minutes}
+                      onChange={(e) => handleTimeChange('minutes', e.target.value)}
+                      maxLength={2}
+                      className="w-12 h-9 px-2 text-center text-base font-semibold border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-school-primary-navy focus:border-transparent"
+                      placeholder="MM"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => decrementTime('minutes')}
+                      className="p-1 hover:bg-gray-100 rounded transition-colors"
+                    >
+                      <ChevronDown className="w-4 h-4 text-gray-600" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

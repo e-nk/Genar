@@ -1032,3 +1032,195 @@ class MyChildrenView(APIView):
                 'error': 'Failed to fetch linked students',
                 'linked_students': []
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class ValidateInviteTokenView(APIView):
+    """Validate an employee invite token."""
+    permission_classes = [AllowAny]
+
+    def get(self, request, token):
+        """Validate invite token and return employee info."""
+        from apps.employees.models import EmployeeInviteToken
+
+        try:
+            invite = EmployeeInviteToken.objects.select_related('employee', 'employee__branch').get(token=token)
+
+            if not invite.is_valid:
+                if invite.used:
+                    return Response({
+                        'valid': False,
+                        'error': 'This invite link has already been used. Please login with your email and password.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    return Response({
+                        'valid': False,
+                        'error': 'This invite link has expired. Please contact your administrator to resend the invite.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+            employee = invite.employee
+
+            return Response({
+                'valid': True,
+                'employee': {
+                    'first_name': employee.first_name,
+                    'last_name': employee.last_name,
+                    'email': employee.email,
+                    'job_title': employee.job_title,
+                    'branch_name': employee.branch.name if employee.branch else None,
+                }
+            })
+
+        except EmployeeInviteToken.DoesNotExist:
+            return Response({
+                'valid': False,
+                'error': 'Invalid invite link. Please check the link or contact your administrator.'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class SetupPasswordView(APIView):
+    """Set up password using invite token."""
+    permission_classes = [AllowAny]
+
+    def post(self, request, token):
+        """Set password for employee using invite token."""
+        from apps.employees.models import EmployeeInviteToken
+
+        password = request.data.get('password')
+        confirm_password = request.data.get('confirm_password')
+
+        # Validate input
+        if not password or not confirm_password:
+            return Response({
+                'error': 'Password and confirm password are required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if password != confirm_password:
+            return Response({
+                'error': 'Passwords do not match'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        if len(password) < 8:
+            return Response({
+                'error': 'Password must be at least 8 characters long'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            invite = EmployeeInviteToken.objects.select_related('employee', 'employee__user').get(token=token)
+
+            if not invite.is_valid:
+                if invite.used:
+                    return Response({
+                        'error': 'This invite link has already been used. Please login with your email and password.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+                else:
+                    return Response({
+                        'error': 'This invite link has expired. Please contact your administrator to resend the invite.'
+                    }, status=status.HTTP_400_BAD_REQUEST)
+
+            employee = invite.employee
+
+            # Employee must have a user account
+            if not employee.user:
+                return Response({
+                    'error': 'No user account found. Please contact your administrator.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Set the new password
+            employee.user.set_password(password)
+            employee.user.save()
+
+            # Mark invite as used
+            invite.used = True
+            invite.used_at = timezone.now()
+            invite.save()
+
+            logger.info(f"Password setup successful for employee {employee.email}")
+
+            return Response({
+                'success': True,
+                'message': 'Password set successfully! You can now login with your email and new password.',
+                'email': employee.email
+            })
+
+        except EmployeeInviteToken.DoesNotExist:
+            return Response({
+                'error': 'Invalid invite link. Please check the link or contact your administrator.'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+
+class ResendInviteView(APIView):
+    """Resend invite email to an employee."""
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, employee_id):
+        """Resend invite email to employee."""
+        from apps.employees.models import Employee, EmployeeInviteToken
+        from datetime import timedelta
+        from django.db import connection
+
+        # Check permission
+        if not request.user.is_staff and not request.user.has_permission('update_staff'):
+            return Response({
+                'error': 'Permission denied'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        try:
+            employee = Employee.objects.get(id=employee_id)
+
+            if not employee.user:
+                return Response({
+                    'error': 'Employee does not have a user account. Create one first.'
+                }, status=status.HTTP_400_BAD_REQUEST)
+
+            # Invalidate existing tokens
+            EmployeeInviteToken.objects.filter(employee=employee, used=False).update(used=True)
+
+            # Generate new invite token
+            token = EmployeeInviteToken.generate_token()
+            expires_at = timezone.now() + timedelta(days=7)
+
+            invite = EmployeeInviteToken.objects.create(
+                employee=employee,
+                token=token,
+                expires_at=expires_at
+            )
+
+            # Build setup URL
+            tenant_schema = connection.schema_name
+            if tenant_schema == 'public':
+                tenant_schema = 'demo'
+
+            from django.conf import settings as django_settings
+            if hasattr(django_settings, 'FRONTEND_BASE_DOMAIN'):
+                base_domain = django_settings.FRONTEND_BASE_DOMAIN
+                setup_url = f"https://{tenant_schema}.{base_domain}/setup-password/{token}"
+            else:
+                setup_url = f"http://{tenant_schema}.localhost:3000/setup-password/{token}"
+
+            # Get school name
+            school_name = employee.branch.name if employee.branch else None
+
+            # Send invite email
+            from apps.superadmin.services import EmailService
+            email_sent = EmailService.send_employee_invite_email(
+                to_email=employee.email,
+                employee_name=employee.first_name,
+                setup_url=setup_url,
+                school_name=school_name
+            )
+
+            if email_sent:
+                logger.info(f"Invite email resent to {employee.email}")
+                return Response({
+                    'success': True,
+                    'message': f'Invite email sent to {employee.email}'
+                })
+            else:
+                return Response({
+                    'error': 'Failed to send invite email. Please try again.'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        except Employee.DoesNotExist:
+            return Response({
+                'error': 'Employee not found'
+            }, status=status.HTTP_404_NOT_FOUND)

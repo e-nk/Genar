@@ -294,3 +294,40 @@ class StaffSubject(models.Model):
 
     def __str__(self):
         return f"{self.employee.full_name} - {self.subject.name} ({self.classroom.name})"
+
+
+class EmployeeInviteToken(models.Model):
+    """
+    Token for employee account setup invitation.
+    When an employee is created, an invite token is generated and sent via email.
+    The employee uses this token to set up their password and access the system.
+    """
+    employee = models.ForeignKey(
+        Employee,
+        on_delete=models.CASCADE,
+        related_name='invite_tokens'
+    )
+    token = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    used = models.BooleanField(default=False)
+    used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'employee_invite_tokens'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Invite for {self.employee.email} - {'Used' if self.used else 'Pending'}"
+
+    @property
+    def is_valid(self):
+        """Check if token is still valid (not used and not expired)."""
+        from django.utils import timezone
+        return not self.used and self.expires_at > timezone.now()
+
+    @classmethod
+    def generate_token(cls):
+        """Generate a secure random token."""
+        import secrets
+        return secrets.token_urlsafe(48)

@@ -137,7 +137,12 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
         return data
     
     def create(self, validated_data):
-        """Create employee and optionally user account."""
+        """Create employee and optionally user account with invite email."""
+        from django.utils import timezone
+        from datetime import timedelta
+        from django.db import connection
+        from .models import EmployeeInviteToken
+
         create_user = validated_data.pop('create_user_account', False)
         password = validated_data.pop('password', None)
         role_id = validated_data.pop('role', None)
@@ -147,18 +152,17 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
 
         # If role is specified, create user account and assign role
         if role_id:
-            # Generate random password if not provided
-            if not password:
-                import secrets
-                import string
-                alphabet = string.ascii_letters + string.digits
-                password = ''.join(secrets.choice(alphabet) for i in range(12))
+            # Generate random password (user will set their own via invite link)
+            import secrets
+            import string
+            alphabet = string.ascii_letters + string.digits + string.punctuation
+            temp_password = ''.join(secrets.choice(alphabet) for i in range(24))
 
-            # Create user account
+            # Create user account with temporary password
             user = User.objects.create_user(
                 username=employee.email,
                 email=employee.email,
-                password=password,
+                password=temp_password,
                 first_name=employee.first_name,
                 last_name=employee.last_name,
                 is_active=True,
@@ -188,6 +192,9 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             except Role.DoesNotExist:
                 logger.warning(f"⚠️ Role {role_id} not found for employee {employee.email}")
 
+            # Create invite token and send email
+            self._send_invite_email(employee)
+
         # Create user account if requested (without role)
         elif create_user and password:
             user = User.objects.create_user(
@@ -205,6 +212,66 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             logger.info(f"✅ Created user account for employee: {employee.email}")
 
         return employee
+
+    def _send_invite_email(self, employee):
+        """Create invite token and send invite email to employee."""
+        from django.utils import timezone
+        from datetime import timedelta
+        from django.db import connection
+        from .models import EmployeeInviteToken
+
+        try:
+            # Generate invite token
+            token = EmployeeInviteToken.generate_token()
+            expires_at = timezone.now() + timedelta(days=7)
+
+            # Invalidate any existing tokens for this employee
+            EmployeeInviteToken.objects.filter(employee=employee, used=False).update(used=True)
+
+            # Create new invite token
+            invite = EmployeeInviteToken.objects.create(
+                employee=employee,
+                token=token,
+                expires_at=expires_at
+            )
+
+            # Get tenant schema name for building the URL
+            tenant_schema = connection.schema_name
+            if tenant_schema == 'public':
+                tenant_schema = 'demo'  # Fallback for testing
+
+            # Build setup URL
+            # Production format: https://{tenant}.eskolhub.com/setup-password/{token}
+            # Dev format: http://{tenant}.localhost:3000/setup-password/{token}
+            from django.conf import settings
+            if hasattr(settings, 'FRONTEND_BASE_DOMAIN'):
+                base_domain = settings.FRONTEND_BASE_DOMAIN
+                setup_url = f"https://{tenant_schema}.{base_domain}/setup-password/{token}"
+            else:
+                # Development/fallback
+                setup_url = f"http://{tenant_schema}.localhost:3000/setup-password/{token}"
+
+            # Get school name if available
+            school_name = None
+            if employee.branch:
+                school_name = employee.branch.name
+
+            # Send invite email
+            from apps.superadmin.services import EmailService
+            email_sent = EmailService.send_employee_invite_email(
+                to_email=employee.email,
+                employee_name=employee.first_name,
+                setup_url=setup_url,
+                school_name=school_name
+            )
+
+            if email_sent:
+                logger.info(f"✅ Invite email sent to {employee.email}")
+            else:
+                logger.warning(f"⚠️ Failed to send invite email to {employee.email}")
+
+        except Exception as e:
+            logger.error(f"❌ Error sending invite email to {employee.email}: {str(e)}")
 
 
 class EmployeeUpdateSerializer(serializers.ModelSerializer):

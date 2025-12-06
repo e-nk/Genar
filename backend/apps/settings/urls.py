@@ -14,26 +14,31 @@ urlpatterns = [
     path('auth/verify-reset-otp/', views.VerifyResetOTPView.as_view(), name='verify-reset-otp'),
     path('auth/reset-password/', views.ResetPasswordView.as_view(), name='reset-password'),
 
-		# Authenticator Setup
+    # Employee Invite / Setup Password (Public)
+    path('auth/validate-invite/<str:token>/', views.ValidateInviteTokenView.as_view(), name='validate-invite'),
+    path('auth/setup-password/<str:token>/', views.SetupPasswordView.as_view(), name='setup-password'),
+    path('auth/resend-invite/<int:employee_id>/', views.ResendInviteView.as_view(), name='resend-invite'),
+
+    # Authenticator Setup
     path('auth/setup-authenticator/', views.SetupAuthenticatorView.as_view(), name='setup-authenticator'),
     path('auth/verify-authenticator/', views.VerifyAuthenticatorView.as_view(), name='verify-authenticator'),
     path('auth/disable-authenticator/', views.DisableAuthenticatorView.as_view(), name='disable-authenticator'),
     path('auth/authenticator-status/', views.GetAuthenticatorStatusView.as_view(), name='authenticator-status'),
-    
+
     # Dashboard
     path('dashboard/', views.SchoolDashboardView.as_view(), name='dashboard'),
 
-		# Settings
+    # Settings
     path('settings/', views.SchoolSettingsView.as_view(), name='settings'),
     path('branding/', views.SchoolBrandingView.as_view(), name='branding'),
 
-		# Branches
-		path('branches/', views.SchoolBranchesView.as_view(), name='branches'),
-		path('branches/switch/', views.SwitchBranchView.as_view(), name='switch-branch'),
+    # Branches
+    path('branches/', views.SchoolBranchesView.as_view(), name='branches'),
+    path('branches/switch/', views.SwitchBranchView.as_view(), name='switch-branch'),
 
-		# School Info
+    # School Info
     path('settings/school-info/', views.SchoolInfoView.as_view(), name='school-info'),
 
-		# Profile
-		path('profile/my-children/', views.MyChildrenView.as_view(), name='my-children'),
+    # Profile
+    path('profile/my-children/', views.MyChildrenView.as_view(), name='my-children'),
 ]

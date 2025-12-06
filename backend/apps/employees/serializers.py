@@ -240,16 +240,10 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             if tenant_schema == 'public':
                 tenant_schema = 'demo'  # Fallback for testing
 
-            # Build setup URL
-            # Production format: https://{tenant}.eskolhub.com/setup-password/{token}
-            # Dev format: http://{tenant}.localhost:3000/setup-password/{token}
+            # Build setup URL: https://{tenant}.eskolhub.com/setup-password/{token}
             from django.conf import settings
-            if hasattr(settings, 'FRONTEND_BASE_DOMAIN'):
-                base_domain = settings.FRONTEND_BASE_DOMAIN
-                setup_url = f"https://{tenant_schema}.{base_domain}/setup-password/{token}"
-            else:
-                # Development/fallback
-                setup_url = f"http://{tenant_schema}.localhost:3000/setup-password/{token}"
+            base_domain = getattr(settings, 'FRONTEND_BASE_DOMAIN', 'eskolhub.com')
+            setup_url = f"https://{tenant_schema}.{base_domain}/setup-password/{token}"
 
             # Get school name if available
             school_name = None

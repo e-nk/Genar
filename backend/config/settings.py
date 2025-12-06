@@ -259,6 +259,9 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='onboarding@eskolhub.c
 # Resend Configuration
 RESEND_API_KEY = config('RESEND_API_KEY', default='')
 
+# Frontend Domain (for generating URLs in emails)
+FRONTEND_BASE_DOMAIN = config('FRONTEND_BASE_DOMAIN', default='eskolhub.com')
+
 # Rate limiting
 RATELIMIT_VIEW = 'config.handlers.ratelimit_handler'
 

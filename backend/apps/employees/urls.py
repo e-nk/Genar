@@ -50,4 +50,7 @@ urlpatterns = [
 
     # Serial Number
     path('next-serial-number/', views.NextSerialNumberView.as_view(), name='next-serial-number'),
+
+    # Fix orphaned employees (no branch)
+    path('fix-orphaned/', views.FixOrphanedEmployeesView.as_view(), name='fix-orphaned'),
 ]

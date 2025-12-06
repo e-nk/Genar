@@ -102,7 +102,7 @@ class EmployeeListView(APIView):
 class EmployeeCreateView(APIView):
     """Create new employee."""
     permission_classes = [IsAuthenticated]
-    
+
     @transaction.atomic
     def post(self, request):
         """Create new employee."""
@@ -111,9 +111,19 @@ class EmployeeCreateView(APIView):
             return Response({
                 'error': 'Permission denied'
             }, status=status.HTTP_403_FORBIDDEN)
-        
+
         data = request.data.copy()
         data['created_by'] = request.user.id
+
+        # Auto-set branch from active branch if not provided
+        if not data.get('branch'):
+            branch = getattr(request, 'active_branch', None)
+            if branch:
+                data['branch'] = branch.id
+            else:
+                return Response({
+                    'error': 'No branch specified and no active branch found'
+                }, status=status.HTTP_400_BAD_REQUEST)
 
         serializer = EmployeeCreateSerializer(data=data, context={'request': request})
 
@@ -1146,6 +1156,47 @@ class NextSerialNumberView(APIView):
             return Response({
                 'error': 'Failed to generate next serial number'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class FixOrphanedEmployeesView(APIView):
+    """Fix employees without a branch by assigning them to active branch."""
+    permission_classes = [IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request):
+        """Assign branch to employees that don't have one."""
+        if not request.user.is_staff:
+            return Response({
+                'error': 'Only super admins can perform this action'
+            }, status=status.HTTP_403_FORBIDDEN)
+
+        branch = getattr(request, 'active_branch', None)
+        if not branch:
+            return Response({
+                'error': 'No active branch found'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        # Find employees without a branch
+        orphaned = Employee.objects.filter(branch__isnull=True)
+        count = orphaned.count()
+
+        if count == 0:
+            return Response({
+                'success': True,
+                'message': 'No orphaned employees found',
+                'fixed_count': 0
+            })
+
+        # Update them with the active branch
+        orphaned.update(branch=branch)
+
+        logger.info(f"Fixed {count} orphaned employees - assigned to branch {branch.name}")
+
+        return Response({
+            'success': True,
+            'message': f'Assigned {count} employee(s) to branch "{branch.name}"',
+            'fixed_count': count
+        })
 
 
 class StaffSubjectsListView(APIView):

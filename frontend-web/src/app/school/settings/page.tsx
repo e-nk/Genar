@@ -47,12 +47,12 @@ export default function SchoolSettingsPage() {
   const [faviconPreview, setFaviconPreview] = useState<string | null>(null);
   
   useEffect(() => {
-    const token = sessionStorage.getItem('auth_token');
+    const token = localStorage.getItem('auth_token');
     if (!token) {
       router.push('/portal');
       return;
     }
-    
+
     fetchSettings();
   }, [router]);
   
@@ -144,8 +144,8 @@ export default function SchoolSettingsPage() {
       if (faviconFile) {
         formData.append('school_favicon', faviconFile);
       }
-      
-      const token = sessionStorage.getItem('auth_token');
+
+      const token = localStorage.getItem('auth_token');
       const tenant = window.location.hostname.split('.')[0];
       
       const response = await fetch('https://api.eskolhub.com/api/school/settings/', {

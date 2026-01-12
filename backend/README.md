@@ -1,6 +1,6 @@
-# E-Skolhub Backend
+# Genar Backend
 
-Django-based REST API backend for the E-Skolhub multi-tenant school management system.
+Django-based REST API backend for the Genar multi-tenant school management system.
 
 ## Table of Contents
 
@@ -121,7 +121,7 @@ backend/
 
 ### How It Works
 
-E-Skolhub uses **django-tenants** for schema-based multi-tenancy:
+Genar uses **django-tenants** for schema-based multi-tenancy:
 
 1. **Public Schema** (`public`): Contains platform-wide models
    - `Organization` - School registration data
@@ -140,12 +140,12 @@ E-Skolhub uses **django-tenants** for schema-based multi-tenancy:
 
 The `CustomTenantMiddleware` resolves tenants via:
 
-1. **Subdomain**: `cgos.eskolhub.com` → `cgos` schema
-2. **X-Tenant Header**: For API calls from `api.eskolhub.com`
+1. **Subdomain**: `cgos.genar.app` → `cgos` schema
+2. **X-Tenant Header**: For API calls from `api.genar.app`
 
 ```python
 # Example: API request with X-Tenant header
-fetch('https://api.eskolhub.com/api/school/students/', {
+fetch('https://api.genar.app/api/school/students/', {
     headers: {
         'Authorization': 'Token xxx',
         'X-Tenant': 'cgos'
@@ -331,7 +331,7 @@ REST_FRAMEWORK = {
 ## API Endpoints
 
 ### Base URLs
-- **Production**: `https://api.eskolhub.com`
+- **Production**: `https://api.genar.app`
 - **Local**: `http://localhost:8000`
 
 ### Platform Admin API (`/api/superadmin/`)
@@ -473,7 +473,7 @@ Create a `.env` file in the backend directory:
 # Django
 SECRET_KEY=your-secret-key-here
 DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1,api.eskolhub.com
+ALLOWED_HOSTS=localhost,127.0.0.1,api.genar.app
 
 # Database (Railway PostgreSQL)
 DATABASE_URL=postgresql://user:password@host:port/database
@@ -483,17 +483,17 @@ REDIS_URL=redis://default:password@host:port
 
 # Email (Resend)
 RESEND_API_KEY=re_xxxxxxxxxxxx
-DEFAULT_FROM_EMAIL=noreply@eskolhub.com
+DEFAULT_FROM_EMAIL=noreply@genar.app
 
 # Frontend Domain (for email links)
-FRONTEND_BASE_DOMAIN=eskolhub.com
+FRONTEND_BASE_DOMAIN=genar.app
 
 # Cloudflare R2 Storage
 R2_ACCESS_KEY_ID=your-access-key
 R2_SECRET_ACCESS_KEY=your-secret-key
-R2_BUCKET_NAME=eskolhub-media
+R2_BUCKET_NAME=genar-media
 R2_ENDPOINT_URL=https://xxxxx.r2.cloudflarestorage.com
-R2_PUBLIC_URL=https://storage.eskolhub.com
+R2_PUBLIC_URL=https://storage.genar.app
 ```
 
 ### Railway Environment Variables
@@ -541,7 +541,7 @@ Set these in Railway dashboard for each service:
 
 4. **Create database**
    ```bash
-   createdb eskolhub_dev
+   createdb genar_dev
    ```
 
 5. **Run migrations**
@@ -622,17 +622,17 @@ cmd = 'daphne -b 0.0.0.0 -p $PORT config.asgi:application'
 
 ### Services on Railway
 
-1. **eskolhub-backend**
+1. **genar-backend**
    - Start command: `daphne -b 0.0.0.0 -p $PORT config.asgi:application`
-   - Custom domain: `api.eskolhub.com`
+   - Custom domain: `api.genar.app`
 
-2. **eskolhub-worker** (Celery)
+2. **genar-worker** (Celery)
    - Start command: `celery -A config worker -l info`
 
-3. **eskolhub-beat** (Celery Beat - optional)
+3. **genar-beat** (Celery Beat - optional)
    - Start command: `celery -A config beat -l info`
 
-4. **eskolhub-email-worker**
+4. **genar-email-worker**
    - Dedicated worker for email tasks
 
 ### Database Migrations
@@ -662,7 +662,7 @@ from celery import Celery
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings')
 
-app = Celery('eskolhub')
+app = Celery('genar')
 app.config_from_object('django.conf:settings', namespace='CELERY')
 app.autodiscover_tasks()
 ```
@@ -725,7 +725,7 @@ class CloudflareR2Storage(S3Boto3Storage):
     endpoint_url = settings.R2_ENDPOINT_URL
     access_key = settings.R2_ACCESS_KEY_ID
     secret_key = settings.R2_SECRET_ACCESS_KEY
-    custom_domain = 'storage.eskolhub.com'
+    custom_domain = 'storage.genar.app'
     querystring_auth = False
 ```
 
@@ -747,7 +747,7 @@ class Branch(models.Model):
 
 Files are publicly accessible at:
 ```
-https://storage.eskolhub.com/{path}
+https://storage.genar.app/{path}
 ```
 
 ---
@@ -843,4 +843,4 @@ On Railway, view logs via:
 
 ## License
 
-Proprietary - E-Skolhub
+Proprietary - Genar

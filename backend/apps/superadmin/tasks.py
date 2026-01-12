@@ -23,7 +23,7 @@ This code will expire in 5 minutes.
 If you didn't request this code, please ignore this email.
 
 Best regards,
-EskolHub Team
+Genar Team
         '''
         
         send_mail(
@@ -48,14 +48,14 @@ def send_school_welcome_email(school_id, admin_email, subdomain):
     Send welcome email when a new school is created.
     """
     try:
-        subject = f'Welcome to EskolHub - Your School Portal is Ready!'
+        subject = f'Welcome to Genar - Your School Portal is Ready!'
         
         message = f'''
 Hello,
 
-Your school has been successfully created on EskolHub!
+Your school has been successfully created on Genar!
 
-School Portal: https://{subdomain}.eskolhub.com
+School Portal: https://{subdomain}.genar.app
 Admin Email: {admin_email}
 
 You can now log in to your school portal and start managing your school.
@@ -72,7 +72,7 @@ Features available:
 If you have any questions, please contact our support team.
 
 Best regards,
-EskolHub Team
+Genar Team
         '''
         
         send_mail(

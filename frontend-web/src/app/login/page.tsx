@@ -221,7 +221,7 @@ export default function LoginPage() {
           <div className="relative w-52 h-52 rounded-full bg-white flex items-center justify-center mb-12 shadow-2xl overflow-hidden">
 						<Image
 							src="/logo.png"
-							alt="EskolHub Logo"
+							alt="Genar Logo"
 							fill
 							className="object-contain p-6"
 							priority
@@ -243,7 +243,7 @@ export default function LoginPage() {
 
         <div className="absolute bottom-8 left-0 right-0 text-center">
           <p className="text-white/70 text-base">
-            Designed & Developed By <span className="font-semibold text-white">EskolHub</span>
+            Designed & Developed By <span className="font-semibold text-white">Genar</span>
           </p>
         </div>
       </div>
@@ -252,7 +252,7 @@ export default function LoginPage() {
       <div className="w-full lg:w-1/2 flex items-center justify-center p-8 bg-[#F5F5F5]">
         <div className="w-full max-w-md">
           <div className="lg:hidden mb-8 flex justify-center">
-            <Image src="/logo.png" alt="EskolHub Logo" width={90} height={100} />
+            <Image src="/logo.png" alt="Genar Logo" width={90} height={100} />
           </div>
 
           {/* Login Form */}

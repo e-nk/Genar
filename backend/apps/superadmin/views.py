@@ -38,7 +38,7 @@ def health_check(request):
     """Simple health check endpoint."""
     return Response({
         'status': 'ok',
-        'service': 'E-Skolhub Backend',
+        'service': 'Genar Backend',
         'timestamp': timezone.now().isoformat()
     })
 
@@ -577,7 +577,7 @@ class CreateSchoolView(APIView):
 
                 # Step 3: Create domain mapping
                 domain = Domain()
-                domain.domain = f"{data['subdomain']}.eskolhub.com"
+                domain.domain = f"{data['subdomain']}.genar.app"
                 domain.tenant = tenant
                 domain.is_primary = True
                 domain.save()

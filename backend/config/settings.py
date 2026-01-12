@@ -161,7 +161,7 @@ CACHES = {
             },
             'SOCKET_CONNECT_TIMEOUT': 5,
             'SOCKET_TIMEOUT': 5,
-            'KEY_PREFIX': 'eskolhub',
+            'KEY_PREFIX': 'genar',
             'IGNORE_EXCEPTIONS': True,  # Don't crash if Redis is down
         },
         'TIMEOUT': 300,  # 5 minutes default
@@ -242,8 +242,8 @@ REST_FRAMEWORK = {
 
 # API Documentation
 SPECTACULAR_SETTINGS = {
-    'TITLE': 'E-Skolhub Platform API',
-    'DESCRIPTION': 'Multi-tenant school management system',
+    'TITLE': 'Genar Platform API',
+    'DESCRIPTION': 'Multi-tenant school management system by GatenLabs',
     'VERSION': '1.0.0',
 }
 
@@ -254,13 +254,13 @@ EMAIL_PORT = config('EMAIL_PORT', default=587, cast=int)
 EMAIL_USE_TLS = True
 EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
-DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='onboarding@eskolhub.com')
+DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='onboarding@genar.app')
 
 # Resend Configuration
 RESEND_API_KEY = config('RESEND_API_KEY', default='')
 
 # Frontend Domain (for generating URLs in emails)
-FRONTEND_BASE_DOMAIN = config('FRONTEND_BASE_DOMAIN', default='eskolhub.com')
+FRONTEND_BASE_DOMAIN = config('FRONTEND_BASE_DOMAIN', default='genar.app')
 
 # Rate limiting
 RATELIMIT_VIEW = 'config.handlers.ratelimit_handler'
@@ -283,7 +283,7 @@ LOGGING = {
 # Cloudflare R2 Storage Configuration
 R2_ACCESS_KEY_ID = os.getenv('R2_ACCESS_KEY_ID')
 R2_SECRET_ACCESS_KEY = os.getenv('R2_SECRET_ACCESS_KEY')
-R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', 'eskolhub-media')
+R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', 'genar')
 R2_ENDPOINT_URL = os.getenv('R2_ENDPOINT_URL')
 R2_PUBLIC_URL = os.getenv('R2_PUBLIC_URL')
 AWS_S3_CUSTOM_DOMAIN = None
@@ -318,8 +318,8 @@ if R2_CONFIGURED:
 
     # The domain for public access should be the one configured in Cloudflare
     parsed_url = urlparse(R2_PUBLIC_URL)
-    AWS_S3_CUSTOM_DOMAIN = 'storage.eskolhub.com'
-    MEDIA_URL = 'https://storage.eskolhub.com/'
+    AWS_S3_CUSTOM_DOMAIN = 'storage.genar.app'
+    MEDIA_URL = 'https://storage.genar.app/'
 else:
     MEDIA_URL = '/media/'
     MEDIA_ROOT = os.path.join(BASE_DIR, 'media')

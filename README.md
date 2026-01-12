@@ -1,6 +1,6 @@
-# E-Skolhub - Multi-Tenant School Management System
+# Genar - Multi-Tenant School Management System
 
-E-Skolhub is a comprehensive, multi-tenant SaaS platform for school management. It enables schools to manage students, employees, academics, finance, attendance, and more through a modern web interface.
+Genar by GatenLabs is a comprehensive, multi-tenant SaaS platform for school management. It enables schools to manage students, employees, academics, finance, attendance, and more through a modern web interface.
 
 ## Project Overview
 
@@ -20,7 +20,7 @@ E-Skolhub is a comprehensive, multi-tenant SaaS platform for school management. 
 ┌─────────────────────────────────────────────────────────────────┐
 │                         CLOUDFLARE                               │
 │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────────┐  │
-│  │  DNS/Proxy  │  │  R2 Storage │  │  Domain: eskolhub.com   │  │
+│  │  DNS/Proxy  │  │  R2 Storage │  │  Domain: genar.app      │  │
 │  └─────────────┘  └─────────────┘  └─────────────────────────┘  │
 └─────────────────────────────────────────────────────────────────┘
                               │
@@ -43,7 +43,7 @@ E-Skolhub is a comprehensive, multi-tenant SaaS platform for school management. 
 
 ## Multi-Tenant Architecture
 
-E-Skolhub uses **schema-based multi-tenancy** via `django-tenants`:
+Genar uses **schema-based multi-tenancy** via `django-tenants`:
 
 - **Public Schema**: Stores platform-wide data (Organizations, SuperAdminUsers, Billing)
 - **Tenant Schemas**: Each school gets its own PostgreSQL schema with isolated data
@@ -52,10 +52,10 @@ E-Skolhub uses **schema-based multi-tenancy** via `django-tenants`:
 
 | URL Pattern | Purpose |
 |-------------|---------|
-| `eskolhub.com` | Platform landing/admin |
-| `{school}.eskolhub.com` | School-specific portal |
-| `api.eskolhub.com` | Backend API (uses X-Tenant header) |
-| `storage.eskolhub.com` | R2 storage public URL |
+| `genar.app` | Platform landing/admin |
+| `{school}.genar.app` | School-specific portal |
+| `api.genar.app` | Backend API (uses X-Tenant header) |
+| `storage.genar.app` | R2 storage public URL |
 
 ## Directory Structure
 
@@ -119,13 +119,13 @@ E-Skolhub-dev/
 ## Account Credentials
 
 ### Platform Admin
-- **Email**: eskolhub@gmail.com
+- **Email**: contact@gatenlabs.com
 - **Services**: Railway, Cloudflare
 
 ### Production URLs
-- **Frontend**: https://eskolhub.com
-- **API**: https://api.eskolhub.com
-- **Storage**: https://storage.eskolhub.com
+- **Frontend**: https://genar.app
+- **API**: https://api.genar.app
+- **Storage**: https://storage.genar.app
 
 ## Getting Started
 
@@ -172,10 +172,10 @@ See detailed documentation in each component's README:
 
 The application is deployed on **Railway** with the following services:
 
-1. **eskolhub-backend** - Django API server (Daphne/ASGI)
-2. **eskolhub-frontend** - Next.js application
-3. **eskolhub-worker** - Celery worker for background tasks
-4. **eskolhub-email-worker** - Email processing worker
+1. **genar-backend** - Django API server (Daphne/ASGI)
+2. **genar-frontend** - Next.js application
+3. **genar-worker** - Celery worker for background tasks
+4. **genar-email-worker** - Email processing worker
 5. **PostgreSQL** - Database service
 6. **Redis** - Cache and message broker
 
@@ -183,8 +183,10 @@ See component-specific READMEs for detailed deployment instructions.
 
 ## Support & Contact
 
-For questions or support, contact the development team at eskolhub@gmail.com.
+For questions or support, contact the development team at contact@gatenlabs.com.
 
 ---
 
 **Note**: This documentation is intended for developers taking over the project. Please read the component-specific documentation for detailed information.
+
+Powered by GatenLabs

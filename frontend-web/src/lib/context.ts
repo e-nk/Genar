@@ -1,24 +1,30 @@
-export type AppContext = 'platform' | 'school';
+export type AppContext = 'platform' | 'school' | 'landing';
 
 export const getAppContext = (): AppContext => {
   if (typeof window === 'undefined') return 'platform';
-  
+
   const hostname = window.location.hostname;
-  
-  // Platform domains
-  if (hostname === 'eskolhub.com' || 
-      hostname === 'www.eskolhub.com' || 
+
+  // Landing page domains
+  if (hostname === 'genar.app' ||
+      hostname === 'www.genar.app') {
+    return 'landing';
+  }
+
+  // Platform admin domains
+  if (hostname === 'admin.genar.app' ||
+      hostname === 'admin.localhost' ||
       hostname === 'localhost' ||
       hostname.includes('vercel.app')) {
     return 'platform';
   }
-  
-  // School subdomains (.eskolhub.com or .localhost)
-  if (hostname.includes('.eskolhub.com') || 
+
+  // School subdomains (.genar.app or .localhost)
+  if (hostname.includes('.genar.app') ||
       hostname.includes('.localhost')) {
     return 'school';
   }
-  
+
   return 'platform';
 };
 

@@ -1,6 +1,6 @@
-# E-Skolhub Frontend
+# Genar Frontend
 
-Next.js-based frontend for the E-Skolhub multi-tenant school management system.
+Next.js-based frontend for the Genar multi-tenant school management system.
 
 ## Table of Contents
 
@@ -137,16 +137,16 @@ frontend-web/
 
 ### URL Structure
 
-E-Skolhub uses subdomain-based multi-tenancy:
+Genar uses subdomain-based multi-tenancy:
 
 | URL | Purpose |
 |-----|---------|
-| `eskolhub.com` | Platform landing page |
-| `eskolhub.com/login` | Platform admin login |
-| `eskolhub.com/dashboard` | Platform admin dashboard |
-| `{school}.eskolhub.com` | School portal |
-| `{school}.eskolhub.com/school/home` | School dashboard |
-| `{school}.eskolhub.com/school/students` | Student management |
+| `genar.app` | Platform landing page |
+| `genar.app/login` | Platform admin login |
+| `genar.app/dashboard` | Platform admin dashboard |
+| `{school}.genar.app` | School portal |
+| `{school}.genar.app/school/home` | School dashboard |
+| `{school}.genar.app/school/students` | Student management |
 
 ### Middleware Logic
 
@@ -158,7 +158,7 @@ export function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
   const { pathname } = request.nextUrl;
 
-  // Platform routes (eskolhub.com, www.eskolhub.com)
+  // Platform routes (genar.app, www.genar.app)
   const isPlatformRoot = PLATFORM_HOSTNAMES.includes(hostname);
 
   // School subdomain routes (anything else)
@@ -259,7 +259,7 @@ useEffect(() => {
 Centralized API client with automatic tenant handling:
 
 ```typescript
-const API_BASE_URL = 'https://api.eskolhub.com';
+const API_BASE_URL = 'https://api.genar.app';
 
 export const api = {
   async get<T>(endpoint: string): Promise<T> {
@@ -546,7 +546,7 @@ Create `.env.local` in the frontend-web directory:
 
 ```bash
 # API URL
-NEXT_PUBLIC_API_URL=https://api.eskolhub.com
+NEXT_PUBLIC_API_URL=https://api.genar.app
 
 # Optional: Analytics, etc.
 NEXT_PUBLIC_GA_ID=
@@ -555,7 +555,7 @@ NEXT_PUBLIC_GA_ID=
 ### Variable Access
 
 ```typescript
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app';
 ```
 
 ---
@@ -622,16 +622,16 @@ The frontend is deployed on Railway with auto-deploy from Git.
 - Node Version: 20
 
 **Environment Variables:**
-- `NEXT_PUBLIC_API_URL=https://api.eskolhub.com`
+- `NEXT_PUBLIC_API_URL=https://api.genar.app`
 - `PORT` (auto-set by Railway)
 
 ### Custom Domain Setup
 
-1. In Railway, add custom domain: `eskolhub.com`
-2. Add wildcard domain: `*.eskolhub.com`
+1. In Railway, add custom domain: `genar.app`
+2. Add wildcard domain: `*.genar.app`
 3. Configure DNS in Cloudflare:
-   - `eskolhub.com` → Railway (CNAME)
-   - `*.eskolhub.com` → Railway (CNAME)
+   - `genar.app` → Railway (CNAME)
+   - `*.genar.app` → Railway (CNAME)
 
 ### Production Build
 
@@ -846,4 +846,4 @@ try {
 
 ## License
 
-Proprietary - E-Skolhub
+Proprietary - Genar

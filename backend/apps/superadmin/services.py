@@ -18,7 +18,7 @@ class EmailService:
         
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-            <h2 style="color: #0F1932;">E-Skolhub Platform Login</h2>
+            <h2 style="color: #0F1932;">Genar Platform Login</h2>
             <p>Your verification code is:</p>
             <div style="background: #EFF6FF; padding: 20px; text-align: center; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #24326B;">
                 {code}
@@ -32,7 +32,7 @@ class EmailService:
             params = {
                 "from": settings.DEFAULT_FROM_EMAIL,
                 "to": [user_email],
-                "subject": "Your E-Skolhub Login Code",
+                "subject": "Your Genar Login Code",
                 "html": html_content,
             }
             
@@ -85,7 +85,7 @@ class EmailService:
             <p style="color: #666;">This code expires in 10 minutes.</p>
             <p style="color: #666;">If you didn't request a password reset, please ignore this email and your password will remain unchanged.</p>
             <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
-            <p style="color: #999; font-size: 12px;">E-Skolhub - School Management System</p>
+            <p style="color: #999; font-size: 12px;">Genar - School Management System</p>
         </div>
         """
 
@@ -93,7 +93,7 @@ class EmailService:
             params = {
                 "from": settings.DEFAULT_FROM_EMAIL,
                 "to": [to_email],
-                "subject": "Reset Your Password - E-Skolhub",
+                "subject": "Reset Your Password - Genar",
                 "html": html_content,
             }
 
@@ -107,7 +107,7 @@ class EmailService:
     def send_employee_invite_email(to_email, employee_name, setup_url, school_name=None):
         """Send employee invite email with setup link."""
 
-        school_display = school_name or "E-Skolhub"
+        school_display = school_name or "Genar"
 
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
@@ -149,7 +149,7 @@ class EmailService:
             <hr style="border: none; border-top: 1px solid #ddd; margin: 30px 0;">
 
             <p style="color: #999; font-size: 12px; text-align: center;">
-                E-Skolhub - School Management System<br>
+                Genar - School Management System<br>
                 This is an automated message, please do not reply.
             </p>
         </div>

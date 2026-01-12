@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app';
 
 /**
  * Extract a human-readable error message from DRF error responses.
@@ -64,10 +64,10 @@ const getTenant = (): string | null => {
   const hostname = window.location.hostname;
   
   // Extract subdomain if on school domain
-  if (hostname.includes('.eskolhub.com') && 
-      hostname !== 'eskolhub.com' && 
-      hostname !== 'www.eskolhub.com' &&
-      hostname !== 'api.eskolhub.com') {
+  if (hostname.includes('.genar.app') &&
+      hostname !== 'genar.app' &&
+      hostname !== 'www.genar.app' &&
+      hostname !== 'api.genar.app') {
     return hostname.split('.')[0];
   }
   

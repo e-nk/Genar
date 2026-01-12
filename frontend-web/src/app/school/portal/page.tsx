@@ -450,7 +450,7 @@ export default function SchoolLoginPage() {
 
         <div className="absolute bottom-8 left-0 right-0 text-center">
           <p className="text-white/70 text-base">
-            Powered by <span className="font-semibold text-white">EskolHub</span>
+            Powered by <span className="font-semibold text-white">Genar</span>
           </p>
         </div>
       </div>

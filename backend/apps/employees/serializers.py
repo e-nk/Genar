@@ -243,7 +243,7 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             try:
                 domain = Domain.objects.filter(tenant__schema_name=connection.schema_name, is_primary=True).first()
                 if domain and domain.domain:
-                    # Domain is stored as "cgos.eskolhub.com", extract subdomain
+                    # Domain is stored as "cgos.genar.app", extract subdomain
                     subdomain = domain.domain.split('.')[0]
                 else:
                     subdomain = connection.schema_name  # Fallback to schema name
@@ -253,8 +253,8 @@ class EmployeeCreateSerializer(serializers.ModelSerializer):
             if subdomain == 'public':
                 subdomain = 'demo'  # Fallback for testing
 
-            # Build setup URL: https://{subdomain}.eskolhub.com/setup-password/{token}
-            base_domain = getattr(settings, 'FRONTEND_BASE_DOMAIN', 'eskolhub.com')
+            # Build setup URL: https://{subdomain}.genar.app/setup-password/{token}
+            base_domain = getattr(settings, 'FRONTEND_BASE_DOMAIN', 'genar.app')
             setup_url = f"https://{subdomain}.{base_domain}/setup-password/{token}"
 
             # Get school name if available

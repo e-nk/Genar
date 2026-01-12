@@ -499,7 +499,7 @@ class SetupAuthenticatorView(APIView):
         totp = pyotp.TOTP(secret)
         uri = totp.provisioning_uri(
             name=user.email,
-            issuer_name="EskolHub School"
+            issuer_name="Genar"
         )
         
         return Response({

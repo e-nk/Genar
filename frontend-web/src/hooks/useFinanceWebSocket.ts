@@ -21,7 +21,7 @@ export function useFinanceWebSocket(branchId: number | null, onMessage?: (messag
     if (!token) return;
 
     const connect = () => {
-      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'wss://api.eskolhub.com';
+      const wsUrl = process.env.NEXT_PUBLIC_WS_URL || 'wss://api.genar.app';
       const url = `${wsUrl}/ws/finance/${branchId}/?token=${token}`;
 
       ws.current = new WebSocket(url);

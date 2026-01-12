@@ -6,12 +6,7 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: 'https',
-        hostname: 'storage.eskolhub.com',
-        pathname: '/**',
-      },
-      {
-        protocol: 'https',
-        hostname: '**.storage.eskolhub.com', // Allow any R2 public URL
+        hostname: 'storage.genar.app',
         pathname: '/**',
       },
     ],

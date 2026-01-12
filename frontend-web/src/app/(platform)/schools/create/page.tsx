@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/select';
 import { ArrowLeft, Building2, CheckCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import type { CreateSchoolRequest, CreateSchoolResponse } from '@eskolhub/types';
+import type { CreateSchoolRequest, CreateSchoolResponse } from '@genar/types';
 
 export default function CreateSchoolPage() {
   const router = useRouter();
@@ -216,7 +216,7 @@ export default function CreateSchoolPage() {
                 required
                 pattern="[a-z0-9]+"
               />
-              <p className="text-xs text-gray-500 mt-1">Will be: subdomain.eskolhub.com</p>
+              <p className="text-xs text-gray-500 mt-1">Will be: subdomain.genar.app</p>
             </div>
           </div>
         </div>

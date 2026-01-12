@@ -34,7 +34,7 @@ export const getSchoolSubdomain = (): string | null => {
   const hostname = window.location.hostname;
 
   if (getAppContext() === 'school') {
-    // Extract subdomain from angaza.localhost or angaza.eskolhub.com
+    // Extract subdomain from angaza.localhost or angaza.genar.app
     return hostname.split('.')[0];
   }
 

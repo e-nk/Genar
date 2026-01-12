@@ -23,7 +23,7 @@ import {
   User
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { SuperAdminUser } from '@eskolhub/types';
+import type { SuperAdminUser } from '@genar/types';
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -88,7 +88,7 @@ export default function SettingsPage() {
 
     try {
       // Use PUT method as defined in backend
-      const response = await fetch('https://api.eskolhub.com/api/superadmin/auth/setup-authenticator/', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app'}/api/superadmin/auth/setup-authenticator/`, {
         method: 'PUT',
         headers: {
           'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,
@@ -128,7 +128,7 @@ export default function SettingsPage() {
 
     try {
       // Use DELETE method as defined in backend
-      const response = await fetch('https://api.eskolhub.com/api/superadmin/auth/setup-authenticator/', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app'}/api/superadmin/auth/setup-authenticator/`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Token ${sessionStorage.getItem('auth_token')}`,

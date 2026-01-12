@@ -40,9 +40,9 @@ export function TopNav() {
         <div className="flex items-center justify-between">
           {/* Logo */}
           <Link href="/dashboard" className="flex items-center gap-3 flex-shrink-0">
-            <Image src="/logo.png" alt="EskolHub" width={140} height={140} className="object-contain" />
+            <Image src="/logo.png" alt="Genar" width={140} height={140} className="object-contain" />
             <div className="hidden sm:flex items-center gap-2">
-              {/* <span className="text-xl lg:text-2xl font-bold text-school-primary-violet">ESKOLHUB</span> */}
+              {/* <span className="text-xl lg:text-2xl font-bold text-school-primary-violet">GENAR</span> */}
               <span className="text-xs bg-brandtint200 text-brandtint800 px-2 py-1 rounded-full font-semibold">
                 ADMIN
               </span>

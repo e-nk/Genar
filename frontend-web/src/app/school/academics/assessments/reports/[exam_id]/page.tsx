@@ -112,7 +112,7 @@ export default function ClassReportPage() {
       toast.info('Generating PDF...');
       
       // Get the full URL with proper base
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app';
       const url = `${apiUrl}/api/school/assessments/exams/${examId}/export-pdf/`;
       
       // Make the request using fetch with credentials

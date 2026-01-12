@@ -41,7 +41,7 @@ class SchoolUserOTP(models.Model):
         totp = pyotp.TOTP(self.authenticator_secret)
         return totp.provisioning_uri(
             name=self.user.email,
-            issuer_name="EskolHub School"
+            issuer_name="Genar School"
         )
     
     def verify_otp(self, code):

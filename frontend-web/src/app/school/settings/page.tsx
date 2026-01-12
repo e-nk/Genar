@@ -148,7 +148,7 @@ export default function SchoolSettingsPage() {
       const token = localStorage.getItem('auth_token');
       const tenant = window.location.hostname.split('.')[0];
       
-      const response = await fetch('https://api.eskolhub.com/api/school/settings/', {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app'}/api/school/settings/`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Token ${token}`,

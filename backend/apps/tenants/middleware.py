@@ -52,7 +52,7 @@ class CustomTenantMiddleware(TenantMainMiddleware):
             request.tenant = None
             return None
         
-        # For other domains (like subdomain.eskolhub.com), use standard routing
+        # For other domains (like subdomain.genar.app), use standard routing
         # Store request for get_tenant
         self.request = request
         return super().process_request(request)

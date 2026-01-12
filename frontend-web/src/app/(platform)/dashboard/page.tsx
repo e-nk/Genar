@@ -14,7 +14,7 @@ import {
   XCircle,
   Sparkles
 } from 'lucide-react';
-import type { DashboardStats } from '@eskolhub/types';
+import type { DashboardStats } from '@genar/types';
 
 // Force dynamic rendering - prevent static generation
 export const dynamic = 'force-dynamic';

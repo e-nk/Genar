@@ -13,7 +13,7 @@ class Command(BaseCommand):
         parser.add_argument(
             '--output',
             type=str,
-            default='../eskolhub-types/src/index.ts',
+            default='../genar-types/src/index.ts',
             help='Output file path'
         )
     

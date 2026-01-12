@@ -154,9 +154,9 @@ export default function DataImportPage() {
       let tenant = null;
       if (hostname.includes('.localhost') && hostname !== 'localhost') {
         tenant = hostname.split('.')[0];
-      } else if (hostname.includes('.eskolhub.com') &&
-                 hostname !== 'eskolhub.com' &&
-                 hostname !== 'www.eskolhub.com') {
+      } else if (hostname.includes('.genar.app') &&
+                 hostname !== 'genar.app' &&
+                 hostname !== 'www.genar.app') {
         tenant = hostname.split('.')[0];
       }
 
@@ -165,7 +165,7 @@ export default function DataImportPage() {
       if (tenant) headers['X-Tenant'] = tenant;
       if (branchId) headers['X-Branch'] = branchId.toString();
 
-      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.eskolhub.com';
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'https://api.genar.app';
       const response = await fetch(`${apiBaseUrl}${importOption.endpoint}`, {
         method: 'POST',
         headers,

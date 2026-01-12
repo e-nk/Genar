@@ -78,10 +78,11 @@ const getTenant = (): string | null => {
   return null;
 };
 
-// Get auth token
+// Get auth token - check sessionStorage first (platform admin), then localStorage (school users)
 const getAuthToken = (): string | null => {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('auth_token');
+  // Platform admin uses sessionStorage, school users use localStorage
+  return sessionStorage.getItem('auth_token') || localStorage.getItem('auth_token');
 };
 
 // Get active branch ID for multi-branch isolation
@@ -106,6 +107,9 @@ const handleUnauthorized = () => {
     const currentPath = window.location.pathname;
     if (currentPath === '/school/portal' || currentPath === '/login') {
       // Just clear storage, don't redirect
+      // Clear both sessionStorage (platform admin) and localStorage (school users)
+      sessionStorage.removeItem('auth_token');
+      sessionStorage.removeItem('user');
       localStorage.removeItem('auth_token');
       localStorage.removeItem('user');
       localStorage.removeItem('school_context');
@@ -115,6 +119,9 @@ const handleUnauthorized = () => {
     }
   }
 
+  // Clear both sessionStorage (platform admin) and localStorage (school users)
+  sessionStorage.removeItem('auth_token');
+  sessionStorage.removeItem('user');
   localStorage.removeItem('auth_token');
   localStorage.removeItem('user');
   localStorage.removeItem('school_context');

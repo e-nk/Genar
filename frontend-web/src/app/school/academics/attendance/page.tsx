@@ -153,7 +153,7 @@ export default function AttendancePage() {
       // Get tenant from hostname
       const hostname = window.location.hostname;
       let tenant = '';
-      if (hostname.includes('.eskolhub.com') && !['eskolhub.com', 'www.eskolhub.com', 'api.eskolhub.com'].includes(hostname)) {
+      if (hostname.includes('.genar.app') && !['genar.app', 'www.genar.app', 'api.genar.app'].includes(hostname)) {
         tenant = hostname.split('.')[0];
       } else if (hostname.includes('.localhost') && hostname !== 'localhost') {
         tenant = hostname.split('.')[0];

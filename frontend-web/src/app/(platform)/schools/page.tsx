@@ -40,7 +40,7 @@ import {
 	Eye
 } from 'lucide-react';
 import { toast } from 'sonner';
-import type { SchoolListResponse, Organization, CreateSchoolRequest, CreateSchoolResponse } from '@eskolhub/types';
+import type { SchoolListResponse, Organization, CreateSchoolRequest, CreateSchoolResponse } from '@genar/types';
 
 export default function SchoolsPage() {
   const router = useRouter();
@@ -427,7 +427,7 @@ export default function SchoolsPage() {
                   placeholder="angaza"
                   required
                 />
-                <p className="text-xs text-gray-500 mt-1">.eskolhub.com</p>
+                <p className="text-xs text-gray-500 mt-1">.genar.app</p>
               </div>
             </div>
 

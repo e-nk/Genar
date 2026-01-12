@@ -63,10 +63,10 @@ TENANT_APPS = [
 INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in SHARED_APPS]
 
 MIDDLEWARE = [
-		'apps.tenants.middleware.CustomTenantMiddleware',
+    'corsheaders.middleware.CorsMiddleware',  # MUST be first for CORS preflight
+    'apps.tenants.middleware.CustomTenantMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
-    'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     # 'django.middleware.csrf.CsrfViewMiddleware',  # Disabled for API
@@ -204,10 +204,17 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # CORS Configuration
-CORS_ALLOW_ALL_ORIGINS = True  # Change to specific origins in production
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_CREDENTIALS = True
-# Make sure this is set
 CORS_PREFLIGHT_MAX_AGE = 86400  # 24 hours
+
+# Allow all genar.app subdomains and localhost for development
+CORS_ALLOWED_ORIGIN_REGEXES = [
+    r"^https://.*\.genar\.app$",  # All subdomains of genar.app
+    r"^https://genar\.app$",       # Main domain
+    r"^http://localhost(:\d+)?$",  # Localhost any port
+    r"^http://.*\.localhost(:\d+)?$",  # Subdomains of localhost
+]
 
 CORS_ALLOW_METHODS = ['DELETE', 'GET', 'OPTIONS', 'PATCH', 'POST', 'PUT']
 

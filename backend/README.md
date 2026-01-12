@@ -844,3 +844,31 @@ On Railway, view logs via:
 ## License
 
 Proprietary - Genar
+
+
+
+
+python manage.py shell
+
+  Then run this Python code:
+
+from django.contrib.auth.models import User
+  from apps.superadmin.models import SuperAdminUser
+
+  user = User.objects.create_user(
+      username='gatenlabs@gmail.com',
+      email='gatenlabs@gmail.com',
+      password='3GAGHa!',
+      first_name='Gaten',
+      last_name='Labs'
+  )
+  user.is_staff = True
+  user.is_superuser = True
+  user.save()
+
+  SuperAdminUser.objects.create(
+      user=user,
+      is_super_admin=True
+  )
+
+  print(f"Super admin created: {user.email}")
